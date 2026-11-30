@@ -1,3 +1,5 @@
+import { displayAccount } from "./cash-accounts";
+
 export type CsvExportStock = { symbol: string; quantity: number; averageCost: number };
 export type CsvColumnStandard =
   | "symbol"
@@ -20,7 +22,7 @@ export const CSV_IMPORT_FIELDS: CsvImportField[] = [
   { key: "symbol", label: "Symbol", required: true, description: "Required ticker column." },
   { key: "qty", label: "Quantity", description: "Optional. Use with Price for holdings." },
   { key: "price", label: "Price", description: "Optional. Use with Quantity for holdings." },
-  { key: "transaction", label: "Transaction", description: "Optional. BUY/ADD creates holdings. SELL/SOLD/REDUCE records a sale and credits qty × sale price to that account." },
+  { key: "transaction", label: "Transaction", description: "Optional. BUY/ADD creates holdings. SELL/SOLD/REDUCE records a sale and credits qty × sale price to that account. SPLIT restates qty and price with the same $ value and does not move cash. CREDIT/DEPOSIT/DIVIDEND credits cash and DEBIT/WITHDRAW debits cash on that row's account." },
   { key: "purchaseDate", label: "Transaction Date", description: "Optional transaction date (buy or sell)." },
   { key: "account", label: "Account", description: "Optional account/profile name." },
   { key: "retirementAccount", label: "Retirement", description: "Optional tax-exempt yes/no column." },
@@ -102,6 +104,8 @@ export type CsvImportTrade = {
   isRetirementAccount?: boolean;
   sourceOrder?: number;
 };
+
+export type CsvCashAdjustment = { account: string; amount: number };
 
 function parseSymbolOnlyText(text: string): { ok: true; rows: CsvImportRow[]; skipped: string[] } | null {
   const lines = text
@@ -697,6 +701,37 @@ function isBuyTransaction(text: string): boolean {
   return u.includes("BUY") || u.includes("BOUGHT") || u.includes("ADD");
 }
 
+type CsvTxnKind = "buy" | "sell" | "split" | "cashCredit" | "cashDebit" | "cashPlaceholder" | "invalid";
+
+function classifyCsvTransaction(raw: string, looksLikeCashPlaceholder: boolean): CsvTxnKind {
+  const u = raw.trim().toUpperCase();
+  if (!u || u === "NONE" || u === "NULL" || u === "N/A" || u === "-") return "buy";
+  if (u.includes("SPLIT")) return "split";
+  if (u.includes("SELL") || u.includes("SOLD") || u.includes("REDUCE")) return "sell";
+  if (u.includes("BUY") || u.includes("BOUGHT") || u.includes("ADD")) return "buy";
+  if (u === "CASH") return looksLikeCashPlaceholder ? "cashPlaceholder" : "buy";
+  if (["CREDIT", "DEPOSIT", "DIVIDEND", "INTEREST", "TRANSFER IN", "XFER IN", "CASH IN"].some((hint) => u.includes(hint))) {
+    return "cashCredit";
+  }
+  if (["DEBIT", "WITHDRAW", "WITHDRAWAL", "TRANSFER OUT", "XFER OUT", "CASH OUT", "FEE"].some((hint) => u.includes(hint))) {
+    return "cashDebit";
+  }
+  return "invalid";
+}
+
+function parseCsvCashDollars(qtyText: string, priceText: string, amountText: string): number | null {
+  const amount = parseNumber(amountText);
+  if (amount != null && Math.abs(amount) > 1e-9) return Math.abs(amount);
+  const qty = parseNumber(qtyText);
+  const price = parseNumber(priceText);
+  if (qty != null && price != null && Math.abs(qty) > 1e-9 && Math.abs(price) > 1e-9) {
+    return Math.abs(qty) * Math.abs(price);
+  }
+  if (qty != null && Math.abs(qty) > 1e-9) return Math.abs(qty);
+  if (price != null && Math.abs(price) > 1e-9) return Math.abs(price);
+  return null;
+}
+
 function isCashPlaceholderRow(symbol: string, qtyText: string, priceText: string): boolean {
   const sym = symbol.trim().toUpperCase();
   return sym === "CASH" || sym === "$CASH" || (qtyText.trim() === "" && priceText.trim() === "");
@@ -707,7 +742,8 @@ function hasRecognizableTransactionValues(data: Record<string, unknown>[], heade
   return data.some((row) => {
     const value = getCell(row, headerKey);
     if (!value) return false;
-    return isSellTransaction(value) || isBuyTransaction(value);
+    const kind = classifyCsvTransaction(value, false);
+    return kind === "sell" || kind === "buy" || kind === "split" || kind === "cashCredit" || kind === "cashDebit";
   });
 }
 
@@ -778,15 +814,25 @@ function parseRetirementAccountFlag(raw: string): boolean | undefined {
 export async function parsePortfolioCsv(
   text: string,
   options?: { columnMapping?: CsvColumnMapping }
-): Promise<{ ok: true; rows: CsvImportRow[]; trades: CsvImportTrade[]; skipped: string[]; rowErrors: string[] } | { ok: false; error: string }> {
+): Promise<
+  | {
+      ok: true;
+      rows: CsvImportRow[];
+      trades: CsvImportTrade[];
+      skipped: string[];
+      rowErrors: string[];
+      cashAdjustments: CsvCashAdjustment[];
+    }
+  | { ok: false; error: string }
+> {
   const symbolOnly = parseSymbolOnlyText(text);
-  if (symbolOnly) return { ...symbolOnly, trades: [], rowErrors: [] };
+  if (symbolOnly) return { ...symbolOnly, trades: [], rowErrors: [], cashAdjustments: [] };
   const mapping = options?.columnMapping;
 
   const parsed = await parseCsvRecords(text);
   if (parsed.error) {
     const fallback = parseSymbolOnlyText(text);
-    if (fallback) return { ...fallback, trades: [], rowErrors: [] };
+    if (fallback) return { ...fallback, trades: [], rowErrors: [], cashAdjustments: [] };
     return { ok: false, error: parsed.error };
   }
 
@@ -813,7 +859,21 @@ export async function parsePortfolioCsv(
   const out: CsvImportRow[] = [];
   const trades: CsvImportTrade[] = [];
   const validationErrors: string[] = [];
+  const cashByAccount = new Map<string, { name: string; amount: number }>();
   let tradeSourceOrder = 0;
+
+  const addCashAdjustment = (account: string | undefined, signed: number) => {
+    if (Math.abs(signed) <= 1e-9) return;
+    const name = displayAccount(account);
+    const key = name.toLowerCase();
+    const existing = cashByAccount.get(key);
+    if (existing) existing.amount += signed;
+    else cashByAccount.set(key, { name, amount: signed });
+  };
+  const cashAdjustments = () =>
+    [...cashByAccount.values()]
+      .filter((entry) => Math.abs(entry.amount) > 1e-9)
+      .map((entry) => ({ account: entry.name, amount: entry.amount }));
 
   const isExtended =
     keySet.has("symbol") &&
@@ -904,11 +964,13 @@ export async function parsePortfolioCsv(
       });
     }
     if (out.length === 0) {
-      if (trades.length > 0) return { ok: true, rows: [], trades, skipped, rowErrors: validationErrors };
+      if (trades.length > 0 || cashByAccount.size > 0) {
+        return { ok: true, rows: [], trades, skipped, rowErrors: validationErrors, cashAdjustments: cashAdjustments() };
+      }
       if (validationErrors.length > 0) return { ok: false, error: validationErrors.join(" ") };
       return { ok: false, error: "No valid symbol rows in extended CSV." };
     }
-    return { ok: true, rows: out, trades, skipped, rowErrors: validationErrors };
+    return { ok: true, rows: out, trades, skipped, rowErrors: validationErrors, cashAdjustments: cashAdjustments() };
   }
 
   const kSymLot = resolveMappedHeaderKey(headers, mapping, "symbol", ["symbol", "Symbol", "ticker"]);
@@ -925,24 +987,41 @@ export async function parsePortfolioCsv(
     const kDate = resolveMappedHeaderKey(headers, mapping, "purchaseDate", CSV_IMPORT_CANDIDATES.purchaseDate);
     const kAccount = resolveExplicitOptionalHeader("account", ["account", "Account", "profile", "profileName", "accountName"]);
     const kRetirement = resolveExplicitOptionalHeader("retirementAccount", ["retirementAccount", "retirement account", "accountType", "account type"]);
+    const kAmount = findHeaderKey(headers, ["amount", "market value", "marketvalue", "value", "total value", "net amount"]);
 
     for (const row of data) {
       const sym = getCell(row, kSym).toUpperCase();
+      const txn = kTxn ? getCell(row, kTxn) : "";
+      const rawQty = kQty ? getCell(row, kQty) : "";
+      const rawPrice = kPrice ? getCell(row, kPrice) : "";
+      const rawAmount = kAmount ? getCell(row, kAmount) : "";
+      const isCashPlaceholder = isCashPlaceholderRow(sym, rawQty, rawPrice);
+      const kind = classifyCsvTransaction(txn, isCashPlaceholder);
+      const account = normalizeImportedAccountName(getCell(row, kAccount ?? ""));
+      if (kind === "cashCredit" || kind === "cashDebit") {
+        const dollars = parseCsvCashDollars(rawQty, rawPrice, rawAmount);
+        if (dollars == null) {
+          validationErrors.push(`Cash ${kind === "cashCredit" ? "CREDIT" : "DEBIT"} row needs an amount (or qty × price).`);
+          continue;
+        }
+        addCashAdjustment(account, kind === "cashCredit" ? dollars : -dollars);
+        continue;
+      }
+      if (sym === "CASH" || sym === "$CASH") {
+        if (kind === "cashPlaceholder" || (!rawQty && !rawPrice && !rawAmount)) continue;
+        const dollars = parseCsvCashDollars(rawQty, rawPrice, rawAmount);
+        if (dollars != null) addCashAdjustment(account, dollars);
+        continue;
+      }
       if (!sym) continue;
-      if (sym === "CASH" || sym === "$CASH") continue;
       if (!isImportableEquitySymbol(sym)) {
         skipped.push(sym);
         continue;
       }
-      const txn = kTxn ? getCell(row, kTxn) : "";
-      const rawQty = kQty ? getCell(row, kQty) : "";
-      const rawPrice = kPrice ? getCell(row, kPrice) : "";
-      const isCashPlaceholder = isCashPlaceholderRow(sym, rawQty, rawPrice);
-      const isSell = txn ? isSellTransaction(txn) : false;
+      const isSell = kind === "sell";
       if (txn) {
-        const normalizedTxn = txn.toUpperCase();
-        if (normalizedTxn.includes("CASH") && isCashPlaceholder) continue;
-        if (!isSell && !isBuyTransaction(txn) && !normalizedTxn.includes("CASH")) continue;
+        if (kind === "cashPlaceholder") continue;
+        if (kind === "invalid") continue;
       }
       const hasQty = rawQty.length > 0;
       const hasPrice = rawPrice.length > 0;
@@ -957,7 +1036,6 @@ export async function parsePortfolioCsv(
       const price = hasPrice ? perSharePriceFromCell(parseNumber(rawPrice) ?? 0, Math.abs(qty), kPrice) : 0;
       const rawDate = getCell(row, kDate ?? "");
       const purchaseDate = normalizeImportedDate(rawDate);
-      const account = normalizeImportedAccountName(getCell(row, kAccount ?? ""));
       const isRetirementAccount = parseRetirementAccountFlag(getCell(row, kRetirement ?? ""));
       const accountError = account ? validateImportedAccountName(sym, account) : null;
       if (accountError) {
@@ -1003,11 +1081,13 @@ export async function parsePortfolioCsv(
       });
     }
     if (out.length === 0) {
-      if (trades.length > 0) return { ok: true, rows: [], trades, skipped, rowErrors: validationErrors };
+      if (trades.length > 0 || cashByAccount.size > 0) {
+        return { ok: true, rows: [], trades, skipped, rowErrors: validationErrors, cashAdjustments: cashAdjustments() };
+      }
       if (validationErrors.length > 0) return { ok: false, error: validationErrors.join(" ") };
       return { ok: false, error: "No importable rows (invalid symbols or empty)." };
     }
-    return { ok: true, rows: out, trades, skipped, rowErrors: validationErrors };
+    return { ok: true, rows: out, trades, skipped, rowErrors: validationErrors, cashAdjustments: cashAdjustments() };
   }
 
   /* Simple / broker-style */
@@ -1021,24 +1101,41 @@ export async function parsePortfolioCsv(
   const kDate = resolveMappedHeaderKey(headers, mapping, "purchaseDate", CSV_IMPORT_CANDIDATES.purchaseDate);
   const kAccount = resolveExplicitOptionalHeader("account", ["account", "Account", "profile", "profileName", "accountName"]);
   const kRetirement = resolveExplicitOptionalHeader("retirementAccount", ["retirementAccount", "retirement account", "accountType", "account type"]);
+  const kAmount = findHeaderKey(headers, ["amount", "market value", "marketvalue", "value", "total value", "net amount"]);
 
   for (const row of data) {
     const sym = getCell(row, kSym).toUpperCase();
+    const txn = kTxn ? getCell(row, kTxn) : "";
+    const rawQty = kQty ? getCell(row, kQty) : "";
+    const rawPrice = kPrice ? getCell(row, kPrice) : "";
+    const rawAmount = kAmount ? getCell(row, kAmount) : "";
+    const isCashPlaceholder = isCashPlaceholderRow(sym, rawQty, rawPrice);
+    const kind = classifyCsvTransaction(txn, isCashPlaceholder);
+    const account = normalizeImportedAccountName(getCell(row, kAccount ?? ""));
+    if (kind === "cashCredit" || kind === "cashDebit") {
+      const dollars = parseCsvCashDollars(rawQty, rawPrice, rawAmount);
+      if (dollars == null) {
+        validationErrors.push(`Cash ${kind === "cashCredit" ? "CREDIT" : "DEBIT"} row needs an amount (or qty × price).`);
+        continue;
+      }
+      addCashAdjustment(account, kind === "cashCredit" ? dollars : -dollars);
+      continue;
+    }
+    if (sym === "CASH" || sym === "$CASH") {
+      if (kind === "cashPlaceholder" || (!rawQty && !rawPrice && !rawAmount)) continue;
+      const dollars = parseCsvCashDollars(rawQty, rawPrice, rawAmount);
+      if (dollars != null) addCashAdjustment(account, dollars);
+      continue;
+    }
     if (!sym) continue;
-    if (sym === "CASH" || sym === "$CASH") continue;
     if (!isImportableEquitySymbol(sym)) {
       skipped.push(sym);
       continue;
     }
-    const txn = kTxn ? getCell(row, kTxn) : "";
-    const rawQty = kQty ? getCell(row, kQty) : "";
-    const rawPrice = kPrice ? getCell(row, kPrice) : "";
-    const isCashPlaceholder = isCashPlaceholderRow(sym, rawQty, rawPrice);
-    const isSell = txn ? isSellTransaction(txn) : false;
+    const isSell = kind === "sell";
     if (txn) {
-      const normalizedTxn = txn.toUpperCase();
-      if (normalizedTxn.includes("CASH") && isCashPlaceholder) continue;
-      if (!isSell && !isBuyTransaction(txn) && !normalizedTxn.includes("CASH")) continue;
+      if (kind === "cashPlaceholder") continue;
+      if (kind === "invalid") continue;
     }
     const hasQty = rawQty.length > 0;
     const hasPrice = rawPrice.length > 0;
@@ -1053,7 +1150,6 @@ export async function parsePortfolioCsv(
     const price = hasPrice ? perSharePriceFromCell(parseNumber(rawPrice) ?? 0, Math.abs(qty), kPrice) : 0;
     const rawDate = getCell(row, kDate ?? "");
     const purchaseDate = normalizeImportedDate(rawDate);
-    const account = normalizeImportedAccountName(getCell(row, kAccount ?? ""));
     const isRetirementAccount = parseRetirementAccountFlag(getCell(row, kRetirement ?? ""));
     const accountError = account ? validateImportedAccountName(sym, account) : null;
     if (accountError) {
@@ -1100,11 +1196,13 @@ export async function parsePortfolioCsv(
   }
 
   if (out.length === 0) {
-    if (trades.length > 0) return { ok: true, rows: [], trades, skipped, rowErrors: validationErrors };
+    if (trades.length > 0 || cashByAccount.size > 0) {
+      return { ok: true, rows: [], trades, skipped, rowErrors: validationErrors, cashAdjustments: cashAdjustments() };
+    }
     if (validationErrors.length > 0) return { ok: false, error: validationErrors.join(" ") };
     return { ok: false, error: "No valid symbol rows found." };
   }
-  return { ok: true, rows: out, trades, skipped, rowErrors: validationErrors };
+  return { ok: true, rows: out, trades, skipped, rowErrors: validationErrors, cashAdjustments: cashAdjustments() };
 }
 
 /** Matches iOS `PortfolioPageView.generateCSV`, including account metadata. */

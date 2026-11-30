@@ -23,7 +23,7 @@ import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/mark
 import { effectiveOutlookCashTargetPct } from "@/lib/market-outlook";
 import { formatNewsRelativeDate, parseNewsPublishedAt, sentimentDotClass, type NewsSourceRow } from "@/lib/news-feed";
 import { buildRecommendation, recommendationActionDisplay } from "@/lib/recommendation";
-import { retirementCashAvailable } from "@/lib/cash-accounts";
+import { cashEquivalentShareOfInvestedPct, retirementCashAvailable } from "@/lib/cash-accounts";
 import { formatCompactCurrency, formatCurrency, formatDecimal, formatNumberMax2, formatPercent } from "@/lib/numberFormat";
 import { safeHttpUrlForHref } from "@/lib/safe-external-url";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
@@ -467,6 +467,11 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     [fixedIncomeByAccount]
   );
   const cashEquivalentBalance = cashBalance + fixedIncomeTotal;
+  const holdingsCostBasis = stocks.reduce(
+    (sum, item) => sum + Math.max(0, item.quantity) * Math.max(0, item.averageCost ?? 0),
+    0
+  );
+  const cashSharePctInvested = cashEquivalentShareOfInvestedPct(cashBalance, fixedIncomeTotal, holdingsCostBasis);
   const marketOutlookCashTargetPct = useMemo(() => {
     if (!marketOutlook) return undefined;
     return effectiveOutlookCashTargetPct(marketOutlook, {
@@ -496,7 +501,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       }
       return storedRec;
     }
-    const cashSharePct = portfolioSize > 0 ? (cashEquivalentBalance / portfolioSize) * 100 : 100;
+    const cashSharePct = cashSharePctInvested;
     const marketTiltOn = useMarketRegimeCashTilt && marketOutlook?.stale !== true;
     const baseRec = buildRecommendation(stock, {
       closes,
@@ -558,6 +563,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     return rotated.stocks.find((item) => item.symbol === stock.symbol)?.recommendation ?? gatedRec;
   }, [
     cashEquivalentBalance,
+    cashSharePctInvested,
     closes,
     etfProfitTarget,
     marketOutlook?.label,
@@ -642,8 +648,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
             useMarketRegimeCashTilt,
             marketOutlookPrefersCash: marketOutlook?.preferCash === true,
             marketOutlookCashTargetPct,
-            cashEquivalentBalance,
-            portfolioSize,
+            cashSharePct: cashSharePctInvested,
           }),
         }
       ),
@@ -656,8 +661,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       useMarketRegimeCashTilt,
       marketOutlook?.preferCash,
       marketOutlookCashTargetPct,
-      cashEquivalentBalance,
-      portfolioSize,
+      cashSharePctInvested,
     ]
   );
   const shortlistFactors = useMemo(() => {
@@ -2192,8 +2196,7 @@ function sellFromWaitFactors({
   useMarketRegimeCashTilt,
   marketOutlookPrefersCash,
   marketOutlookCashTargetPct,
-  cashEquivalentBalance,
-  portfolioSize,
+  cashSharePct,
 }: {
   stock:
     | {
@@ -2219,8 +2222,7 @@ function sellFromWaitFactors({
   useMarketRegimeCashTilt: boolean;
   marketOutlookPrefersCash: boolean;
   marketOutlookCashTargetPct?: number;
-  cashEquivalentBalance: number;
-  portfolioSize: number;
+  cashSharePct: number;
 }): RecFactor[] {
   if (!stock || !rec) return [];
   if (stock.quantity <= 0 || stock.isETF === true) return [];
@@ -2242,7 +2244,7 @@ function sellFromWaitFactors({
     stock.excludeFromShortlist !== true &&
     stock.isInWatchlistSize === false;
   const aboveSMA = rec.movingAvg > 0 && currentPrice > rec.movingAvg;
-  const cashShare = portfolioSize > 0 ? cashEquivalentBalance / portfolioSize : 1;
+  const cashShare = cashSharePct / 100;
   const cashFloor = outlookRaiseCashEnabled ? Math.max(0.2, (marketOutlookCashTargetPct ?? 20) / 100) : 0.2;
   const cashNeedsRaise = cashShare < cashFloor;
 

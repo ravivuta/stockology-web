@@ -12,6 +12,8 @@ import {
   CASH_SYMBOL,
   DEFAULT_ACCOUNT,
   applyCashDelta,
+  cashEquivalentShareOfInvestedPct,
+  isSplitNeutralHoldingChange,
   cashLotQuantity,
   canonicalAccount,
   displayAccount,
@@ -224,7 +226,8 @@ type State = {
   importCsvRows: (
     rows: CsvImportRow[],
     mode: "portfolio" | "watchlist",
-    trades?: CsvImportTrade[]
+    trades?: CsvImportTrade[],
+    cashAdjustments?: Array<{ account: string; amount: number }>
   ) => {
     importType: "holdings" | "watchlist";
     importedSymbols: string[];
@@ -705,6 +708,9 @@ function cashDeltasFromDetectedQtyChanges(
       remainingExplicitSoldByAccountSymbol.set(key, remainingExplicitQty - claimedExplicit);
       remainingExplicitProceedsByAccountSymbol.set(key, remainingProceeds - claimedExplicit * explicitPrice);
     }
+    if (isSplitNeutralHoldingChange(preQty, postQty, preBasis, postBasis)) {
+      continue;
+    }
     const inferredSoldQty = Math.max(0, soldQty - claimedExplicit);
     if (inferredSoldQty > 1e-6 && preQty > 1e-6) {
       const lastPrice = options?.lastPriceBySymbol?.get(symbol) ?? 0;
@@ -862,7 +868,7 @@ function applyCashAwareBuyPrioritization(
   stocks: StockHolding[],
   options: {
     cashEquivalentBalance: number;
-    portfolioSize: number;
+    investedAmount: number;
     useMarketRegimeCashTilt: boolean;
     marketOutlookCashTargetPct?: number;
     rotationFundedSymbols?: Set<string>;
@@ -888,7 +894,7 @@ function applyCashAwareBuyPrioritization(
         0,
         Math.min(
           cashEquivalentBalance,
-          options.portfolioSize * Math.max(0, Math.min(1, options.marketOutlookCashTargetPct / 100))
+          options.investedAmount * Math.max(0, Math.min(1, options.marketOutlookCashTargetPct / 100))
         )
       )
     : 0;
@@ -998,6 +1004,11 @@ function derivePortfolioState(
   }
 
   const cashEquivalent = cashBalance + fixedIncomeTotal(shortlistCtx.fixedIncomeByAccount);
+  const holdingsCostBasis = scoredStocks.reduce(
+    (sum, stock) => sum + Math.max(0, stock.quantity) * Math.max(0, stock.averageCost ?? 0),
+    0
+  );
+  const investedAmount = holdingsCostBasis + cashEquivalent;
   const outlookCtx: RecalcContext = {
     ...recalcCtx,
     traderModeEnabled: shortlistCtx.traderModeEnabled === true,
@@ -1013,7 +1024,11 @@ function derivePortfolioState(
         })
       : undefined,
     marketOutlookLabel: shortlistCtx.marketOutlook?.label,
-    cashSharePct: portfolioSize > 0 ? (cashEquivalent / portfolioSize) * 100 : 100,
+    cashSharePct: cashEquivalentShareOfInvestedPct(
+      cashBalance,
+      fixedIncomeTotal(shortlistCtx.fixedIncomeByAccount),
+      holdingsCostBasis
+    ),
     retirementAvailableCash: retirementCashAvailable(recalcCtx.lotsBySymbol),
   };
   const recalcedStocks = stocksWithLimits.map((s) => recalcHolding(s, outlookCtx));
@@ -1164,7 +1179,7 @@ function derivePortfolioState(
   });
   const budgetedStocks = applyCashAwareBuyPrioritization(rotated.stocks, {
     cashEquivalentBalance: cashEquivalent,
-    portfolioSize,
+    investedAmount,
     useMarketRegimeCashTilt: outlookCtx.useMarketRegimeCashTilt === true,
     marketOutlookCashTargetPct: outlookCtx.marketOutlookCashTargetPct,
     rotationFundedSymbols: rotated.rotationFundedSymbols,
@@ -2368,7 +2383,7 @@ export const usePortfolioStore = create<State>()(
         });
         return marked;
       },
-      importCsvRows: (rows, mode, trades = []) => {
+      importCsvRows: (rows, mode, trades = [], cashAdjustments = []) => {
         // Cancel any in-flight optimizePendingStocks loop from a previous import.
         optimizationGeneration += 1;
         const grouped = new Map<string, CsvImportRow[]>();
@@ -2387,7 +2402,10 @@ export const usePortfolioStore = create<State>()(
           }
         }
 
-        const importType = mode === "watchlist" || (holdingsSymbols.size === 0 && trades.length === 0) ? "watchlist" : "holdings";
+        const importType =
+          mode === "watchlist" || (holdingsSymbols.size === 0 && trades.length === 0 && cashAdjustments.length === 0)
+            ? "watchlist"
+            : "holdings";
         let addedCount = 0;
         const prunedWatchlistCount = 0;
         let importedTradeCount = 0;
@@ -2921,6 +2939,12 @@ export const usePortfolioStore = create<State>()(
             }
           } else {
             cashDeltaFromHoldings = 0;
+          }
+          for (const adj of cashAdjustments) {
+            if (Math.abs(adj.amount) <= 1e-6) continue;
+            const name = displayAccount(adj.account);
+            cashDeltaFromHoldings += adj.amount;
+            nextLots = applyCashDelta(nextLots, name, adj.amount, { confineToAccount: true });
           }
 
           cashAdjustedBy = cashDeltaFromHoldings;

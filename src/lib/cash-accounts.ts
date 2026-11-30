@@ -7,6 +7,18 @@ const LEGACY_UNASSIGNED_ACCOUNT = "Unassigned";
 
 const EPSILON = 0.005;
 
+/** Cash + bonds/CDs as a percent of invested amount (holdings cost + cash + FI). */
+export function cashEquivalentShareOfInvestedPct(
+  cash: number,
+  fixedIncome: number,
+  holdingsCostBasis: number
+): number {
+  const cashEq = Math.max(0, cash) + Math.max(0, fixedIncome);
+  const invested = Math.max(0, holdingsCostBasis) + cashEq;
+  if (invested <= 0.0001) return 0;
+  return (cashEq / invested) * 100;
+}
+
 export function isCashSymbol(symbol: string | null | undefined): boolean {
   return (symbol ?? "").trim().toUpperCase() === CASH_SYMBOL;
 }
@@ -209,6 +221,32 @@ export function replaceCashLots(
       status: "open" as const,
     }));
   return { ...lotsBySymbol, [CASH_SYMBOL]: { open, sold } };
+}
+
+const CANONICAL_SPLIT_QTY_RATIOS = [1.25, 4 / 3, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 40, 50];
+
+function matchesCanonicalSplitQtyRatio(observed: number): boolean {
+  if (!Number.isFinite(observed) || observed <= 1.15) return false;
+  let bestError = Number.POSITIVE_INFINITY;
+  for (const ratio of CANONICAL_SPLIT_QTY_RATIOS) {
+    bestError = Math.min(bestError, Math.abs(observed - ratio) / ratio);
+  }
+  return bestError <= 0.08;
+}
+
+/** Qty changed by a split ratio while cost basis stayed the same — cash must not move. */
+export function isSplitNeutralHoldingChange(
+  preQty: number,
+  postQty: number,
+  preBasis: number,
+  postBasis: number
+): boolean {
+  if (!(preQty > EPSILON) || !(postQty > EPSILON)) return false;
+  const basisDelta = Math.abs(postBasis - preBasis);
+  const basisScale = Math.max(Math.abs(preBasis), Math.abs(postBasis), 1);
+  if (basisDelta > Math.max(1, 0.03 * basisScale)) return false;
+  const ratio = postQty / preQty;
+  return matchesCanonicalSplitQtyRatio(ratio) || matchesCanonicalSplitQtyRatio(1 / ratio);
 }
 
 export function applyCashDelta(

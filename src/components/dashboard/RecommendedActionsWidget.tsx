@@ -10,6 +10,7 @@ import { isBuyOrSellAction } from "@/lib/recommendation";
 import { fetchLatestMarketOutlook, type MarketOutlook } from "@/lib/market-outlook";
 import { createClient } from "@/lib/supabase/client";
 import { fixedIncomeTotal } from "@/lib/fixed-income-accounts";
+import { cashEquivalentShareOfInvestedPct } from "@/lib/cash-accounts";
 
 const MAX_VISIBLE = 4;
 
@@ -92,7 +93,6 @@ export function RecommendedActionsWidget({ stocks }: { stocks: StockHolding[] })
   const outlookEnabled = usePortfolioStore((s) => s.useMarketRegimeCashTilt);
   const outlook = usePortfolioStore((s) => s.marketOutlook);
   const cashBalance = usePortfolioStore((s) => s.cashBalance);
-  const portfolioSize = usePortfolioStore((s) => s.portfolioSize);
   const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
   const [outlookOpen, setOutlookOpen] = useState(false);
   const [isRefreshingRecommendations, setIsRefreshingRecommendations] = useState(false);
@@ -167,12 +167,19 @@ export function RecommendedActionsWidget({ stocks }: { stocks: StockHolding[] })
           <p className="mt-2 text-xs leading-relaxed text-subtle">{outlook.explanation}</p>
           <p className={`mt-2 text-xs leading-relaxed ${backdropToneClass}`}>
             {(() => {
-              const cashEquivalent = cashBalance + fixedIncomeTotal(fixedIncomeByAccount);
-              const cashShare = portfolioSize > 0 ? (cashEquivalent / portfolioSize) * 100 : 0;
+              const holdingsCost = stocks.reduce(
+                (sum, stock) => sum + Math.max(0, stock.quantity) * Math.max(0, stock.averageCost ?? 0),
+                0
+              );
+              const cashShare = cashEquivalentShareOfInvestedPct(
+                cashBalance,
+                fixedIncomeTotal(fixedIncomeByAccount),
+                holdingsCost
+              );
               const belowTarget = cashShare + 0.5 < outlook.cashTargetPct;
               return belowTarget
-                ? `Cash-equivalent target: ${Math.round(outlook.cashTargetPct)}%. You currently have ${Math.round(cashShare)}% (cash + fixed income). New buys are paused until this is rebuilt.`
-                : `Cash-equivalent target: ${Math.round(outlook.cashTargetPct)}%. You currently have ${Math.round(cashShare)}% (cash + fixed income).`;
+                ? `Cash-equivalent target: ${Math.round(outlook.cashTargetPct)}%. You currently have ${Math.round(cashShare)}% of invested amount (cash + bonds/CDs). New buys are paused until this is rebuilt.`
+                : `Cash-equivalent target: ${Math.round(outlook.cashTargetPct)}%. You currently have ${Math.round(cashShare)}% of invested amount (cash + bonds/CDs).`;
             })()}
           </p>
           {outlook.influences.length > 0 ? (

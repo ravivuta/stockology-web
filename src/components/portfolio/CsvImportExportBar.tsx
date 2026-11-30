@@ -34,6 +34,7 @@ import {
   type CsvImportField,
   type CsvImportTrade,
   type CsvImportRow,
+  type CsvCashAdjustment,
 } from "@/lib/csvPortfolio";
 import { AppModal, ModalSection } from "@/components/ui/AppModal";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
@@ -543,7 +544,8 @@ export function CsvImportExportBar({
     skipped: string[],
     defaults?: { defaultRetirementAccount?: boolean; defaultAccountName?: string },
     importedTrades: CsvImportTrade[] = [],
-    rowErrors: string[] = []
+    rowErrors: string[] = [],
+    cashAdjustments: CsvCashAdjustment[] = []
   ) {
     const importedSymbols = [...new Set(rows.map((row) => row.symbol.toUpperCase()))];
     const currentSymbols = new Set(storeStocks.map((stock) => stock.symbol.toUpperCase()));
@@ -584,10 +586,18 @@ export function CsvImportExportBar({
       importMode === "watchlist"
         ? normalizedRows.filter((row) => !hasExistingPositionData(row.symbol, storeStocks, lotsBySymbol))
         : normalizedRows;
+    const cashWithDefaults =
+      !defaultAccountName
+        ? cashAdjustments
+        : cashAdjustments.map((adj) => ({
+            ...adj,
+            account: adj.account?.trim() || defaultAccountName,
+          }));
     const outcome = importCsvRows(
       importMode === "watchlist" ? importRows : normalizedWithDefaults,
       importMode,
-      tradesWithDefaults
+      tradesWithDefaults,
+      cashWithDefaults
     );
 
     let snapshotWarning: string | null = null;
@@ -708,7 +718,7 @@ export function CsvImportExportBar({
                 finishImportProgress();
                 return;
               }
-              await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors);
+              await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments);
               updateImportProgress("Finishing import", 100);
               finishImportProgress();
               return;
@@ -743,7 +753,7 @@ export function CsvImportExportBar({
               finishImportProgress();
               return;
             }
-            await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors);
+            await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments);
           }
           updateImportProgress("Finishing import", 100);
         } catch (error) {
@@ -1108,7 +1118,8 @@ export function CsvImportExportBar({
                           : pendingMappingImport.defaultRetirementAccount === "yes",
                     },
                     res.trades,
-                    res.rowErrors
+                    res.rowErrors,
+                    res.cashAdjustments
                   );
                   updateImportProgress("Finishing import", 100);
                   setPendingMappingImport(null);

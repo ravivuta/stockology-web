@@ -1707,7 +1707,11 @@ export function offloadHoldingOutsideShortlistIfNeeded<T extends IosRecOut>(
   const gainPct = averageCost > 0 ? ((lastPrice - averageCost) / averageCost) * 100 : 0;
   const upside = upsidePct(stock);
   const cashShareOfPortfolio =
-    ctx.portfolioSize > 0 && ctx.cashBalance != null ? ctx.cashBalance / ctx.portfolioSize : 1;
+    Number.isFinite(ctx.cashSharePct ?? Number.NaN)
+      ? Math.max(0, Number(ctx.cashSharePct)) / 100
+      : ctx.portfolioSize > 0 && ctx.cashBalance != null
+        ? ctx.cashBalance / ctx.portfolioSize
+        : 1;
   const cashIsTight = cashShareOfPortfolio < 0.2;
   const gainBeatsUpside = gainPct > upside;
   const cashRaiseWhileInProfit = lastPrice > averageCost && cashIsTight;
@@ -1724,9 +1728,9 @@ export function offloadHoldingOutsideShortlistIfNeeded<T extends IosRecOut>(
   const cashText = (cashShareOfPortfolio * 100).toFixed(0);
   const comments =
     gainBeatsUpside && cashRaiseWhileInProfit
-      ? `Outside shortlist/risk gates. Unrealized gain is ${gainPct.toFixed(1)}% vs leftover upside ${upside.toFixed(1)}%, and cash is ${cashText}% of portfolio size (under 20%) — SELL to offload the entire position.`
+      ? `Outside shortlist/risk gates. Unrealized gain is ${gainPct.toFixed(1)}% vs leftover upside ${upside.toFixed(1)}%, and cash is ${cashText}% of invested amount (under 20%) — SELL to offload the entire position.`
       : cashRaiseWhileInProfit
-        ? `Outside shortlist/risk gates with an unrealized gain, and cash is ${cashText}% of portfolio size (under 20%) — SELL to offload the entire position.`
+        ? `Outside shortlist/risk gates with an unrealized gain, and cash is ${cashText}% of invested amount (under 20%) — SELL to offload the entire position.`
         : `Outside shortlist/risk gates. Unrealized gain is ${gainPct.toFixed(1)}% vs leftover upside ${upside.toFixed(1)}% — SELL to offload the entire position.`;
 
   return {
