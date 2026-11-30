@@ -82,41 +82,30 @@ function fromDateIso(days: number): string {
   return from.toISOString().slice(0, 10);
 }
 
-function inferSplitRatio(
-  rows: { rawClose: number; adjustedClose: number | null }[],
-  currentIndex: number
-): number | null {
-  const offsets = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  for (const offset of offsets) {
-    for (const index of [currentIndex - offset, currentIndex + offset]) {
-      if (index < 0 || index >= rows.length) continue;
-      const neighbor = rows[index];
-      if (!neighbor || neighbor.adjustedClose == null || neighbor.rawClose <= 0) continue;
-      const ratio = neighbor.rawClose / neighbor.adjustedClose;
-      const rounded = Math.round(ratio);
-      if (ratio > 1.2 && Math.abs(rounded - ratio) <= 0.1) return rounded;
-    }
-  }
-  return null;
-}
-
-function hasSplitAdjustedEvidence(
-  rows: { rawClose: number; adjustedClose: number | null }[],
-  closeIsRaw: boolean
+/**
+ * True when adjusted_close jumps by a canonical split ratio but raw close does not.
+ * That is a misapplied split (VUG/VGT 1Y cliffs), not a real corporate action.
+ */
+function adjustedCloseLooksMisapplied(
+  rows: { date: string; rawClose: number; adjustedClose: number | null }[]
 ): boolean {
-  return rows.some((row) => {
-    if (row.adjustedClose == null || !(row.rawClose > 0)) return false;
-    if (!closeIsRaw) return true;
-    // Dividends move adj a little; splits move it a lot. Only treat large gaps as
-    // real adjusted_close so we still stitch raw split cliffs.
-    return Math.abs(row.adjustedClose - row.rawClose) / row.rawClose > 0.2;
-  });
+  const ordered = [...rows]
+    .filter((row) => row.date.length === 10 && row.rawClose > 0 && row.adjustedClose != null && row.adjustedClose > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (let i = 1; i < ordered.length; i += 1) {
+    const older = ordered[i - 1]!;
+    const newer = ordered[i]!;
+    const adjJump = splitScaleForOlder(older.adjustedClose as number, newer.adjustedClose as number);
+    if (adjJump == null) continue;
+    if (splitScaleForOlder(older.rawClose, newer.rawClose) == null) return true;
+  }
+  return false;
 }
 
 /**
- * Same rules as iOS `resolvedHistoricalCloses`: plot `adjusted_close`, infer a split
- * ratio when adj is missing, and never mix raw `close` into an adjusted series
- * (that is the split jump on web charts).
+ * Plot adjusted_close only when it is a continuous split/dividend series.
+ * Never treat close/adj on one row as a split ratio for other rows — that is the
+ * VUG/VGT 800% 1Y error.
  */
 function pointsFromHistoryRows(rows: HistoryRow[], closeIsRaw: boolean): PricePoint[] {
   const rowTuples = rows.map((row) => {
@@ -129,24 +118,11 @@ function pointsFromHistoryRows(rows: HistoryRow[], closeIsRaw: boolean): PricePo
     };
   });
 
-  const hasTrueAdjustedClose = hasSplitAdjustedEvidence(rowTuples, closeIsRaw);
+  const adjMisapplied = closeIsRaw && adjustedCloseLooksMisapplied(rowTuples);
 
-  const resolved = rowTuples.map((row, index) => {
-    if (row.adjustedClose != null) {
+  const resolved = rowTuples.map((row) => {
+    if (!adjMisapplied && row.adjustedClose != null) {
       return { date: row.date, close: row.adjustedClose };
-    }
-    if (!Number.isFinite(row.rawClose) || row.rawClose <= 0) {
-      return { date: row.date, close: NaN };
-    }
-    if (closeIsRaw) {
-      const ratio = inferSplitRatio(rowTuples, index);
-      if (ratio != null && ratio > 1) {
-        return { date: row.date, close: row.rawClose / ratio };
-      }
-      // Mixing unadjusted closes with adjusted ones draws the split cliff.
-      if (hasTrueAdjustedClose) {
-        return { date: row.date, close: NaN };
-      }
     }
     return { date: row.date, close: row.rawClose };
   });
@@ -155,7 +131,11 @@ function pointsFromHistoryRows(rows: HistoryRow[], closeIsRaw: boolean): PricePo
     .filter((p) => p.date.length === 10 && Number.isFinite(p.close) && p.close > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  return hasTrueAdjustedClose ? sortedResolved : normalizeSplitContinuity(sortedResolved);
+  if (adjMisapplied) {
+    return normalizeSplitContinuity(sortedResolved);
+  }
+
+  return sortedResolved;
 }
 
 async function loadFromRest(
