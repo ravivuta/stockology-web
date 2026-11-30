@@ -20,6 +20,7 @@ import {
 } from "@/lib/ios-recommendation";
 import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { formatCurrency, formatDecimal, formatPercent } from "@/lib/numberFormat";
+import { useOneYearChangePercents, yearChangeTextClass } from "@/hooks/useOneYearChangePercents";
 import { recommendationActionDisplay } from "@/lib/recommendation";
 import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
 import { AddAssetButton } from "@/components/portfolio/AddAssetForm";
@@ -41,7 +42,7 @@ import {
   patchCurrentPortfolioSnapshotHoldings,
 } from "@/lib/portfolio-snapshot-client";
 
-type SortKey = "symbol" | "lastPrice" | "change" | "analyst" | "peg" | "debt" | "upside" | "yield" | "score" | "signal";
+type SortKey = "symbol" | "lastPrice" | "change" | "year" | "analyst" | "peg" | "debt" | "upside" | "yield" | "score" | "signal";
 type CandidatePickerMode = "stocks" | "etfs";
 type QualifiedStockCandidate = {
   symbol: string;
@@ -56,6 +57,7 @@ const DEFAULT_SORT_DIRECTION: Record<SortKey, SortDirection> = {
   symbol: "asc",
   lastPrice: "desc",
   change: "desc",
+  year: "desc",
   analyst: "desc",
   peg: "asc",
   debt: "asc",
@@ -228,6 +230,7 @@ export default function WatchlistPage() {
     () => stocks.filter((s) => s.symbol !== "$CASH"),
     [stocks]
   );
+  const yearChangeBySymbol = useOneYearChangePercents(watchlistStocks);
   const shortlistedSymbols = useMemo(
     () =>
       preferredSymbolsForShortlistIndicator(stocks, {
@@ -487,6 +490,9 @@ export default function WatchlistPage() {
         case "change":
           cmp = (a.dailyChangePercent ?? Number.NEGATIVE_INFINITY) - (b.dailyChangePercent ?? Number.NEGATIVE_INFINITY);
           break;
+        case "year":
+          cmp = (yearChangeBySymbol[a.symbol] ?? Number.NEGATIVE_INFINITY) - (yearChangeBySymbol[b.symbol] ?? Number.NEGATIVE_INFINITY);
+          break;
         case "analyst":
           cmp = (Number.isFinite(analystA) ? analystA : Number.NEGATIVE_INFINITY) - (Number.isFinite(analystB) ? analystB : Number.NEGATIVE_INFINITY);
           break;
@@ -518,7 +524,7 @@ export default function WatchlistPage() {
     });
 
     return filtered;
-  }, [query, shortlistedSymbols, showActionable, showShortlisted, sort, sortDirection, watchlistStocks]);
+  }, [query, shortlistedSymbols, showActionable, showShortlisted, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
 
   async function persistWatchlistRemoval(symbol: string) {
     setRemoveError(null);
@@ -669,22 +675,23 @@ export default function WatchlistPage() {
         </div>
       ) : null}
 
-      <div className="table-scroll-frame w-full rounded-2xl border border-border bg-elevated">
-        <table className="w-full table-auto text-xs sm:text-sm md:table-fixed">
+      <div className="table-scroll-frame w-full overflow-x-hidden rounded-2xl border border-border bg-elevated">
+        <table className="w-full table-fixed text-xs sm:text-sm">
           <colgroup>
-            <col className="w-[24%] md:w-[12%]" />
-            <col className="w-[20%] md:hidden" />
-            <col className="hidden md:table-column md:w-[10%]" />
-            <col className="hidden md:table-column md:w-[10%]" />
-            <col className="hidden md:table-column md:w-[8%]" />
-            <col className="hidden md:table-column md:w-[8%]" />
-            <col className="hidden md:table-column md:w-[8%]" />
-            <col className="w-[18%] md:w-[9%]" />
-            <col className="hidden sm:table-column sm:w-[10%] md:w-[10%]" />
-            <col className="w-[14%] sm:w-[8%] md:w-[8%]" />
-            <col className="hidden sm:table-column sm:w-[10%] md:w-[8%]" />
-            <col className="w-[34%] sm:w-[18%] md:w-[12%]" />
-            <col className="hidden md:table-column md:w-[6%]" />
+            <col />
+            <col className="md:hidden" />
+            <col className="hidden md:table-column" />
+            <col className="hidden md:table-column" />
+            <col className="hidden md:table-column" />
+            <col className="hidden md:table-column" />
+            <col className="hidden md:table-column" />
+            <col className="hidden md:table-column" />
+            <col />
+            <col className="hidden sm:table-column" />
+            <col />
+            <col className="hidden sm:table-column" />
+            <col />
+            <col className="hidden md:table-column" />
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
@@ -699,8 +706,9 @@ export default function WatchlistPage() {
                 className="px-1.5 py-2.5 md:hidden"
               />
               <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
-              <SortableHeaderCell label="Today %" column="change" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
-              <SortableHeaderCell label="Analyst Rating" column="analyst" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
+              <SortableHeaderCell label="Today %" column="change" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 md:table-cell md:px-2" />
+              <SortableHeaderCell label="1Y %" column="year" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 md:table-cell md:px-2" />
+              <SortableHeaderCell label="Analyst Rating" column="analyst" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 md:table-cell md:px-2" />
               <SortableHeaderCell label="PEG" column="peg" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
               <SortableHeaderCell label="Debt ratio" column="debt" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
               <SortableHeaderCell label="Potential Upside" column="upside" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" />
@@ -724,7 +732,7 @@ export default function WatchlistPage() {
                     ? "No symbols match the current filters. Turn off Shortlisted or Actionable to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
                 </td>
-                <td colSpan={13} className="hidden px-4 py-8 text-center text-subtle md:table-cell sm:px-5">
+                <td colSpan={14} className="hidden px-4 py-8 text-center text-subtle md:table-cell sm:px-5">
                   {hasActiveFilters
                     ? "No symbols match the current filters. Turn off Shortlisted or Actionable to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
@@ -739,13 +747,14 @@ export default function WatchlistPage() {
                 const debtCellClass = qualityCellHighlightEnabled && debtTextIsGreen(s.debtToEquity) ? allGreenMetricCellClass : "";
                 const upsideCellClass = qualityCellHighlightEnabled && upsideTextIsGreen(upside) ? allGreenMetricCellClass : "";
                 const scoreCellClass = qualityCellHighlightEnabled && scoreTextIsGreen(s.score) ? allGreenMetricCellClass : "";
+                const yearPct = yearChangeBySymbol[s.symbol] ?? null;
                 return (
                   <tr
                     key={s.symbol}
                     className="cursor-pointer transition-colors duration-150 odd:bg-white/90 even:bg-zinc-50/90 hover:bg-muted/50 dark:odd:bg-[#171c26] dark:even:bg-[#111827] dark:hover:bg-white/[0.04]"
                     onClick={() => setDetailSymbol(s.symbol)}
                   >
-                    <td className="min-w-[5.5rem] px-1.5 py-2.5 align-middle font-medium text-foreground sm:min-w-[6.5rem] sm:px-3 sm:py-3">
+                    <td className="min-w-0 px-1.5 py-2.5 align-middle font-medium text-foreground sm:px-2 sm:py-3">
                       <button
                         type="button"
                         onClick={(event) => {
@@ -757,8 +766,8 @@ export default function WatchlistPage() {
                         <span className="min-w-0 truncate">{s.symbol}</span>
                       </button>
                     </td>
-                    <td className="px-1.5 py-2.5 text-center tabular-nums md:hidden">
-                      <div className="flex min-w-[4.1rem] flex-col items-center leading-tight sm:min-w-[4.75rem]">
+                    <td className="min-w-0 px-1.5 py-2.5 text-center tabular-nums md:hidden">
+                      <div className="flex min-w-0 flex-col items-center leading-tight">
                         <span className="text-foreground">{formatDecimal(s.lastPrice ?? 0)}</span>
                         <span
                           className={
@@ -773,11 +782,14 @@ export default function WatchlistPage() {
                         >
                           {s.dailyChangePercent != null ? formatPercent(s.dailyChangePercent, true) : "—"}
                         </span>
+                        <span className={`text-[11px] ${yearChangeTextClass(yearPct)}`}>
+                          {yearPct != null ? formatPercent(yearPct, true) : "—"} 1Y
+                        </span>
                       </div>
                     </td>
-                    <td className="hidden px-2 py-3 text-center tabular-nums text-subtle md:table-cell md:px-3">{formatDecimal(s.lastPrice ?? 0)}</td>
+                    <td className="hidden min-w-0 px-2 py-3 text-center tabular-nums text-subtle md:table-cell">{formatDecimal(s.lastPrice ?? 0)}</td>
                     <td
-                      className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${
+                      className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell ${
                         s.dailyChangePercent == null
                           ? "text-subtle"
                           : s.dailyChangePercent > 0
@@ -788,6 +800,12 @@ export default function WatchlistPage() {
                       }`}
                     >
                       {s.dailyChangePercent != null ? formatPercent(s.dailyChangePercent, true) : "—"}
+                    </td>
+                    <td
+                      className={`hidden min-w-0 px-2 py-3 text-center tabular-nums md:table-cell ${yearChangeTextClass(yearPct)}`}
+                      title="Percent change vs adjusted close about 1 year ago"
+                    >
+                      {yearPct != null ? formatPercent(yearPct, true) : "—"}
                     </td>
                     <td
                       className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${analystRatingTextClass(rating)} ${analystCellClass}`}

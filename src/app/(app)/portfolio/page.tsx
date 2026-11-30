@@ -11,6 +11,7 @@ import { PortfolioSimulateLink } from "@/components/nav/PortfolioSimulateLink";
 import { StockDetailModal } from "@/components/stock/StockDetailModal";
 import { SortableHeaderCell, type SortDirection } from "@/components/ui/SortableHeaderCell";
 import { formatCurrency, formatDecimal, formatPercent, formatWholeCurrency } from "@/lib/numberFormat";
+import { useOneYearChangePercents, yearChangeTextClass } from "@/hooks/useOneYearChangePercents";
 import { dividendYieldPercent, preferredSymbolsForShortlistIndicator, selectedAnalystTarget, symbolShortlistTextClass } from "@/lib/ios-recommendation";
 import { recommendationActionDisplay } from "@/lib/recommendation";
 import { fieldInputClass } from "@/lib/field-input";
@@ -24,7 +25,7 @@ import {
   upsideTextIsGreen,
 } from "@/lib/metric-cell-highlight";
 
-type SortKey = "symbol" | "analyst" | "averageCost" | "costBasis" | "lastPrice" | "value" | "gainLoss" | "yield" | "peg" | "debt" | "upside" | "score" | "today" | "signal";
+type SortKey = "symbol" | "analyst" | "averageCost" | "costBasis" | "lastPrice" | "value" | "gainLoss" | "yield" | "peg" | "debt" | "upside" | "score" | "today" | "year" | "signal";
 
 type OpenLotLike = { quantity: number; costBasis: number; account?: string };
 
@@ -63,6 +64,7 @@ const DEFAULT_SORT_DIRECTION: Record<SortKey, SortDirection> = {
   upside: "desc",
   score: "desc",
   today: "desc",
+  year: "desc",
   signal: "asc",
 };
 
@@ -206,6 +208,7 @@ export default function PortfolioPage() {
   }, [stocks, lotsBySymbol, fixedIncomeByAccount]);
 
   const holdings = useMemo(() => stocks.filter((s) => s.quantity > 0 && s.symbol !== "$CASH"), [stocks]);
+  const yearChangeBySymbol = useOneYearChangePercents(holdings);
 
   const stockMatchesAccount = useCallback((symbol: string): boolean => {
     if (selectedAccount === "__all__") return true;
@@ -251,6 +254,8 @@ export default function PortfolioPage() {
       const analystB = Number.parseFloat(b.analystAvg ?? "");
       const todayA = a.dailyChangePercent ?? Number.NEGATIVE_INFINITY;
       const todayB = b.dailyChangePercent ?? Number.NEGATIVE_INFINITY;
+      const yearA = yearChangeBySymbol[a.symbol] ?? Number.NEGATIVE_INFINITY;
+      const yearB = yearChangeBySymbol[b.symbol] ?? Number.NEGATIVE_INFINITY;
 
       let cmp = 0;
       switch (sort) {
@@ -299,6 +304,9 @@ export default function PortfolioPage() {
         case "today":
           cmp = todayA - todayB;
           break;
+        case "year":
+          cmp = yearA - yearB;
+          break;
         case "signal":
           cmp = (a.recommendation?.action ?? "").localeCompare(b.recommendation?.action ?? "");
           break;
@@ -308,7 +316,7 @@ export default function PortfolioPage() {
       return sortDirection === "asc" ? cmp : -cmp;
     });
     return r;
-  }, [holdings, lotsBySymbol, query, selectedAccount, showActionable, sort, sortDirection, stockMatchesAccount]);
+  }, [holdings, lotsBySymbol, query, selectedAccount, showActionable, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
@@ -389,41 +397,43 @@ export default function PortfolioPage() {
           ) : null}
         </div>
 
-        <div className="table-scroll-frame ui-hover-lift rounded-2xl border border-border bg-elevated">
-            <table className="w-full table-auto text-xs sm:text-sm md:table-fixed">
+        <div className="table-scroll-frame ui-hover-lift overflow-x-hidden rounded-2xl border border-border bg-elevated">
+            <table className="w-full table-fixed text-xs sm:text-sm">
               <colgroup>
-                <col className="w-[20%] md:w-[10%]" />
-                <col className="w-[18%] md:hidden" />
-                <col className="hidden md:table-column md:w-[7%]" />
-                <col className="hidden md:table-column md:w-[7%]" />
-                <col className="hidden sm:table-column sm:w-[9%] md:w-[7%]" />
-                <col className="hidden md:table-column md:w-[8%]" />
-                <col className="w-[22%] md:w-[7%]" />
-                <col className="hidden md:table-column md:w-[7%]" />
-                <col className="w-[18%] md:w-[9%]" />
-                <col className="hidden md:table-column md:w-[7%]" />
-                <col className="hidden md:table-column md:w-[8%]" />
-                <col className="hidden md:table-column md:w-[8%]" />
-                <col className="hidden md:table-column md:w-[6%]" />
-                <col className="w-[22%] md:w-[9%]" />
+                <col />
+                <col className="md:hidden" />
+                <col className="hidden md:table-column" />
+                <col className="hidden md:table-column" />
+                <col className="hidden md:table-column" />
+                <col className="hidden sm:table-column" />
+                <col className="hidden md:table-column" />
+                <col />
+                <col className="hidden md:table-column" />
+                <col />
+                <col className="hidden md:table-column" />
+                <col className="hidden md:table-column" />
+                <col className="hidden md:table-column" />
+                <col className="hidden md:table-column" />
+                <col />
               </colgroup>
               <thead className="border-b border-zinc-400/70 bg-zinc-300 text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
                 <tr>
-                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-2 pb-2 pt-2.5 md:px-4 md:pt-3" />
-                  <SortableHeaderCell label="Last / Chg" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-2 pb-2 pt-2.5 md:hidden" />
-                  <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-4 pb-2 pt-3 md:table-cell" />
-                  <SortableHeaderCell label="Chg" column="today" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-4 pb-2 pt-3 md:table-cell" />
-                  <SortableHeaderCell label="Avg" column="averageCost" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-3 pb-2 pt-2.5 sm:table-cell md:px-4 md:pt-3" />
-                  <SortableHeaderCell label="Costbasis" column="costBasis" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-4 pb-2 pt-3 md:table-cell" />
-                  <SortableHeaderCell label="Gain" column="gainLoss" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-2 pb-2 pt-2.5 md:px-4 md:pt-3" />
-                  <SortableHeaderCell label="Div%" column="yield" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-2.5 md:table-cell md:px-3 md:pt-3" />
-                  <SortableHeaderCell label="Analyst Rating" column="analyst" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="whitespace-nowrap px-2 pb-2 pt-2.5 md:px-3 md:pt-3" />
-                  <SortableHeaderCell label="PEG" column="peg" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-2.5 md:table-cell md:px-3 md:pt-3" />
-                  <SortableHeaderCell label="Debt ratio" column="debt" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-2.5 md:table-cell md:px-3 md:pt-3" />
-                  <SortableHeaderCell label="Potential Upside" column="upside" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-4 pb-2 pt-3 md:table-cell" />
-                  <SortableHeaderCell label="Score" column="score" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-4 pb-2 pt-3 md:table-cell" />
-                  <SortableHeaderCell label="Rec" column="signal" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-2 pb-2 pt-2.5 sm:hidden" />
-                  <SortableHeaderCell label="Recommendation" column="signal" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-4 pb-2 pt-3 sm:table-cell" />
+                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" />
+                  <SortableHeaderCell label="Last / Chg" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:hidden" />
+                  <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 md:table-cell" />
+                  <SortableHeaderCell label="Chg" column="today" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />
+                  <SortableHeaderCell label="1Y %" column="year" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />
+                  <SortableHeaderCell label="Avg" column="averageCost" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-2.5 sm:table-cell md:px-2 md:pt-3" />
+                  <SortableHeaderCell label="Costbasis" column="costBasis" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 md:table-cell" />
+                  <SortableHeaderCell label="Gain" column="gainLoss" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" />
+                  <SortableHeaderCell label="Div%" column="yield" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-2.5 md:table-cell md:px-2 md:pt-3" />
+                  <SortableHeaderCell label="Analyst Rating" column="analyst" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" />
+                  <SortableHeaderCell label="PEG" column="peg" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-2.5 md:table-cell md:px-2 md:pt-3" />
+                  <SortableHeaderCell label="Debt ratio" column="debt" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-2.5 md:table-cell md:px-2 md:pt-3" />
+                  <SortableHeaderCell label="Potential Upside" column="upside" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />
+                  <SortableHeaderCell label="Score" column="score" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />
+                  <SortableHeaderCell label="Rec" column="signal" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 sm:hidden" />
+                  <SortableHeaderCell label="Recommendation" column="signal" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 sm:table-cell" />
                 </tr>
               </thead>
               <tbody>
@@ -435,6 +445,7 @@ export default function PortfolioPage() {
                   const gainLossPct = costBasis > 0 ? (gainLoss / costBasis) * 100 : null;
                   const upside = analystTargetUpsidePct(s.lastPrice, selectedAnalystTarget(s).value);
                   const d = s.dailyChangePercent;
+                  const yearPct = yearChangeBySymbol[s.symbol] ?? null;
                   const analystCellClass = qualityCellHighlightEnabled && analystTextIsGreen(s.analystAvg) ? allGreenMetricCellClass : "";
                   const pegCellClass = qualityCellHighlightEnabled && pegTextIsGreen(s.peg) ? allGreenMetricCellClass : "";
                   const debtCellClass = qualityCellHighlightEnabled && debtTextIsGreen(s.debtToEquity) ? allGreenMetricCellClass : "";
@@ -446,7 +457,7 @@ export default function PortfolioPage() {
                       className="cursor-pointer transition-colors duration-150 odd:bg-white/90 even:bg-zinc-50/90 hover:bg-muted/50 dark:odd:bg-[#171c26] dark:even:bg-[#111827] dark:hover:bg-white/[0.04]"
                       onClick={() => setDetailSymbol(s.symbol)}
                     >
-                      <td className="px-2 py-2.5 align-middle text-center md:px-4 md:py-3">
+                      <td className="min-w-0 px-1 py-2.5 align-middle text-center md:px-2 md:py-3">
                         <div className="min-w-0">
                           <button
                             type="button"
@@ -460,8 +471,8 @@ export default function PortfolioPage() {
                           </button>
                         </div>
                       </td>
-                      <td className="px-2 py-2.5 text-center tabular-nums md:hidden">
-                        <div className="flex min-w-[4.25rem] flex-col items-center leading-tight sm:min-w-[5rem]">
+                      <td className="min-w-0 px-1 py-2.5 text-center tabular-nums md:hidden md:px-2">
+                        <div className="flex min-w-0 flex-col items-center leading-tight">
                           <span className="text-foreground">{formatCurrency(s.lastPrice ?? 0)}</span>
                           <span
                             className={
@@ -476,19 +487,28 @@ export default function PortfolioPage() {
                           >
                             {d != null && Number.isFinite(d) ? formatPercent(d, true) : "—"}
                           </span>
+                          <span className={`text-[11px] ${yearChangeTextClass(yearPct)}`}>
+                            {yearPct != null ? formatPercent(yearPct, true) : "—"} 1Y
+                          </span>
                         </div>
                       </td>
-                      <td className="hidden px-4 py-3 text-center tabular-nums text-foreground md:table-cell">{formatCurrency(s.lastPrice ?? 0)}</td>
+                      <td className="hidden min-w-0 px-2 py-3 text-center tabular-nums text-foreground md:table-cell">{formatCurrency(s.lastPrice ?? 0)}</td>
                       <td
-                        className={`hidden px-4 py-3 text-center tabular-nums font-bold md:table-cell ${
+                        className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell ${
                           d == null ? "text-subtle" : d > 0 ? "text-emerald-700 dark:text-primary" : d < 0 ? "text-red-700 dark:text-[#ff6157]" : "text-subtle"
                         }`}
                       >
                         {d != null && Number.isFinite(d) ? formatPercent(d, true) : "—"}
                       </td>
-                      <td className="hidden px-3 py-2.5 text-center tabular-nums text-foreground sm:table-cell md:px-4 md:py-3">{formatCurrency(metrics.averageCost)}</td>
-                      <td className="hidden px-4 py-3 text-center tabular-nums text-foreground md:table-cell">{formatWholeCurrency(costBasis)}</td>
-                      <td className="px-2 py-2.5 text-center tabular-nums md:px-4 md:py-3">
+                      <td
+                        className={`hidden min-w-0 px-2 py-3 text-center tabular-nums md:table-cell ${yearChangeTextClass(yearPct)}`}
+                        title="Percent change vs adjusted close about 1 year ago"
+                      >
+                        {yearPct != null ? formatPercent(yearPct, true) : "—"}
+                      </td>
+                      <td className="hidden min-w-0 px-2 py-2.5 text-center tabular-nums text-foreground sm:table-cell md:px-2 md:py-3">{formatCurrency(metrics.averageCost)}</td>
+                      <td className="hidden min-w-0 px-2 py-3 text-center tabular-nums text-foreground md:table-cell">{formatWholeCurrency(costBasis)}</td>
+                      <td className="min-w-0 px-1 py-2.5 text-center tabular-nums md:px-2 md:py-3">
                         <span
                           className={`font-bold ${
                             gainLoss > 0
@@ -522,11 +542,11 @@ export default function PortfolioPage() {
                       <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${debtRatioTextClass(s.debtToEquity)} ${debtCellClass}`}>
                         {s.debtToEquity != null && s.debtToEquity >= 0 ? String(Math.round(s.debtToEquity)) : "—"}
                       </td>
-                      <td className={`hidden px-4 py-3 text-center tabular-nums font-bold md:table-cell ${upsideTextClass(upside)} ${upsideCellClass}`}>
+                      <td className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell ${upsideTextClass(upside)} ${upsideCellClass}`}>
                         {formatUpsidePct(upside)}
                       </td>
-                      <td className={`hidden px-4 py-3 text-center tabular-nums font-medium md:table-cell ${scoreTextClass(s.score)} ${scoreCellClass}`}>{s.score != null ? formatScore(s.score) : "—"}</td>
-                      <td className="px-2 py-2.5 align-middle text-center md:px-4 md:py-3">
+                      <td className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-medium md:table-cell ${scoreTextClass(s.score)} ${scoreCellClass}`}>{s.score != null ? formatScore(s.score) : "—"}</td>
+                      <td className="min-w-0 px-1 py-2.5 align-middle text-center md:px-2 md:py-3">
                         {s.recommendation ? (
                           <span
                             className={`inline-flex max-w-full items-center justify-center truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:px-2 sm:text-[11px] ${recBadgeClass(s.recommendation.action)}`}

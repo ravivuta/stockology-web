@@ -40,11 +40,11 @@ export function SortableHeaderCell<T extends string>({
         type="button"
         onClick={() => onSort(column)}
         className={cn(
-          "inline-flex items-center gap-1 transition-colors hover:text-foreground",
+          "inline-flex max-w-full items-center justify-center gap-0.5 text-wrap leading-tight transition-colors hover:text-foreground",
           align === "right" ? "ml-auto justify-end" : align === "center" ? "mx-auto justify-center" : "justify-start"
         )}
       >
-        <span>{label}</span>
+        <span className="min-w-0">{label}</span>
         <span
           aria-hidden="true"
           className={cn("text-[10px]", active ? "text-foreground" : "text-subtle/70")}
