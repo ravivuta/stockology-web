@@ -18,10 +18,12 @@ import { resolveStocksPmDataUserId } from "@/lib/resolve-stocks-pm-data-user-id"
 import { effectiveOutlookCashTargetPct } from "@/lib/market-outlook";
 import { shortlistCapacityDiagnostics } from "@/lib/ios-recommendation";
 import {
-  computeTodayChangeFromHistory,
   computeTodayChangeFromLiveQuotes,
   fetchCloudNetWorthHistory,
+  readCachedTodayQuoteChange,
+  writeCachedTodayQuoteChange,
   type NetWorthPoint,
+  type TodayChangeDelta,
 } from "@/lib/portfolio-net-worth-series";
 import { isUsMarketTradingDay } from "@/lib/market-hours";
 import { formatCompactNumber, formatWholeCurrency, formatWholePercent } from "@/lib/numberFormat";
@@ -161,10 +163,6 @@ export default function DashboardPage() {
   const stockPnL = holdingsPnL - etfPnL;
   const etfPnLPct = etfCostBasis > 0.0001 ? (etfPnL / etfCostBasis) * 100 : 0;
   const stockPnLPct = stockCostBasisOnly > 0.0001 ? (stockPnL / stockCostBasisOnly) * 100 : 0;
-  const todaySnapshotChange = useMemo(
-    () => computeTodayChangeFromHistory(cloudHistory ?? [], totalBalance),
-    [cloudHistory, totalBalance]
-  );
   const todayQuoteChange = useMemo(
     () =>
       computeTodayChangeFromLiveQuotes(
@@ -173,12 +171,23 @@ export default function DashboardPage() {
       ),
     [stocks, cash, fixedIncomeValue]
   );
-  // Prefer live-quote delta only when it's non-trivial (avoids using defaulted dailyChangePercent:0
-  // blocking the snapshot fallback — stocks default to 0% until a real price refresh arrives).
-  const todayChange =
-    todayQuoteChange.hasBaseline && Math.abs(todayQuoteChange.change) > 0.01
-      ? todayQuoteChange
-      : todaySnapshotChange;
+  const [cachedQuoteToday, setCachedQuoteToday] = useState<TodayChangeDelta | null>(() =>
+    readCachedTodayQuoteChange()
+  );
+  useEffect(() => {
+    if (todayQuoteChange.hasBaseline && Math.abs(todayQuoteChange.change) > 0.01) {
+      writeCachedTodayQuoteChange(todayQuoteChange);
+      setCachedQuoteToday(todayQuoteChange);
+    }
+  }, [todayQuoteChange]);
+  // Live quote % is the session figure. Snapshot-vs-live-total is a multi-day P/L until
+  // percents hydrate (the $40k flash). Keep last quote-based Today for this ET day instead.
+  const quotesReady = todayQuoteChange.hasBaseline && Math.abs(todayQuoteChange.change) > 0.01;
+  const todayChange = quotesReady
+    ? todayQuoteChange
+    : cachedQuoteToday?.hasBaseline
+      ? cachedQuoteToday
+      : { change: 0, percent: 0, hasBaseline: false };
   const showTodayChange = isUsMarketTradingDay() && todayChange.hasBaseline && Math.abs(todayChange.change) > 0.01;
   const todayValueClassName =
     todayChange.change >= 0
@@ -186,7 +195,7 @@ export default function DashboardPage() {
       : "font-semibold text-[color:var(--dashboard-chart-loss)]";
   const homeShowsAmountValues = usePortfolioStore((s) => s.homeShowsAmountValues);
   const setHomeShowsAmountValues = usePortfolioStore((s) => s.setHomeShowsAmountValues);
-  const todayStatusLoading = cloudHistory === null && hasSupabaseConfig();
+  const todayStatusLoading = !quotesReady && !cachedQuoteToday?.hasBaseline;
   const cashSharePct = totalInvested > 0.0001 ? (cash / totalInvested) * 100 : 0;
   const fixedIncomeSharePct = totalInvested > 0.0001 ? (fixedIncomeValue / totalInvested) * 100 : 0;
   const cashEquivalent = cash + fixedIncomeValue;
@@ -777,12 +786,12 @@ export default function DashboardPage() {
         ) : null}
         <p className="mt-4 text-[11px] leading-relaxed text-subtle">
           {showTodayChange
-            ? todayQuoteChange.hasBaseline
+            ? quotesReady
               ? "Today is calculated from live quote changes against each holding's previous close."
-              : "Today falls back to your latest saved portfolio snapshot before today in U.S. Eastern time when live quote deltas are unavailable."
+              : "Showing the last live quote calculation for today while prices refresh."
             : todayStatusLoading
-              ? "Loading quote deltas and portfolio history for today's change…"
-              : "Today's change value is shown on U.S. trading days from 8:00 AM ET once live quote deltas or a prior portfolio snapshot is available."}
+              ? "Loading quote deltas for today's change…"
+              : "Today's change value is shown on U.S. trading days from 8:00 AM ET once live quote deltas are available."}
         </p>
         </>
         ) : (

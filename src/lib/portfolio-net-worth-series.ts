@@ -116,9 +116,49 @@ export function computeTodayChangeFromHistory(
     return { change: 0, percent: 0, hasBaseline: false };
   }
 
+  // Same cap as iOS: an older chart point turns Today into a multi-day P/L (the $40k flash).
+  const ageDays = Math.round((todayT - baseline.t) / 86_400_000);
+  if (ageDays > 4) {
+    return { change: 0, percent: 0, hasBaseline: false };
+  }
+
   const change = liveTotal - baseline.value;
   const percent = (change / baseline.value) * 100;
   return { change, percent, hasBaseline: true };
+}
+
+const TODAY_QUOTE_CACHE_KEY = "dash_today_quote_change_v1";
+
+type CachedTodayQuoteChange = TodayChangeDelta & { etDate: string };
+
+export function readCachedTodayQuoteChange(now = new Date()): TodayChangeDelta | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(TODAY_QUOTE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedTodayQuoteChange;
+    if (parsed?.etDate !== etCalendarDateString(now)) return null;
+    if (!parsed.hasBaseline || !Number.isFinite(parsed.change) || !Number.isFinite(parsed.percent)) return null;
+    return { change: parsed.change, percent: parsed.percent, hasBaseline: true };
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedTodayQuoteChange(delta: TodayChangeDelta, now = new Date()): void {
+  if (!delta.hasBaseline || !Number.isFinite(delta.change) || Math.abs(delta.change) <= 0.01) return;
+  try {
+    if (typeof localStorage === "undefined") return;
+    const payload: CachedTodayQuoteChange = {
+      etDate: etCalendarDateString(now),
+      change: delta.change,
+      percent: delta.percent,
+      hasBaseline: true,
+    };
+    localStorage.setItem(TODAY_QUOTE_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // quota / private mode
+  }
 }
 
 export function computeTodayChangeFromLiveQuotes(
