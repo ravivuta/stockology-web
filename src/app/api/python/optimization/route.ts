@@ -181,7 +181,7 @@ export async function POST(request: NextRequest) {
     supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: historyDays }),
     supabase
       .from("ticker_data")
-      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, is_etf")
+      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, is_etf, beta")
       .filter("symbol", "eq", postgrestEqValue(symbol))
       .maybeSingle(),
     supabase
@@ -222,6 +222,8 @@ export async function POST(request: NextRequest) {
         : undefined;
   const marketCap =
     payload.marketCap != null ? Number(payload.marketCap) : tickerRow?.market_cap != null ? Number(tickerRow.market_cap) : undefined;
+  const beta =
+    payload.beta != null ? Number(payload.beta) : tickerRow?.beta != null ? Number(tickerRow.beta) : undefined;
   const peg =
     payload.peg != null ? Number(payload.peg) : tickerRow?.peg_ratio != null ? Number(tickerRow.peg_ratio) : undefined;
   const isETF =
@@ -242,6 +244,7 @@ export async function POST(request: NextRequest) {
     analystTarget: liveAnalystTarget,
     analystAvg,
     marketCap,
+    beta,
     peg,
     aiSentimentScore,
     enableRSIReversalGate,
@@ -259,7 +262,7 @@ export async function POST(request: NextRequest) {
     score,
     watchlistCount,
     marketCap,
-    undefined,
+    beta,
     isETF ? etfConcentrationFactor : 1
   );
 

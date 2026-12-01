@@ -2031,6 +2031,31 @@ export function raiseCashForMarketOutlookIfNeeded<T extends IosRecOut>(
   };
 }
 
+/** Mirrors iOS `Stock.stockRiskAllocation`. */
+export function stockRiskAllocation(
+  marketCap?: number | null,
+  beta?: number | null
+): { multiplier: number; transactionFraction: number } {
+  const cap = marketCap != null && Number.isFinite(marketCap) ? marketCap : 0;
+  let capFactor = 0.35;
+  if (cap >= 50_000_000_000) capFactor = 1;
+  else if (cap >= 10_000_000_000) capFactor = 0.9;
+  else if (cap >= 2_000_000_000) capFactor = 0.6;
+  else if (cap >= 300_000_000) capFactor = 0.45;
+
+  const betaValue = beta != null && Number.isFinite(beta) ? beta : 0;
+  let betaFactor = 1;
+  if (betaValue >= 2) betaFactor = 0.55;
+  else if (betaValue >= 1.5) betaFactor = 0.7;
+  else if (betaValue >= 1.2) betaFactor = 0.85;
+
+  let transactionFraction = 0.25;
+  if (cap < 2_000_000_000 || betaValue >= 2) transactionFraction = 0.15;
+  else if (cap < 10_000_000_000 || betaValue >= 1.5) transactionFraction = 0.18;
+
+  return { multiplier: Math.max(0.3, capFactor * betaFactor), transactionFraction };
+}
+
 /**
  * Mirrors iOS `Stock.calculateLimits(...)`.
  */
@@ -2043,25 +2068,23 @@ export function calculateTradingLimits(
   beta?: number | null,
   etfConcentrationFactor = 1
 ): { stockLimit: number; transactionLimit: number } {
-  void beta;
+  void score;
   const safeWatchlistSize = Math.max(1, Math.round(watchlistSize) || 1);
   const baseStockLimit = Math.max(0, portfolioSize) / safeWatchlistSize;
 
   let riskMultiplier = 1;
+  let transactionFraction = 0.25;
   if (isETF === true) {
     riskMultiplier = 10 * Math.max(1, etfConcentrationFactor);
+    transactionFraction = 0.1;
   } else {
-    // Conservative adjustment: apply 2/3 multiplier by default
-    // Only give full allocation to confirmed large/mega caps (≥$10B)
-    if (marketCap != null && marketCap >= 10_000_000_000) {
-      riskMultiplier = 1.0;  // Full size for large/mega cap
-    } else {
-      riskMultiplier = 2.0 / 3.0;  // ~0.67× for small/micro cap or unknown
-    }
+    const allocation = stockRiskAllocation(marketCap, beta);
+    riskMultiplier = allocation.multiplier;
+    transactionFraction = allocation.transactionFraction;
   }
 
   const stockLimit = baseStockLimit * riskMultiplier;
-  const transactionLimit = stockLimit * (isETF === true ? 0.1 : 0.25);
+  const transactionLimit = stockLimit * transactionFraction;
   return { stockLimit, transactionLimit };
 }
 

@@ -67,12 +67,12 @@ const SECTIONS: Section[] = [
   {
     category: "portfolio",
     title: "Stock Limit Calculation",
-    body: "Stock Limit = (Portfolio Size ÷ Recommended Watchlist Size) × Risk Multiplier. ETFs start at 10×; if you have fewer ETF names than the min share, that 10× is multiplied by needed/current ETFs (and transaction limit scales with it). Large-cap stocks use 1×; small/unknown cap uses 2/3×.",
+    body: "Stock Limit = (Portfolio Size ÷ Recommended Watchlist Size) × Risk Multiplier. ETFs start at 10× (scaled up if fewer ETF names than the min share). Stocks multiply a cap factor by a beta factor (floor 0.30×): mega-cap $50B+ 1.0×, large $10B+ 0.90×, mid $2B+ 0.60×, small $300M+ 0.45×, micro/unknown 0.35×; beta 1.2–1.5 0.85×, 1.5–2.0 0.70×, 2.0+ 0.55×.",
   },
   {
     category: "portfolio",
     title: "Transaction Limit",
-    body: "Maximum dollars per individual buy/sell. Keeps trades in smaller increments. Calculated as 25% of Stock Limit for stocks, 10% for ETFs. Also adjusted by risk multiplier for lower-scored stocks.",
+    body: "Maximum dollars per individual buy/sell. ETFs use 10% of Stock Limit. Stocks use 25% of Stock Limit, or 18% when market cap is under $10B or beta is 1.5+, or 15% when cap is under $2B or beta is 2.0+.",
   },
   {
     category: "portfolio",
