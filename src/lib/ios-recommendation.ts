@@ -2904,6 +2904,17 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
       }
     }
 
+    if (useMarketRegimeCashTilt && (marketOutlookCashTargetPct == null || !marketOutlookLabel)) {
+      return {
+        action: numStock === 0 ? "WAIT_BUY" : "WAIT_ADD",
+        comments:
+          "Market outlook is updating. New buys are paused until the current cash-equivalent target is available.",
+        nextBuyPrice,
+        movingAvg,
+        expectedReturnPct,
+      };
+    }
+
     if (
       useMarketRegimeCashTilt &&
       marketOutlookLabel &&

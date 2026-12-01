@@ -1012,8 +1012,7 @@ function derivePortfolioState(
   const outlookCtx: RecalcContext = {
     ...recalcCtx,
     traderModeEnabled: shortlistCtx.traderModeEnabled === true,
-    useMarketRegimeCashTilt:
-      shortlistCtx.useMarketRegimeCashTilt === true && shortlistCtx.marketOutlook?.stale !== true,
+    useMarketRegimeCashTilt: shortlistCtx.useMarketRegimeCashTilt === true,
     marketOutlookCashTargetPct: shortlistCtx.marketOutlook
       ? effectiveOutlookCashTargetPct(shortlistCtx.marketOutlook, {
           riskOn: shortlistCtx.marketOutlookCashTargetRiskOn ?? 10,

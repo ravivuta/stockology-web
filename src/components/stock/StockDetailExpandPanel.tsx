@@ -502,7 +502,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       return storedRec;
     }
     const cashSharePct = cashSharePctInvested;
-    const marketTiltOn = useMarketRegimeCashTilt && marketOutlook?.stale !== true;
+    const marketTiltOn = useMarketRegimeCashTilt === true;
     const baseRec = buildRecommendation(stock, {
       closes,
       etfProfitTarget,
