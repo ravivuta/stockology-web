@@ -1,5 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getCachedHistoricalPricePoints, setCachedHistoricalPricePoints } from "@/lib/historical-price-cache";
+import {
+  cachedHistoryCanAppendTail,
+  getCachedHistoricalPricePoints,
+  markHistoricalPriceCacheFresh,
+  setCachedHistoricalPricePoints,
+} from "@/lib/historical-price-cache";
 import type { PricePoint } from "@/lib/stock-chart";
 
 type HistoryRow = {
@@ -141,16 +146,18 @@ function pointsFromHistoryRows(rows: HistoryRow[], closeIsRaw: boolean): PricePo
 async function loadFromRest(
   supabase: SupabaseClient,
   symbol: string,
-  daysToLoad: number
+  daysToLoad: number,
+  afterDate?: string
 ): Promise<{ rows: HistoryRow[]; error: string | null }> {
-  const fromStr = fromDateIso(daysToLoad);
-  const rest = await supabase
+  const fromStr = afterDate || fromDateIso(daysToLoad);
+  let query = supabase
     .from("historical_prices")
     .select("date, close, adjusted_close")
     .eq("symbol", symbol)
-    .gte("date", fromStr)
     .order("date", { ascending: false })
-    .limit(daysToLoad);
+    .limit(afterDate ? Math.min(40, daysToLoad) : daysToLoad);
+  query = afterDate ? query.gt("date", afterDate) : query.gte("date", fromStr);
+  const rest = await query;
 
   if (rest.error) {
     return { rows: [], error: rest.error.message };
@@ -191,6 +198,29 @@ export async function fetchHistoricalPricePoints(
     return { points: cached.points, error: null };
   }
 
+  const tail = cachedHistoryCanAppendTail(sym, n);
+  if (tail) {
+    const rest = await loadFromRest(supabase, sym, n, tail.newestDate);
+    const added = pointsFromHistoryRows(rest.rows, true);
+    if (added.length === 0 && !rest.error) {
+      markHistoricalPriceCacheFresh(sym);
+      return { points: tail.points.slice(-n), error: null };
+    }
+    const lastCachedClose = tail.points[tail.points.length - 1]?.close ?? 0;
+    const firstNew = added[0];
+    if (
+      lastCachedClose > 0 &&
+      firstNew &&
+      splitScaleForOlder(lastCachedClose, firstNew.close) != null
+    ) {
+      // Split-sized jump: reload the window so pre-split adjusted closes stay aligned.
+    } else if (added.length > 0) {
+      setCachedHistoricalPricePoints(sym, added, { replace: false, windowDays: n });
+      const merged = getCachedHistoricalPricePoints(sym, n);
+      if (merged?.points.length) return { points: merged.points, error: null };
+    }
+  }
+
   const rest = await loadFromRest(supabase, sym, n);
   let points = pointsFromHistoryRows(rest.rows, true);
 
@@ -208,6 +238,6 @@ export async function fetchHistoricalPricePoints(
     return { points: [], error: rest.error ?? "No data available" };
   }
 
-  setCachedHistoricalPricePoints(sym, points, { replace: true });
+  setCachedHistoricalPricePoints(sym, points, { replace: true, windowDays: n });
   return { points, error: null };
 }

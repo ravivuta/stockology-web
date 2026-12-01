@@ -8,6 +8,7 @@ type HistoricalPriceCacheEntry = {
   points: PricePoint[];
   fetchedAt: number;
   etDay: string;
+  fetchedWindowDays?: number;
 };
 
 const historyBySymbol = new Map<string, HistoricalPriceCacheEntry>();
@@ -52,10 +53,15 @@ function loadFromStorage(symbol: string): HistoricalPriceCacheEntry | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as HistoricalPriceCacheEntry | null;
     if (!parsed || !Array.isArray(parsed.points)) return null;
+    const points = sanitizePoints(parsed.points);
     const entry: HistoricalPriceCacheEntry = {
-      points: sanitizePoints(parsed.points),
+      points,
       fetchedAt: Number.isFinite(parsed.fetchedAt) ? parsed.fetchedAt : 0,
       etDay: typeof parsed.etDay === "string" ? parsed.etDay : "",
+      fetchedWindowDays:
+        Number.isFinite(parsed.fetchedWindowDays) && (parsed.fetchedWindowDays as number) > 0
+          ? Number(parsed.fetchedWindowDays)
+          : points.length,
     };
     historyBySymbol.set(symbol, entry);
     return entry;
@@ -76,23 +82,28 @@ function sliceForDays(points: PricePoint[], days: number): PricePoint[] {
 export function getCachedHistoricalPricePoints(
   symbol: string,
   days: number
-): { points: PricePoint[]; isFresh: boolean } | null {
+): { points: PricePoint[]; isFresh: boolean; newestDate: string | null; fetchedWindowDays: number } | null {
   const normalized = normalizeSymbol(symbol);
   if (!normalized) return null;
 
   const entry = readEntry(normalized);
   if (!entry || entry.points.length === 0) return null;
 
+  const fetchedWindowDays = Math.max(entry.fetchedWindowDays ?? 0, entry.points.length);
+  const coversRequest = fetchedWindowDays >= days || entry.points.length >= days;
+
   return {
     points: sliceForDays(entry.points, days),
-    isFresh: entry.etDay === currentEtDay(),
+    isFresh: entry.etDay === currentEtDay() && coversRequest,
+    newestDate: entry.points[entry.points.length - 1]?.date ?? null,
+    fetchedWindowDays,
   };
 }
 
 export function setCachedHistoricalPricePoints(
   symbol: string,
   points: PricePoint[],
-  options?: { replace?: boolean }
+  options?: { replace?: boolean; windowDays?: number }
 ): void {
   const normalized = normalizeSymbol(symbol);
   if (!normalized) return;
@@ -105,10 +116,53 @@ export function setCachedHistoricalPricePoints(
     points: merged,
     fetchedAt: Date.now(),
     etDay: currentEtDay(),
+    fetchedWindowDays: Math.max(
+      previous?.fetchedWindowDays ?? 0,
+      options?.windowDays ?? 0,
+      merged.length
+    ),
   };
 
   historyBySymbol.set(normalized, entry);
 
   if (typeof window === "undefined" || !shouldPersistRegenerableCache()) return;
   setLocalStorageItem(storageKey(normalized), JSON.stringify(entry));
+}
+
+export function markHistoricalPriceCacheFresh(symbol: string): void {
+  const normalized = normalizeSymbol(symbol);
+  if (!normalized) return;
+  const previous = readEntry(normalized);
+  if (!previous || previous.points.length === 0) return;
+
+  const entry: HistoricalPriceCacheEntry = {
+    ...previous,
+    fetchedAt: Date.now(),
+    etDay: currentEtDay(),
+  };
+  historyBySymbol.set(normalized, entry);
+  if (typeof window === "undefined" || !shouldPersistRegenerableCache()) return;
+  setLocalStorageItem(storageKey(normalized), JSON.stringify(entry));
+}
+
+function calendarDaysSinceEt(day: string): number {
+  const match = day.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return 999;
+  const then = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const today = currentEtDay();
+  const todayMatch = today.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!todayMatch) return 999;
+  const now = Date.UTC(Number(todayMatch[1]), Number(todayMatch[2]) - 1, Number(todayMatch[3]));
+  return Math.round((now - then) / 86_400_000);
+}
+
+export function cachedHistoryCanAppendTail(symbol: string, days: number): {
+  newestDate: string;
+  points: PricePoint[];
+} | null {
+  const cached = getCachedHistoricalPricePoints(symbol, days);
+  if (!cached || cached.isFresh || !cached.newestDate) return null;
+  if (cached.fetchedWindowDays < days && cached.points.length < days) return null;
+  if (calendarDaysSinceEt(cached.newestDate) > 14) return null;
+  return { newestDate: cached.newestDate, points: cached.points };
 }
