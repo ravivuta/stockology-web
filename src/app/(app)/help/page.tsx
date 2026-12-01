@@ -62,7 +62,7 @@ const SECTIONS: Section[] = [
   {
     category: "portfolio",
     title: "Composite Score",
-    body: "Stocks are ranked using analyst rating, market cap, and a quality bucket. Leftover upside vs the analyst target is not part of the score; it is a separate BUY/ADD gate (stocks need more than 25% expected return). When at least one quality metric is available (PEG, ROE, profit margin, debt/equity), weighting is Analyst 40, Market Cap 20, Quality 40. The quality bucket uses only available metrics. Negative profit margin applies a small penalty (capped); negative ROE stays at zero so losses are not counted twice. If none of those quality metrics are available or the symbol is an ETF, scoring falls back to Analyst 60, Market Cap 40.",
+    body: "Stocks are ranked using analyst rating, market cap, and a quality bucket. Leftover upside vs the analyst target is not part of the score; it is a separate BUY/ADD gate (stocks need more than 25% expected return). When at least one quality metric is available (ROE, debt/equity, profit margin, PEG), weighting is Analyst 25, Market Cap 15, Quality 60. Inside quality, legs are ROE 35, debt/equity 30, margin 20, PEG 15, renormalized if a metric is missing. ROE of about 15% is treated as a pass. A small dividend bonus can apply when payout is under 51% and ROE is not already high, capped at 4 points. If none of those quality metrics are available or the symbol is an ETF, scoring falls back to Analyst 60, Market Cap 40.",
   },
   {
     category: "portfolio",

@@ -153,6 +153,11 @@ export function analystTargetSourceLabel(tier: AnalystTargetTier): string {
   }
 }
 
+const QUALITY_ROE_SHARE = 0.35;
+const QUALITY_DEBT_SHARE = 0.3;
+const QUALITY_MARGIN_SHARE = 0.2;
+const QUALITY_PEG_SHARE = 0.15;
+
 function pegNormalized(pegRatio: number): number {
   if (pegRatio < 1) return 1.0;
   if (pegRatio < 1.5) return 0.8;
@@ -163,43 +168,58 @@ function pegNormalized(pegRatio: number): number {
 }
 
 function roeNormalized(roe: number): number {
-  if (roe >= 0.5) return 1.0;
-  if (roe >= 0.4) return 0.8;
-  if (roe >= 0.3) return 0.6;
-  if (roe >= 0.2) return 0.4;
-  if (roe >= 0.1) return 0.2;
+  const value = roe > 2 ? roe / 100 : roe;
+  if (value >= 0.3) return 1.0;
+  if (value >= 0.2) return 0.9;
+  if (value >= 0.15) return 0.7;
+  if (value >= 0.1) return 0.35;
   return 0.0;
 }
 
 function marginNormalized(margin: number): number {
-  if (margin >= 0.5) return 1.0;
-  if (margin >= 0.4) return 0.8;
-  if (margin >= 0.3) return 0.6;
-  if (margin >= 0.2) return 0.4;
-  if (margin >= 0.1) return 0.2;
-  if (margin >= 0) return 0.0;
-  if (margin >= -0.1) return -0.1;
-  if (margin >= -0.2) return -0.25;
+  const value = margin > 2 || margin < -2 ? margin / 100 : margin;
+  if (value >= 0.4) return 1.0;
+  if (value >= 0.25) return 0.9;
+  if (value >= 0.15) return 0.75;
+  if (value >= 0.08) return 0.45;
+  if (value >= 0) return 0.0;
+  if (value >= -0.1) return -0.1;
+  if (value >= -0.2) return -0.25;
   return -0.5;
 }
 
 function debtToEquityNormalized(debtToEquity: number): number {
   const ratio = debtToEquity > 1 ? debtToEquity / 100 : debtToEquity;
   if (ratio < 0.25) return 1.0;
-  if (ratio <= 0.5) return 0.95;
-  if (ratio <= 1.0) return 0.9;
+  if (ratio < 0.5) return 0.85;
+  if (ratio < 0.8) return 0.55;
+  if (ratio <= 1) return 0.2;
   if (ratio <= 1.8) return -0.25;
-  if (ratio <= 3.0) return -0.65;
+  if (ratio <= 3) return -0.65;
   return -1.0;
 }
 
-export function dividendScoreBonus(yieldValue?: number | null, payoutValue?: number | null): number {
+function weightedQualityNormalized(components: Array<{ normalized: number; share: number }>): number {
+  const shareSum = components.reduce((sum, item) => sum + item.share, 0);
+  if (shareSum <= 0) return 0;
+  return components.reduce((sum, item) => sum + item.normalized * item.share, 0) / shareSum;
+}
+
+export function dividendScoreBonus(
+  yieldValue?: number | null,
+  payoutValue?: number | null,
+  roeValue?: number | null
+): number {
   if (yieldValue == null || !Number.isFinite(yieldValue) || yieldValue <= 0) return 0;
   if (payoutValue == null || !Number.isFinite(payoutValue)) return 0;
+  if (roeValue != null && Number.isFinite(roeValue)) {
+    const roe = roeValue > 2 ? roeValue / 100 : roeValue;
+    if (roe >= 0.2) return 0;
+  }
   const payout = payoutValue > 2 ? payoutValue / 100 : payoutValue;
   if (payout < 0 || payout >= 0.51) return 0;
   const yieldPct = yieldValue > 1 ? yieldValue : yieldValue * 100;
-  return 2 * yieldPct;
+  return Math.min(4, 2 * yieldPct);
 }
 
 export function dividendYieldPercent(value: number): number {
@@ -590,30 +610,31 @@ export function getRecentLossSaleWindow(stock: IosStockInput, now = new Date()):
 /**
  * 0-100 composite; ETFs return undefined (matches iOS metrics).
  * Leftover upside vs the analyst target is not scored; it remains a BUY/ADD gate.
- * With quality metrics: Analyst 40 + Market Cap 20 + Quality 40.
+ * With quality metrics: Analyst 25 + Market Cap 15 + Quality 60.
+ * Quality legs: ROE 35, D/E 30, margin 20, PEG 15 (renormalized if a leg is missing).
  * Fallback: Analyst 60 + Market Cap 40.
  */
 export function computeRiskReturnScore(stock: IosStockInput): number | undefined {
   if (stock.isETF) return undefined;
 
   let total = 0;
-  const qualityComponents: number[] = [];
-  const peg = stock.peg ?? 0;
-  if (peg > 0) qualityComponents.push(pegNormalized(peg));
+  const qualityComponents: Array<{ normalized: number; share: number }> = [];
   if (stock.returnOnEquity != null && Number.isFinite(stock.returnOnEquity)) {
-    qualityComponents.push(roeNormalized(stock.returnOnEquity));
-  }
-  if (stock.profitMargin != null && Number.isFinite(stock.profitMargin)) {
-    qualityComponents.push(marginNormalized(stock.profitMargin));
+    qualityComponents.push({ normalized: roeNormalized(stock.returnOnEquity), share: QUALITY_ROE_SHARE });
   }
   if (stock.debtToEquity != null && Number.isFinite(stock.debtToEquity) && stock.debtToEquity >= 0) {
-    qualityComponents.push(debtToEquityNormalized(stock.debtToEquity));
+    qualityComponents.push({ normalized: debtToEquityNormalized(stock.debtToEquity), share: QUALITY_DEBT_SHARE });
   }
+  if (stock.profitMargin != null && Number.isFinite(stock.profitMargin)) {
+    qualityComponents.push({ normalized: marginNormalized(stock.profitMargin), share: QUALITY_MARGIN_SHARE });
+  }
+  const peg = stock.peg ?? 0;
+  if (peg > 0) qualityComponents.push({ normalized: pegNormalized(peg), share: QUALITY_PEG_SHARE });
 
   const hasQualityBucket = qualityComponents.length > 0;
-  const analystWeight = hasQualityBucket ? 40 : 60;
-  const marketCapWeight = hasQualityBucket ? 20 : 40;
-  const qualityWeight = hasQualityBucket ? 40 : 0;
+  const analystWeight = hasQualityBucket ? 25 : 60;
+  const marketCapWeight = hasQualityBucket ? 15 : 40;
+  const qualityWeight = hasQualityBucket ? 60 : 0;
 
   const analystAvg = stock.analystAvg?.trim();
   if (analystAvg) {
@@ -630,12 +651,11 @@ export function computeRiskReturnScore(stock: IosStockInput): number | undefined
   }
 
   if (qualityWeight > 0 && qualityComponents.length > 0) {
-    const averageQuality = qualityComponents.reduce((sum, v) => sum + v, 0) / qualityComponents.length;
-    total += averageQuality * qualityWeight;
+    total += weightedQualityNormalized(qualityComponents) * qualityWeight;
   }
 
   if (!stock.isETF) {
-    total += dividendScoreBonus(stock.dividendYield, stock.payoutRatio);
+    total += dividendScoreBonus(stock.dividendYield, stock.payoutRatio, stock.returnOnEquity);
   }
 
   return Math.min(100, total);
@@ -2483,23 +2503,14 @@ export function scoreBreakdownRows(stock: IosStockInput): {
   dividendBonusLine?: string;
   dividendBonusPoints?: string;
 } {
-  const qualityItems: Array<{ label: string; value: string; normalized: number }> = [];
-  const peg = stock.peg ?? 0;
-  if (!stock.isETF && peg > 0) {
-    qualityItems.push({ label: "PEG", value: peg.toFixed(2), normalized: pegNormalized(peg) });
-  }
+  const qualityItems: Array<{ label: string; value: string; normalized: number; share: number }> = [];
   if (!stock.isETF && stock.returnOnEquity != null && Number.isFinite(stock.returnOnEquity)) {
+    const roe = stock.returnOnEquity;
     qualityItems.push({
       label: "ROE",
-      value: `${(stock.returnOnEquity * 100).toFixed(1)}%`,
-      normalized: roeNormalized(stock.returnOnEquity),
-    });
-  }
-  if (!stock.isETF && stock.profitMargin != null && Number.isFinite(stock.profitMargin)) {
-    qualityItems.push({
-      label: "Profit Margin",
-      value: `${(stock.profitMargin * 100).toFixed(1)}%`,
-      normalized: marginNormalized(stock.profitMargin),
+      value: `${((roe > 2 ? roe : roe * 100)).toFixed(1)}%`,
+      normalized: roeNormalized(roe),
+      share: QUALITY_ROE_SHARE,
     });
   }
   if (!stock.isETF && stock.debtToEquity != null && Number.isFinite(stock.debtToEquity) && stock.debtToEquity >= 0) {
@@ -2508,13 +2519,27 @@ export function scoreBreakdownRows(stock: IosStockInput): {
       label: "Debt/Equity",
       value: `${(ratio * 100).toFixed(1)}%`,
       normalized: debtToEquityNormalized(stock.debtToEquity),
+      share: QUALITY_DEBT_SHARE,
     });
+  }
+  if (!stock.isETF && stock.profitMargin != null && Number.isFinite(stock.profitMargin)) {
+    const margin = stock.profitMargin;
+    qualityItems.push({
+      label: "Profit Margin",
+      value: `${((margin > 2 || margin < -2 ? margin : margin * 100)).toFixed(1)}%`,
+      normalized: marginNormalized(margin),
+      share: QUALITY_MARGIN_SHARE,
+    });
+  }
+  const peg = stock.peg ?? 0;
+  if (!stock.isETF && peg > 0) {
+    qualityItems.push({ label: "PEG", value: peg.toFixed(2), normalized: pegNormalized(peg), share: QUALITY_PEG_SHARE });
   }
 
   const hasQualityBucket = qualityItems.length > 0;
-  const analystWeight = hasQualityBucket ? 40 : 60;
-  const marketCapWeight = hasQualityBucket ? 20 : 40;
-  const qualityWeight = hasQualityBucket ? 40 : 0;
+  const analystWeight = hasQualityBucket ? 25 : 60;
+  const marketCapWeight = hasQualityBucket ? 15 : 40;
+  const qualityWeight = hasQualityBucket ? 60 : 0;
 
   let analystPoints = 0;
   const aa = stock.analystAvg?.trim();
@@ -2534,17 +2559,23 @@ export function scoreBreakdownRows(stock: IosStockInput): {
 
   const qualityPoints =
     qualityWeight > 0 && qualityItems.length > 0
-      ? (qualityItems.reduce((sum, item) => sum + item.normalized, 0) / qualityItems.length) * qualityWeight
+      ? weightedQualityNormalized(qualityItems) * qualityWeight
       : 0;
 
-  const perMetricWeight = qualityItems.length > 0 ? qualityWeight / qualityItems.length : 0;
-  const qualityMetrics = qualityItems.map((item) => ({
-    label: item.label,
-    value: item.value,
-    points: `${(item.normalized * perMetricWeight).toFixed(1)}/${perMetricWeight.toFixed(1)}`,
-  }));
+  const presentShareSum = qualityItems.reduce((sum, item) => sum + item.share, 0);
+  const qualityMetrics = qualityItems.map((item) => {
+    const maxPts = presentShareSum > 0 ? (item.share / presentShareSum) * qualityWeight : 0;
+    const pts = item.normalized * maxPts;
+    return {
+      label: item.label,
+      value: item.value,
+      points: `${pts.toFixed(1)}/${maxPts.toFixed(1)}`,
+    };
+  });
 
-  const dividendBonus = stock.isETF ? 0 : dividendScoreBonus(stock.dividendYield, stock.payoutRatio);
+  const dividendBonus = stock.isETF
+    ? 0
+    : dividendScoreBonus(stock.dividendYield, stock.payoutRatio, stock.returnOnEquity);
 
   return {
     analystLine: aa ? `${aa}/5.0` : "—",
