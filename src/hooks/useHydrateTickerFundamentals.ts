@@ -15,7 +15,8 @@ const INITIAL_REFRESH_DELAY_MS = 800;
 const AUTO_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 const FOCUS_REFRESH_MIN_STALE_MS = 3 * 60 * 1000;
 const AUTO_OPTIMIZE_COOLDOWN_MS = 30 * 60 * 1000;
-const HISTORY_DAYS = 400;
+/** Holdings + watchlist prefetch: ~1 trading year, enough for SMA(200). */
+const HISTORY_DAYS = 260;
 const HISTORY_FETCH_BATCH = 6;
 
 type RefreshReason = "init" | "visible" | "interval";

@@ -30,6 +30,50 @@ function currentEtDay(): string {
   }).format(new Date());
 }
 
+function etDateParts(now: Date): { ymd: string; hour: number; weekday: string } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: "short",
+    hour: "numeric",
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return {
+    ymd: `${get("year")}-${get("month")}-${get("day")}`,
+    hour: Number(get("hour")),
+    weekday: get("weekday"),
+  };
+}
+
+function shiftYmd(ymd: string, days: number): string {
+  const [year, month, day] = ymd.split("-").map(Number);
+  const utc = Date.UTC(year, (month ?? 1) - 1, (day ?? 1) + days);
+  return new Date(utc).toISOString().slice(0, 10);
+}
+
+function utcWeekday(ymd: string): number {
+  const [year, month, day] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(year, (month ?? 1) - 1, day ?? 1)).getUTCDay();
+}
+
+/** Last US cash session that should already have an EOD bar (weekdays after 4pm ET). */
+export function lastCompletedUSSessionDate(now = new Date()): string {
+  const { ymd, hour, weekday } = etDateParts(now);
+  const isWeekday = !["Sat", "Sun"].includes(weekday);
+  if (isWeekday && hour >= 16 && /^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd;
+
+  let day = ymd;
+  for (let i = 0; i < 8; i += 1) {
+    day = shiftYmd(day, -1);
+    const wd = utcWeekday(day);
+    if (wd !== 0 && wd !== 6) return day;
+  }
+  return ymd;
+}
+
 function sanitizePoints(points: PricePoint[]): PricePoint[] {
   const byDate = new Map<string, number>();
 
@@ -94,7 +138,10 @@ export function getCachedHistoricalPricePoints(
 
   return {
     points: sliceForDays(entry.points, days),
-    isFresh: entry.etDay === currentEtDay() && coversRequest,
+    isFresh:
+      coversRequest &&
+      !!entry.points[entry.points.length - 1]?.date &&
+      entry.points[entry.points.length - 1]!.date >= lastCompletedUSSessionDate(),
     newestDate: entry.points[entry.points.length - 1]?.date ?? null,
     fetchedWindowDays,
   };
