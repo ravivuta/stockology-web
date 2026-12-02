@@ -1564,6 +1564,11 @@ export const usePortfolioStore = create<State>()(
           const bundle = st.lotsBySymbol[sym];
           if (!bundle || bundle.open.length === 0) return {};
 
+          const previous = bundle.open.find((lot) => lot.id === lotId);
+          if (!previous) return {};
+          const oldCost = previous.quantity * previous.costBasis;
+          const cashDelta = oldCost - quantity * costBasis;
+
           const openLots = bundle.open.map((lot) =>
             lot.id === lotId
               ? {
@@ -1577,16 +1582,20 @@ export const usePortfolioStore = create<State>()(
                 }
               : lot
           );
-          if (!openLots.some((lot) => lot.id === lotId)) return {};
 
           openLots.sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate));
-          const lots = {
+          let lots = {
             ...st.lotsBySymbol,
             [sym]: {
               open: openLots,
               sold: bundle.sold.map((lot) => ({ ...lot })),
             },
           };
+          if (Math.abs(cashDelta) >= 0.005) {
+            lots = migrateCashLots(lots, st.cashBalance);
+            lots = applyCashDelta(lots, updates.account, cashDelta, { confineToAccount: true });
+          }
+          const nextCash = Math.abs(cashDelta) >= 0.005 ? cashLotQuantity(lots[CASH_SYMBOL]) : st.cashBalance;
           const syncedHolding = summarizeOpenLots(openLots);
           const mutationAt = new Date().toISOString();
           const ctx: RecalcContext = {
@@ -1611,10 +1620,11 @@ export const usePortfolioStore = create<State>()(
                 }
               : item
           );
-          const derived = derivePortfolioState(stocks, st.cashBalance, ctx, st);
+          const derived = derivePortfolioState(stocks, nextCash, ctx, st);
           return {
             stocks: derived.stocks,
             lotsBySymbol: lots,
+            cashBalance: nextCash,
             portfolioSize: derived.portfolioSize,
             lastLocalMutationAt: mutationAt,
           };

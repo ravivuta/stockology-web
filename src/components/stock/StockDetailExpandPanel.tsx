@@ -429,7 +429,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     return stock.isShortlisted === true;
   }, [stock]);
   const lotSummary = useMemo(() => {
-    const openLots = [...(lots?.open ?? [])].sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate));
+    const openLots = [...(lots?.open ?? [])].sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
     const soldLots = [...(lots?.sold ?? [])].sort((a, b) => b.saleDate.localeCompare(a.saleDate));
     if (!stock) {
       return {
@@ -455,7 +455,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       lot,
       index,
     }));
-    return [...opens, ...sold].sort((a, b) => a.date.localeCompare(b.date));
+    return [...opens, ...sold].sort((a, b) => b.date.localeCompare(a.date));
   }, [lotSummary]);
   const shouldScrollLots = lotHistoryRows.length > 4;
   const editingLot = useMemo(
@@ -1041,9 +1041,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       purchaseDate: lotDate,
       quantity: nextQty,
       costBasis: nextPrice,
-      account: lotAccount.trim() || "",
-      isRetirementAccount:
-        lotAccountType === "unknown" ? null : lotAccountType === "retirement",
+      account: editingLot.account?.trim() || "",
+      isRetirementAccount: editingLot.isRetirementAccount ?? null,
     });
     void flushCurrentPortfolioSnapshotNow(true);
     closeLotEditor();
@@ -1955,29 +1954,19 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
               />
             </label>
-            <label className="space-y-1 text-sm text-foreground">
+            <div className="space-y-1 text-sm text-foreground">
               <span>Account</span>
-              <input
-                type="text"
-                value={lotAccount}
-                onChange={(e) => setLotAccount(e.target.value)}
-                placeholder="Optional"
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
-              />
-            </label>
+              <p className="rounded-lg border border-border bg-background/60 px-3 py-2 text-subtle">
+                {lotAccount.trim() || "Unassigned"}
+              </p>
+            </div>
           </div>
-          <label className="space-y-1 text-sm text-foreground">
+          <div className="space-y-1 text-sm text-foreground">
             <span>Account type</span>
-            <select
-              value={lotAccountType}
-              onChange={(e) => setLotAccountType(e.target.value as "unknown" | "retirement" | "taxable")}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
-            >
-              <option value="unknown">Unknown</option>
-              <option value="retirement">Retirement</option>
-              <option value="taxable">Taxable</option>
-            </select>
-          </label>
+            <p className="rounded-lg border border-border bg-background/60 px-3 py-2 text-subtle">
+              {lotAccountType === "retirement" ? "Retirement" : lotAccountType === "taxable" ? "Taxable" : "Unknown"}
+            </p>
+          </div>
           {Number.isFinite(Number.parseFloat(lotQuantity)) && Number.isFinite(Number.parseFloat(lotPrice)) ? (
             <div className="rounded-lg border border-border/70 bg-background/50 px-3 py-2 text-sm text-subtle">
               Total cost {formatCurrency((Number.parseFloat(lotQuantity) || 0) * (Number.parseFloat(lotPrice) || 0))}
