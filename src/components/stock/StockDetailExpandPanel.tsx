@@ -205,6 +205,11 @@ const CSV_MAPPING_PRESETS_KEY = "stocks-pm-csv-mapping-presets:v1";
 const NEW_PROFILE_VALUE = "__new__";
 const SHARE_FRACTION_TOLERANCE = 0.000001;
 
+function plainShareQuantity(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  return String(Number(value.toFixed(8)));
+}
+
 function loadSavedTradeAccountProfiles(): SavedTradeAccountProfile[] {
   if (typeof window === "undefined") return [];
   try {
@@ -958,7 +963,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   function openLotEditor(lot: (typeof lotSummary.openLots)[number]) {
     setEditingLotId(lot.id);
     setLotDate(inputDateValue(lot.purchaseDate));
-    setLotQuantity(String(formatNumberMax2(lot.quantity)));
+    setLotQuantity(plainShareQuantity(lot.quantity));
     setLotPrice(String(lot.costBasis.toFixed(2)));
     setLotAccount(lot.account ?? "");
     setLotAccountType(
@@ -1029,9 +1034,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     const nextQty = Number.parseFloat(lotQuantity);
     const nextPrice = Number.parseFloat(lotPrice);
     if (!lotDate || !Number.isFinite(nextQty) || nextQty <= 0 || !Number.isFinite(nextPrice) || nextPrice <= 0) {
-      return;
-    }
-    if (editingLot.quantity - nextQty > SHARE_FRACTION_TOLERANCE) {
       return;
     }
 
@@ -1936,7 +1938,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               <input
                 type="number"
                 min="0"
-                step="0.0001"
+                step="any"
                 value={lotQuantity}
                 onChange={(e) => setLotQuantity(e.target.value)}
                 className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
@@ -2028,11 +2030,25 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         <ModalSection className="space-y-4 px-4 py-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-1 text-sm text-foreground">
-              <span>Sell quantity</span>
+              <span className="flex items-center justify-between gap-2">
+                <span>Sell quantity</span>
+                {sellingLot ? (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-foreground underline-offset-2 hover:underline"
+                    onClick={() => {
+                      setSellLotQty(String(sellingLot.quantity));
+                      setSellLotError(null);
+                    }}
+                  >
+                    Sell All
+                  </button>
+                ) : null}
+              </span>
               <input
                 type="number"
                 min="0"
-                step="0.0001"
+                step="any"
                 value={sellLotQty}
                 onChange={(e) => {
                   setSellLotQty(e.target.value);
