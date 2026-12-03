@@ -67,6 +67,22 @@ export function preferredAccountLabel(current: string | undefined, candidate: st
   return existing;
 }
 
+/** Collapse every spelling of an account, including letter case, to one label. */
+export function collapseAccountLabels(names: Iterable<string | null | undefined>): Map<string, string> {
+  const labels = new Map<string, string>();
+  for (const raw of names) {
+    const name = displayAccount(raw);
+    const key = accountKey(name);
+    labels.set(key, preferredAccountLabel(labels.get(key), name));
+  }
+  return labels;
+}
+
+export function collapsedAccount(account: string | null | undefined, labels: Map<string, string>): string {
+  const name = displayAccount(account);
+  return labels.get(accountKey(name)) ?? name;
+}
+
 export function canonicalAccount(account: string | null | undefined, known: Iterable<string>): string {
   const displayed = displayAccount(account);
   const key = accountKey(displayed);

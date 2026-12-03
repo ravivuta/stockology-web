@@ -1,4 +1,4 @@
-import { displayAccount } from "./cash-accounts";
+import { collapseAccountLabels, collapsedAccount, displayAccount } from "./cash-accounts";
 
 export type CsvExportStock = { symbol: string; quantity: number; averageCost: number };
 export type CsvColumnStandard =
@@ -1260,6 +1260,15 @@ export function exportPortfolioCsv(
   >
 ): string {
   const header = PORTFOLIO_CSV_EXPORT_HEADERS.join(",");
+  const accountLabels = collapseAccountLabels(
+    stocks.flatMap((stock) => {
+      const bundle = lotsBySymbol?.[stock.symbol];
+      return [
+        ...(bundle?.open ?? []).map((lot) => lot.account),
+        ...(bundle?.sold ?? []).map((lot) => lot.account),
+      ];
+    })
+  );
   const esc = (f: string) => {
     if (f.includes(",") || f.includes('"') || f.includes("\n")) return `"${f.replace(/"/g, '""')}"`;
     return f;
@@ -1284,7 +1293,7 @@ export function exportPortfolioCsv(
           s.symbol,
           String(lot.quantity),
           lot.costBasis.toFixed(2),
-          lot.account ?? "",
+          collapsedAccount(lot.account, accountLabels),
           lot.isRetirementAccount == null ? "" : lot.isRetirementAccount ? "yes" : "no",
         ].map(esc);
         lines.push(row.join(","));
@@ -1300,7 +1309,7 @@ export function exportPortfolioCsv(
         s.symbol,
         String(lot.quantity),
         lot.salePrice.toFixed(2),
-        soldAccount,
+        collapsedAccount(soldAccount, accountLabels),
         soldRetirement == null ? "" : soldRetirement ? "yes" : "no",
       ].map(esc);
       lines.push(row.join(","));

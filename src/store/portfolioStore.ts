@@ -16,6 +16,8 @@ import {
   isSplitNeutralHoldingChange,
   cashLotQuantity,
   canonicalAccount,
+  collapseAccountLabels,
+  collapsedAccount,
   displayAccount,
   isCashSymbol,
   migrateCashLots,
@@ -2395,6 +2397,17 @@ export const usePortfolioStore = create<State>()(
       importCsvRows: (rows, mode, trades = [], cashAdjustments = []) => {
         // Cancel any in-flight optimizePendingStocks loop from a previous import.
         optimizationGeneration += 1;
+        const accountLabels = collapseAccountLabels([
+          ...rows.map((row) => row.account),
+          ...trades.map((trade) => trade.account),
+          ...cashAdjustments.map((adj) => adj.account),
+        ]);
+        rows = rows.map((row) => ({ ...row, account: collapsedAccount(row.account, accountLabels) }));
+        trades = trades.map((trade) => ({ ...trade, account: collapsedAccount(trade.account, accountLabels) }));
+        cashAdjustments = cashAdjustments.map((adj) => ({
+          ...adj,
+          account: collapsedAccount(adj.account, accountLabels),
+        }));
         const grouped = new Map<string, CsvImportRow[]>();
         for (const row of rows) {
           const symbol = row.symbol.toUpperCase();
@@ -2947,7 +2960,26 @@ export const usePortfolioStore = create<State>()(
               nextLots = applyCashDelta(nextLots, name, delta, { confineToAccount: true });
             }
           } else {
-            cashDeltaFromHoldings = 0;
+            const restoredPriceBySymbol = new Map(
+              [...preImportStockMap.values()]
+                .filter((stock) => !isCashSymbol(stock.symbol))
+                .map((stock) => [stock.symbol.toUpperCase(), stock.lastPrice ?? 0] as const)
+            );
+            for (const [symbol, bundle] of Object.entries(nextLots)) {
+              if (isCashSymbol(symbol)) continue;
+              const lastPrice = restoredPriceBySymbol.get(symbol.toUpperCase()) ?? 0;
+              for (const lot of bundle.open) {
+                const qty = Math.max(0, lot.quantity);
+                if (qty <= 1e-6) continue;
+                const price = lastPrice > 0 ? lastPrice : Math.max(0, lot.costBasis);
+                const cost = qty * price;
+                if (cost <= 1e-6) continue;
+                cashDeltaFromHoldings -= cost;
+                nextLots = applyCashDelta(nextLots, collapsedAccount(lot.account, accountLabels), -cost, {
+                  confineToAccount: true,
+                });
+              }
+            }
           }
           for (const adj of cashAdjustments) {
             if (Math.abs(adj.amount) <= 1e-6) continue;
