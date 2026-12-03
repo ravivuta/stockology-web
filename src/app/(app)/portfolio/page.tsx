@@ -246,10 +246,11 @@ export default function PortfolioPage() {
       ([name]) => displayAccount(name).toLowerCase() === accountName
     )?.[1] ?? 0;
     const total = holdingsValue + cash + Number(fixedIncome);
+    const money = (value: number) => `$${formatWholeCurrency(value)}`;
     if (Number(fixedIncome) > 0.5) {
-      return `${formatWholeCurrency(total)} total · ${formatWholeCurrency(cash)} cash · ${formatWholeCurrency(Number(fixedIncome))} fixed`;
+      return `Total ${money(total)} · Cash ${money(cash)} · Fixed income ${money(Number(fixedIncome))}`;
     }
-    return `${formatWholeCurrency(total)} total · ${formatWholeCurrency(cash)} cash`;
+    return `Total ${money(total)} · Cash ${money(cash)}`;
   }, [fixedIncomeByAccount, lotsBySymbol, portfolioSize, selectedAccount, stocks]);
 
   function isActionable(action: string | undefined): boolean {
