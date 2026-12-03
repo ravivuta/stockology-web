@@ -121,7 +121,7 @@ export async function GET(req: NextRequest) {
   // For short ticker-like queries (1-5 chars, no spaces, all uppercase),
   // run a direct ticker lookup in parallel with the name search so exact
   // symbol matches (e.g. RDY, DXYZ) always appear at the top.
-  const looksLikeTicker = query.length >= 2 && query.length <= 5 && !query.includes(" ") && query === query.toUpperCase();
+  const looksLikeTicker = query.length >= 2 && query.length <= 6 && !query.includes(" ") && query === query.toUpperCase();
 
   const nameUrl = new URL(MARKETSTACK_BASE);
   nameUrl.searchParams.set("access_key", apiKey);
