@@ -722,7 +722,11 @@ function cashDeltasFromDetectedQtyChanges(
     if (boughtQty > 1e-6) {
       const remainingQty = Math.min(preQty, postQty);
       const remainingAtOldCost = preQty > 1e-6 ? (preBasis / preQty) * remainingQty : 0;
-      add(name, -(Math.max(0, postBasis - remainingAtOldCost)));
+      const addedCost = Math.max(0, postBasis - remainingAtOldCost);
+      const lastPrice = options?.lastPriceBySymbol?.get(symbol) ?? 0;
+      const unitCost = addedCost / boughtQty;
+      const debitPrice = lastPrice > 0 ? lastPrice : unitCost;
+      add(name, -(boughtQty * debitPrice));
     }
   }
   // Do not auto-credit unmatched explicit SELL proceeds.
@@ -2773,9 +2777,6 @@ export const usePortfolioStore = create<State>()(
             if (!existing) addedCount += 1;
           }
 
-          const hadExistingHoldings =
-            preOpenCostBasis > 1e-6 || [...preImportQtyBySymbol.values()].some((qty) => qty > 1e-6);
-
           if (mode === "portfolio") {
             const lastPriceBySymbol = new Map(
               [...preImportStockMap.values()]
@@ -2805,56 +2806,14 @@ export const usePortfolioStore = create<State>()(
                 continue;
               }
               importedTradeCount += 1;
-              if (!hadExistingHoldings) {
-                bundle.sold.unshift({
-                  saleDate: trade.tradeDate || defaultImportPurchaseDate(),
-                  quantity: qty,
-                  salePrice: Math.max(0, salePrice),
-                  realizedGainLoss: 0,
-                  account: displayAccount(sellAccount),
-                  isRetirementAccount: trade.isRetirementAccount ?? null,
-                });
-                lotsBySymbol[symbol] = bundle;
-                continue;
-              }
-              const reduction = reduceOpenLotsFifoForAccount(bundle.open, qty, sellAccount, {
-                saleDate: trade.tradeDate,
+              bundle.sold.unshift({
+                saleDate: trade.tradeDate || defaultImportPurchaseDate(),
+                quantity: qty,
+                salePrice: Math.max(0, salePrice),
+                realizedGainLoss: 0,
+                account: displayAccount(sellAccount),
+                isRetirementAccount: trade.isRetirementAccount ?? null,
               });
-              bundle.open = reduction.openLots;
-              const soldQty = reduction.soldQty;
-              if (soldQty > 0) {
-                const sellKey = explicitSellKey(sellAccount, symbol);
-                explicitSoldQtyByAccountSymbol.set(sellKey, (explicitSoldQtyByAccountSymbol.get(sellKey) ?? 0) + soldQty);
-                explicitSellProceedsByAccountSymbol.set(
-                  sellKey,
-                  (explicitSellProceedsByAccountSymbol.get(sellKey) ?? 0) + soldQty * Math.max(0, salePrice)
-                );
-                bundle.sold.unshift({
-                  saleDate: trade.tradeDate || defaultImportPurchaseDate(),
-                  quantity: soldQty,
-                  salePrice: Math.max(0, salePrice),
-                  realizedGainLoss: 0,
-                  account: displayAccount(sellAccount),
-                  isRetirementAccount: trade.isRetirementAccount ?? null,
-                });
-                accountSaleEvents.push({
-                  symbol,
-                  account: displayAccount(sellAccount),
-                  qty: soldQty,
-                });
-              } else {
-                // Preserve imported historical SELL rows even when no open lots are reducible
-                // for this account/symbol snapshot. This keeps recent sold-lot history available
-                // for 30-day wash-sale checks and CSV round-trips.
-                bundle.sold.unshift({
-                  saleDate: trade.tradeDate || defaultImportPurchaseDate(),
-                  quantity: qty,
-                  salePrice: Math.max(0, salePrice),
-                  realizedGainLoss: 0,
-                  account: displayAccount(sellAccount),
-                  isRetirementAccount: trade.isRetirementAccount ?? null,
-                });
-              }
               lotsBySymbol[symbol] = bundle;
               const summary = summarizeOpenLots(bundle.open);
               const stock = stockMap.get(symbol);
@@ -2939,9 +2898,9 @@ export const usePortfolioStore = create<State>()(
           const postPositionsByAccountSymbol = positionsByAccountSymbol(stockMap, lotsBySymbol);
           let nextLots = migrateCashLots(lotsBySymbol, st.cashBalance);
           let cashDeltaFromHoldings = 0;
-          if (hadExistingHoldings) {
+          {
             const lastPriceBySymbol = new Map(
-              [...preImportStockMap.values()]
+              [...preImportStockMap.values(), ...stockMap.values()]
                 .filter((stock) => !isCashSymbol(stock.symbol))
                 .map((stock) => [stock.symbol.toUpperCase(), stock.lastPrice ?? 0] as const)
             );
@@ -2959,27 +2918,6 @@ export const usePortfolioStore = create<State>()(
               cashDeltaFromHoldings += delta;
               nextLots = applyCashDelta(nextLots, name, delta, { confineToAccount: true });
             }
-          } else {
-            const restoredPriceBySymbol = new Map(
-              [...preImportStockMap.values()]
-                .filter((stock) => !isCashSymbol(stock.symbol))
-                .map((stock) => [stock.symbol.toUpperCase(), stock.lastPrice ?? 0] as const)
-            );
-            for (const [symbol, bundle] of Object.entries(nextLots)) {
-              if (isCashSymbol(symbol)) continue;
-              const lastPrice = restoredPriceBySymbol.get(symbol.toUpperCase()) ?? 0;
-              for (const lot of bundle.open) {
-                const qty = Math.max(0, lot.quantity);
-                if (qty <= 1e-6) continue;
-                const price = lastPrice > 0 ? lastPrice : Math.max(0, lot.costBasis);
-                const cost = qty * price;
-                if (cost <= 1e-6) continue;
-                cashDeltaFromHoldings -= cost;
-                nextLots = applyCashDelta(nextLots, collapsedAccount(lot.account, accountLabels), -cost, {
-                  confineToAccount: true,
-                });
-              }
-            }
           }
           for (const adj of cashAdjustments) {
             if (Math.abs(adj.amount) <= 1e-6) continue;
@@ -2989,6 +2927,19 @@ export const usePortfolioStore = create<State>()(
           }
 
           cashAdjustedBy = cashDeltaFromHoldings;
+          for (const [symbol, bundle] of Object.entries(nextLots)) {
+            if (isCashSymbol(symbol)) continue;
+            const open = bundle.open ?? [];
+            const quantity = open.reduce((sum, lot) => sum + Math.max(0, lot.quantity), 0);
+            const basis = open.reduce((sum, lot) => sum + Math.max(0, lot.quantity) * Math.max(0, lot.costBasis), 0);
+            const stock = stockMap.get(symbol);
+            if (!stock) continue;
+            stockMap.set(symbol, {
+              ...stock,
+              quantity,
+              averageCost: quantity > 0 ? basis / quantity : 0,
+            });
+          }
           const sortedStocks = [...stockMap.values()]
             .filter((stock) => !isCashSymbol(stock.symbol))
             .sort((a, b) => a.symbol.localeCompare(b.symbol));
