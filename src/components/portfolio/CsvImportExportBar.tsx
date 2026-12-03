@@ -18,6 +18,7 @@ import {
   parsePortfolioCsv,
   parseWatchlistCsv,
   shouldShowCsvMapping,
+  holdingsImportGate,
   csvHasPopulatedAccountColumn,
   csvDetectedAccountNames,
   suggestCsvColumnMapping,
@@ -709,6 +710,23 @@ export function CsvImportExportBar({
             const headers = extractCsvHeaders(text);
             const mapping = suggestCsvColumnMapping(headers, loadSavedMappingMemory());
             const detectedAccounts = csvDetectedAccountNames(text);
+            const gate = holdingsImportGate(text);
+            if (gate.kind === "import") {
+              updateImportProgress("Parsing CSV", 36);
+              const res = await parsePortfolioCsv(text, { columnMapping: mapping });
+              if (!res.ok) {
+                setFlash({ kind: "err", text: res.error });
+                finishImportProgress();
+                return;
+              }
+              await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments);
+              updateImportProgress("Finishing import", 100);
+              finishImportProgress();
+              return;
+            }
+            if (gate.kind === "review") {
+              setFlash({ kind: "err", text: `Fix these rows before importing:\n${gate.issues.join("\n")}` });
+            }
             setSavedPresets((current) => (current.length > 0 ? current : loadSavedMappingPresets()));
             setPendingMappingImport({
               text,

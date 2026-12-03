@@ -603,6 +603,93 @@ export function parseWatchlistCsv(
   return { ok: true, rows, skipped };
 }
 
+export type HoldingsImportGate =
+  | { kind: "import" }
+  | { kind: "profile" }
+  | { kind: "review"; issues: string[] };
+
+function holdingsDateLooksValid(raw: string): boolean {
+  const value = raw.trim();
+  return /^\d{4}-\d{1,2}-\d{1,2}/.test(value) || /^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(value);
+}
+
+function holdingsTransactionLooksValid(raw: string): boolean {
+  const txn = raw.trim().toUpperCase();
+  if (!txn) return false;
+  return txn.includes("BUY") || txn.includes("BOUGHT") || txn.includes("ADD")
+    || txn.includes("SELL") || txn.includes("SOLD") || txn.includes("REDUCE")
+    || txn.includes("SPLIT");
+}
+
+/** Multi-account files whose holding rows already have the required fields skip the mapping screen. */
+export function holdingsImportGate(text: string): HoldingsImportGate {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const headerIdx = findHeaderLineIndex(lines);
+  const headerLine = lines[headerIdx];
+  if (!headerLine) return { kind: "review", issues: ["No header row found."] };
+  const delimiter = detectDelimiter(headerLine);
+  const headers = splitCsvLine(headerLine, delimiter).map((header) => header.replace(/^"+|"+$/g, "").trim());
+  const mapping = suggestCsvColumnMapping(headers);
+  const indexFor = (field: CsvColumnStandard, fallback: string[]) => {
+    const mapped = mapping[field];
+    if (mapped) {
+      const idx = headers.findIndex((header) => normKey(header) === normKey(mapped));
+      if (idx >= 0) return idx;
+    }
+    return headers.findIndex((header) => fallback.some((candidate) => normKey(header) === normKey(candidate)));
+  };
+  const symbolIdx = indexFor("symbol", ["symbol", "ticker"]);
+  const qtyIdx = indexFor("qty", ["qty", "quantity", "shares"]);
+  const priceIdx = indexFor("price", ["price", "avg cost", "average cost"]);
+  const accountIdx = indexFor("account", ["account", "acct", "portfolio"]);
+  const dateIdx = indexFor("purchaseDate", ["purchaseDate", "date"]);
+  const txnIdx = indexFor("transaction", ["transaction", "type", "side", "action"]);
+  const missing = [
+    symbolIdx < 0 ? "symbol" : "",
+    qtyIdx < 0 ? "quantity" : "",
+    priceIdx < 0 ? "price" : "",
+    accountIdx < 0 ? "account" : "",
+    dateIdx < 0 ? "date" : "",
+    txnIdx < 0 ? "transaction type" : "",
+  ].filter(Boolean);
+  if (missing.length > 0) {
+    return { kind: "review", issues: [`Could not find columns for ${missing.join(", ")}. Map them before importing.`] };
+  }
+
+  const issues: string[] = [];
+  const accounts = new Set<string>();
+  let holdingRows = 0;
+  lines.slice(headerIdx + 1).forEach((line, offset) => {
+    if (issues.length >= 12) return;
+    const cols = splitCsvLine(line, delimiter).map((cell) => cell.replace(/^"+|"+$/g, "").trim());
+    const cell = (idx: number) => (idx >= 0 && idx < cols.length ? cols[idx] : "");
+    const symbol = cell(symbolIdx).toUpperCase();
+    const qtyText = cell(qtyIdx);
+    const priceText = cell(priceIdx);
+    const account = cell(accountIdx);
+    const dateText = cell(dateIdx);
+    const txn = cell(txnIdx).toUpperCase();
+    if (!symbol && !qtyText && !priceText && !account) return;
+    if (symbol === "CASH" || symbol === "$CASH") return;
+    if (txn.includes("CREDIT") || txn.includes("DEBIT") || txn.includes("DIVIDEND") || txn.includes("INTEREST")) return;
+    holdingRows += 1;
+    const bad: string[] = [];
+    if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(symbol)) bad.push("symbol");
+    const qty = parseNumber(qtyText);
+    const price = parseNumber(priceText);
+    if (qty == null || qty <= 0) bad.push("quantity");
+    if (price == null || price <= 0) bad.push("price");
+    if (!account) bad.push("account");
+    if (!holdingsDateLooksValid(dateText)) bad.push("date");
+    if (!holdingsTransactionLooksValid(txn)) bad.push("transaction type");
+    if (bad.length > 0) issues.push(`Line ${headerIdx + offset + 2} (${symbol || "blank symbol"}): ${bad.join(", ")}`);
+    else accounts.add(account.trim().toLowerCase());
+  });
+  if (holdingRows === 0) return { kind: "review", issues: ["No holding rows found."] };
+  if (issues.length > 0) return { kind: "review", issues };
+  return accounts.size <= 1 ? { kind: "profile" } : { kind: "import" };
+}
+
 export function shouldShowCsvMapping(text: string): boolean {
   const headers = extractCsvHeaders(text);
   if (headers.length === 0) return false;
