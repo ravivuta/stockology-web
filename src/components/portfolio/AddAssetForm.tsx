@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { useSubscriptionGate } from "@/hooks/useSubscriptionGate";
-import { cashByAccount, displayAccount, isCashSymbol, CASH_SYMBOL } from "@/lib/cash-accounts";
+import { activeHoldingAccountNames, cashByAccount, displayAccount, isCashSymbol, CASH_SYMBOL } from "@/lib/cash-accounts";
 import { isValidTicker } from "@/lib/csvPortfolio";
 import { recordExternalCashFlow } from "@/lib/external-cash-flows";
 import { isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
@@ -132,23 +132,10 @@ export function AddAssetForm({
     };
   }, []);
 
-  const accounts = useMemo(() => {
-    const names = new Map<string, string>();
-    const remember = (account: string | null | undefined) => {
-      const name = displayAccount(account);
-      names.set(name.toLowerCase(), name);
-    };
-    for (const bundle of Object.values(lotsBySymbol)) {
-      for (const lot of bundle.open ?? []) {
-        if ((Number(lot.quantity) || 0) > 0.005) remember(lot.account);
-      }
-    }
-    for (const account of Object.keys(cashByAccount(lotsBySymbol[CASH_SYMBOL]))) remember(account);
-    for (const [account, amount] of Object.entries(fixedIncomeByAccount)) {
-      if (Number(amount) > 0.005) remember(account);
-    }
-    return [...names.values()].sort((a, b) => a.localeCompare(b));
-  }, [fixedIncomeByAccount, lotsBySymbol]);
+  const accounts = useMemo(
+    () => activeHoldingAccountNames(lotsBySymbol, fixedIncomeByAccount),
+    [fixedIncomeByAccount, lotsBySymbol]
+  );
 
   const accountName = profileChoice === NEW_PROFILE ? newAccount.trim() : profileChoice === PROFILE_PROMPT ? "" : profileChoice;
   const retirementFlag = accountType === "retirement" ? true : accountType === "taxable" ? false : null;

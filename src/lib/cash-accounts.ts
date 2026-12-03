@@ -199,6 +199,33 @@ export function knownCashAccounts(
   });
 }
 
+/** Accounts that currently hold shares, cash, or fixed income. Case variants collapse to one label. */
+export function activeHoldingAccountNames(
+  lotsBySymbol: Record<string, { open?: Array<{ account?: string | null; quantity?: number }> } | undefined>,
+  fixedIncomeByAccount?: Record<string, number> | null
+): string[] {
+  const names = new Map<string, string>();
+  const remember = (account: string | null | undefined) => {
+    const name = displayAccount(account);
+    const key = accountKey(name);
+    if (!key) return;
+    names.set(key, preferredAccountLabel(names.get(key), name));
+  };
+
+  for (const [symbol, bundle] of Object.entries(lotsBySymbol)) {
+    if (isSettingsSymbol(symbol) || symbol.trim().toUpperCase().startsWith("$FIXED")) continue;
+    for (const lot of bundle?.open ?? []) {
+      if (Math.abs(Number(lot.quantity) || 0) <= EPSILON) continue;
+      remember(lot.account);
+    }
+  }
+  for (const [account, amount] of Object.entries(fixedIncomeByAccount ?? {})) {
+    if (Number(amount) > 0.005) remember(account);
+  }
+
+  return [...names.values()].sort((a, b) => a.localeCompare(b));
+}
+
 export function migrateCashLots(
   lotsBySymbol: Record<string, CashLotBundle>,
   fallbackCash: number

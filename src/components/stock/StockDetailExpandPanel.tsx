@@ -23,7 +23,7 @@ import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/mark
 import { effectiveOutlookCashTargetPct } from "@/lib/market-outlook";
 import { formatNewsRelativeDate, parseNewsPublishedAt, sentimentDotClass, type NewsSourceRow } from "@/lib/news-feed";
 import { buildRecommendation, recommendationActionDisplay } from "@/lib/recommendation";
-import { cashEquivalentShareOfInvestedPct, retirementCashAvailable } from "@/lib/cash-accounts";
+import { activeHoldingAccountNames, cashEquivalentShareOfInvestedPct, retirementCashAvailable } from "@/lib/cash-accounts";
 import { formatCompactCurrency, formatCurrency, formatDecimal, formatNumberMax2, formatPercent } from "@/lib/numberFormat";
 import { safeHttpUrlForHref } from "@/lib/safe-external-url";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
@@ -910,7 +910,11 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   useEffect(() => {
     if (!tradeModalOpen) return;
 
-    const nextProfiles = loadSavedTradeAccountProfiles();
+    const saved = loadSavedTradeAccountProfiles();
+    const nextProfiles = activeHoldingAccountNames(lotsBySymbol, fixedIncomeByAccount).map((name) => {
+      const match = saved.find((profile) => profile.name.toLowerCase() === name.toLowerCase());
+      return { name, isRetirementAccount: match?.isRetirementAccount ?? null };
+    });
     setSavedTradeProfiles(nextProfiles);
     setSelectedTradeProfile(NEW_PROFILE_VALUE);
     setTradeAccountName("");
