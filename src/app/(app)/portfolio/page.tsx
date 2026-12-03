@@ -11,7 +11,7 @@ import { PortfolioSimulateLink } from "@/components/nav/PortfolioSimulateLink";
 import { StockDetailModal } from "@/components/stock/StockDetailModal";
 import { SortableHeaderCell, type SortDirection } from "@/components/ui/SortableHeaderCell";
 import { formatCurrency, formatDecimal, formatPercent, formatWholeCurrency } from "@/lib/numberFormat";
-import { useOneYearChangePercents, yearChangeTextClass } from "@/hooks/useOneYearChangePercents";
+import { useOneYearChangePercents } from "@/hooks/useOneYearChangePercents";
 import { dividendYieldPercent, preferredSymbolsForShortlistIndicator, recommendedWatchlistSize, selectedAnalystTarget, symbolShortlistTextClass } from "@/lib/ios-recommendation";
 import { recommendationActionDisplay } from "@/lib/recommendation";
 import { fieldInputClass } from "@/lib/field-input";
@@ -456,7 +456,7 @@ export default function PortfolioPage() {
                   <SortableHeaderCell label="Last / Chg" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:hidden" />
                   <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 md:table-cell" />
                   <SortableHeaderCell label="Chg" column="today" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />
-                  <SortableHeaderCell label="1Y %" column="year" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />
+                  <SortableHeaderCell label="1Y %" column="year" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 text-foreground md:table-cell md:px-2" />
                   <SortableHeaderCell label="Avg" column="averageCost" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-2.5 sm:table-cell md:px-2 md:pt-3" />
                   <SortableHeaderCell label="Costbasis" column="costBasis" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 md:table-cell" />
                   <SortableHeaderCell label="Gain" column="gainLoss" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" />
@@ -521,7 +521,7 @@ export default function PortfolioPage() {
                           >
                             {d != null && Number.isFinite(d) ? formatPercent(d, true) : "—"}
                           </span>
-                          <span className={`text-[11px] ${yearChangeTextClass(yearPct)}`}>
+                          <span className="text-[11px] text-foreground">
                             {yearPct != null ? formatPercent(yearPct, true) : "—"} 1Y
                           </span>
                         </div>
@@ -535,7 +535,7 @@ export default function PortfolioPage() {
                         {d != null && Number.isFinite(d) ? formatPercent(d, true) : "—"}
                       </td>
                       <td
-                        className={`hidden min-w-0 px-2 py-3 text-center tabular-nums md:table-cell ${yearChangeTextClass(yearPct)}`}
+                        className="hidden min-w-0 px-2 py-3 text-center tabular-nums text-foreground md:table-cell"
                         title="Percent change vs adjusted close about 1 year ago"
                       >
                         {yearPct != null ? formatPercent(yearPct, true) : "—"}

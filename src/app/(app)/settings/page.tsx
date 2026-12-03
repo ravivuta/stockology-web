@@ -117,6 +117,45 @@ function SettingsCard({
   );
 }
 
+function SettingSlider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  suffix = "",
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  suffix?: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="flex items-center justify-between gap-3">
+        <FieldLabel>{label}</FieldLabel>
+        <span className="text-xs font-semibold tabular-nums text-foreground">
+          {value}
+          {suffix}
+        </span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="mt-1 w-full accent-primary"
+      />
+    </label>
+  );
+}
+
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return <span className="mb-0.5 block text-xs font-medium text-foreground">{children}</span>;
 }
@@ -218,50 +257,35 @@ function SettingsInner() {
   const premiumFeatures = hasPremiumFeatureAccess(row ?? null, accountEmail);
   const [aiGateNotice, setAiGateNotice] = useState(false);
 
+  const settingsDirtyRef = useRef(false);
+
   function persistSettingsPatch(
     patch: Parameters<typeof setSettings>[0]
   ) {
-    setSettings(patch);
-    // Persist live settings and embed a $SETTINGS row in today's snapshot.
-    if (userId) {
-      const supabase = supabaseRef.current;
-      const store = usePortfolioStore.getState();
-      void saveGlobalSettingsForUser(supabase, userId, {
-        etfProfitTarget: "etfProfitTarget" in patch ? patch.etfProfitTarget : store.etfProfitTarget,
-        stockProfitTarget: "stockProfitTarget" in patch ? patch.stockProfitTarget : store.stockProfitTarget,
-        riskAppetite: "riskAppetite" in patch ? patch.riskAppetite : store.riskAppetite,
-        enableRiskFilter: "enableRiskFilter" in patch ? patch.enableRiskFilter : store.enableRiskFilter,
-        useAISentiment: "useAISentimentForRecommendations" in patch ? patch.useAISentimentForRecommendations : store.useAISentimentForRecommendations,
-        useMarketRegimeCashTilt: "useMarketRegimeCashTilt" in patch ? patch.useMarketRegimeCashTilt : store.useMarketRegimeCashTilt,
-        marketOutlookCashTargetRiskOn: "marketOutlookCashTargetRiskOn" in patch ? patch.marketOutlookCashTargetRiskOn : store.marketOutlookCashTargetRiskOn,
-        marketOutlookCashTargetNeutral: "marketOutlookCashTargetNeutral" in patch ? patch.marketOutlookCashTargetNeutral : store.marketOutlookCashTargetNeutral,
-        marketOutlookCashTargetElevated: "marketOutlookCashTargetElevated" in patch ? patch.marketOutlookCashTargetElevated : store.marketOutlookCashTargetElevated,
-        marketOutlookCashTargetRiskOff: "marketOutlookCashTargetRiskOff" in patch ? patch.marketOutlookCashTargetRiskOff : store.marketOutlookCashTargetRiskOff,
-        marketOutlookCashTargetSevere: "marketOutlookCashTargetSevere" in patch ? patch.marketOutlookCashTargetSevere : store.marketOutlookCashTargetSevere,
-        useRSIGating: "useRSIGatingForRecommendations" in patch ? patch.useRSIGatingForRecommendations : store.useRSIGatingForRecommendations,
-        rsiPeriod: "rsiPeriodForRecommendations" in patch ? patch.rsiPeriodForRecommendations : store.rsiPeriodForRecommendations,
-        rsiOversoldThreshold: "rsiOversoldThresholdForRecommendations" in patch ? patch.rsiOversoldThresholdForRecommendations : store.rsiOversoldThresholdForRecommendations,
-        rsiOverboughtThreshold: "rsiOverboughtThresholdForRecommendations" in patch ? patch.rsiOverboughtThresholdForRecommendations : store.rsiOverboughtThresholdForRecommendations,
-        rsiHysteresisPoints: "rsiHysteresisPointsForRecommendations" in patch ? patch.rsiHysteresisPointsForRecommendations : store.rsiHysteresisPointsForRecommendations,
-        rsiMinRisingDays: "rsiMinRisingDaysForRecommendations" in patch ? patch.rsiMinRisingDaysForRecommendations : store.rsiMinRisingDaysForRecommendations,
-        sellOnlyLongTerm: "sellOnlyLongTermQualified" in patch ? patch.sellOnlyLongTermQualified : store.sellOnlyLongTermQualified,
-        traderModeEnabled: "traderModeEnabled" in patch ? patch.traderModeEnabled : store.traderModeEnabled,
-        limitWatchlistSize: "limitWatchlistSize" in patch ? patch.limitWatchlistSize : store.limitWatchlistSize,
-        diversifyShortlistBySector: "diversifyShortlistBySector" in patch ? patch.diversifyShortlistBySector : store.diversifyShortlistBySector,
-        guideEtfShareByRisk: "guideEtfShareByRisk" in patch ? patch.guideEtfShareByRisk : store.guideEtfShareByRisk,
-        etfShareMinPctLow: "etfShareMinPctLow" in patch ? patch.etfShareMinPctLow : store.etfShareMinPctLow,
-        etfShareMaxPctLow: etfShareCeilingPct("Low"),
-        etfShareMinPctMedium: "etfShareMinPctMedium" in patch ? patch.etfShareMinPctMedium : store.etfShareMinPctMedium,
-        etfShareMaxPctMedium: etfShareCeilingPct("Medium"),
-        etfShareMinPctHigh: "etfShareMinPctHigh" in patch ? patch.etfShareMinPctHigh : store.etfShareMinPctHigh,
-        etfShareMaxPctHigh: etfShareCeilingPct("High"),
-        timezone: "timezone" in patch ? patch.timezone : store.timezone,
-        region: "region" in patch ? patch.region : store.region,
-      }).then(() => {
-        void flushCurrentPortfolioSnapshotNow(true);
-      });
-    }
+    setSettings(patch, { deferRecalc: true });
+    settingsDirtyRef.current = true;
   }
+
+  const flushSettingsIfNeeded = useCallback(() => {
+    if (!settingsDirtyRef.current || !userId) return;
+    settingsDirtyRef.current = false;
+    const store = usePortfolioStore.getState();
+    store.setSettings({});
+    const saved = usePortfolioStore.getState();
+    const supabase = supabaseRef.current;
+    void saveGlobalSettingsForUser(supabase, userId, globalSettingsFromStore(saved)).then(() => {
+      void flushCurrentPortfolioSnapshotNow(true);
+    });
+  }, [userId]);
+
+  useEffect(() => {
+    const onLeave = () => flushSettingsIfNeeded();
+    window.addEventListener("pagehide", onLeave);
+    return () => {
+      window.removeEventListener("pagehide", onLeave);
+      flushSettingsIfNeeded();
+    };
+  }, [flushSettingsIfNeeded]);
 
   async function handleRefreshChartBaseline() {
     setIsRefreshingChart(true);
@@ -929,17 +953,14 @@ function SettingsInner() {
                             </span>
                             <span className="text-[10px] text-subtle">Suggested min {recommended.min}%</span>
                           </div>
-                          <label className="block">
-                            <FieldLabel>Min</FieldLabel>
-                            <input
-                              type="number"
-                              min={0}
-                              max={risk === "Low" ? 100 : 60}
-                              value={range.min}
-                              onChange={(e) => persistMin(Number(e.target.value))}
-                              className={inputClass}
-                            />
-                          </label>
+                          <SettingSlider
+                            label="Min"
+                            min={0}
+                            max={risk === "Low" ? 100 : 60}
+                            value={range.min}
+                            suffix="%"
+                            onChange={persistMin}
+                          />
                         </div>
                       );
                     })}
@@ -1035,15 +1056,15 @@ function SettingsInner() {
                             ["Severe", "marketOutlookCashTargetSevere", marketOutlookCashTargetSevere, 20, 95],
                           ] as const
                         ).map(([label, key, value, min, max]) => (
-                          <label key={key} className="flex items-center justify-between gap-2 text-[11px] text-foreground">
-                            <span>{label}</span>
-                            <input
-                              type="number"
+                          <div key={key}>
+                            <SettingSlider
+                              label={label}
                               min={min}
                               max={max}
                               value={value}
-                              onChange={(event) => {
-                                const next = Math.min(max, Math.max(min, Number(event.target.value)));
+                              suffix="%"
+                              onChange={(nextValue) => {
+                                const next = Math.min(max, Math.max(min, nextValue));
                                 if (!Number.isFinite(next)) return;
                                 const patch = { [key]: next } as Parameters<typeof persistSettingsPatch>[0];
                                 const elevated = key === "marketOutlookCashTargetElevated" ? next : marketOutlookCashTargetElevated;
@@ -1055,9 +1076,8 @@ function SettingsInner() {
                                 }
                                 persistSettingsPatch(patch);
                               }}
-                              className={`${fieldInputClass} w-16 rounded-md px-2 py-1 text-right text-xs`}
                             />
-                          </label>
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -1083,61 +1103,13 @@ function SettingsInner() {
                       </label>
                       {useRSIGatingForRecommendations ? (
                         <div className="mt-2 grid gap-2 border-t border-border/70 pt-2 dark:border-white/[0.08] sm:grid-cols-2">
-                          <label className="block">
-                            <FieldLabel>RSI lookback period</FieldLabel>
-                            <input
-                              type="number"
-                              min={2}
-                              max={30}
-                              value={rsiPeriodForRecommendations}
-                              onChange={(e) => persistSettingsPatch({ rsiPeriodForRecommendations: Math.max(2, Math.min(30, Number(e.target.value) || 14)) })}
-                              className={inputClass}
-                            />
-                          </label>
-                          <label className="block">
-                            <FieldLabel>Buy trigger threshold (RSI oversold)</FieldLabel>
-                            <input
-                              type="number"
-                              min={10}
-                              max={50}
-                              value={rsiOversoldThresholdForRecommendations}
-                              onChange={(e) => persistSettingsPatch({ rsiOversoldThresholdForRecommendations: Math.max(10, Math.min(50, Number(e.target.value) || 30)) })}
-                              className={inputClass}
-                            />
-                          </label>
-                          <label className="block">
-                            <FieldLabel>Sell trigger threshold (RSI overbought)</FieldLabel>
-                            <input
-                              type="number"
-                              min={50}
-                              max={90}
-                              value={rsiOverboughtThresholdForRecommendations}
-                              onChange={(e) => persistSettingsPatch({ rsiOverboughtThresholdForRecommendations: Math.max(50, Math.min(90, Number(e.target.value) || 70)) })}
-                              className={inputClass}
-                            />
-                          </label>
-                          <label className="block">
-                            <FieldLabel>Signal buffer (RSI points)</FieldLabel>
-                            <input
-                              type="number"
-                              min={0}
-                              max={20}
-                              value={rsiHysteresisPointsForRecommendations}
-                              onChange={(e) => persistSettingsPatch({ rsiHysteresisPointsForRecommendations: Math.max(0, Math.min(20, Number(e.target.value) || 5)) })}
-                              className={inputClass}
-                            />
-                          </label>
-                          <label className="block sm:col-span-2">
-                            <FieldLabel>Min rising days</FieldLabel>
-                            <input
-                              type="number"
-                              min={1}
-                              max={5}
-                              value={rsiMinRisingDaysForRecommendations}
-                              onChange={(e) => persistSettingsPatch({ rsiMinRisingDaysForRecommendations: Math.max(1, Math.min(5, Number(e.target.value) || 2)) })}
-                              className={inputClass}
-                            />
-                          </label>
+                          <SettingSlider label="RSI lookback period" min={2} max={30} value={rsiPeriodForRecommendations} onChange={(value) => persistSettingsPatch({ rsiPeriodForRecommendations: value })} />
+                          <SettingSlider label="Buy trigger threshold (RSI oversold)" min={10} max={50} value={rsiOversoldThresholdForRecommendations} onChange={(value) => persistSettingsPatch({ rsiOversoldThresholdForRecommendations: value })} />
+                          <SettingSlider label="Sell trigger threshold (RSI overbought)" min={50} max={90} value={rsiOverboughtThresholdForRecommendations} onChange={(value) => persistSettingsPatch({ rsiOverboughtThresholdForRecommendations: value })} />
+                          <SettingSlider label="Signal buffer (RSI points)" min={0} max={20} value={rsiHysteresisPointsForRecommendations} onChange={(value) => persistSettingsPatch({ rsiHysteresisPointsForRecommendations: value })} />
+                          <div className="sm:col-span-2">
+                            <SettingSlider label="Min rising days" min={1} max={5} value={rsiMinRisingDaysForRecommendations} onChange={(value) => persistSettingsPatch({ rsiMinRisingDaysForRecommendations: value })} />
+                          </div>
                         </div>
                       ) : null}
                     </div>
@@ -1198,33 +1170,27 @@ function SettingsInner() {
                 <p className="text-sm font-semibold text-foreground">My Profit Target</p>
               </div>
               <div>
-                <label className="block">
-                  <FieldLabel>ETF Profit Target</FieldLabel>
-                  <input
-                    type="number"
-                    min={5}
-                    max={100}
-                    step={5}
-                    value={etfProfitTarget}
-                    onChange={(e) => persistSettingsPatch({ etfProfitTarget: Number(e.target.value) })}
-                    className={inputClass}
-                  />
-                </label>
+                <SettingSlider
+                  label="ETF Profit Target"
+                  min={5}
+                  max={100}
+                  step={5}
+                  suffix="%"
+                  value={etfProfitTarget}
+                  onChange={(value) => persistSettingsPatch({ etfProfitTarget: value })}
+                />
                 <p className="mt-1 text-[10px] leading-snug text-subtle">Triggers SELL when ETF gain reaches this %.</p>
               </div>
               <div>
-                <label className="block">
-                  <FieldLabel>Stock Profit Target (Fallback)</FieldLabel>
-                  <input
-                    type="number"
-                    min={5}
-                    max={100}
-                    step={5}
-                    value={stockProfitTarget}
-                    onChange={(e) => persistSettingsPatch({ stockProfitTarget: Number(e.target.value) })}
-                    className={inputClass}
-                  />
-                </label>
+                <SettingSlider
+                  label="Stock Profit Target (Fallback)"
+                  min={5}
+                  max={100}
+                  step={5}
+                  suffix="%"
+                  value={stockProfitTarget}
+                  onChange={(value) => persistSettingsPatch({ stockProfitTarget: value })}
+                />
                 <p className="mt-1 text-[10px] leading-snug text-subtle">Used only when an analyst target is unavailable.</p>
               </div>
 

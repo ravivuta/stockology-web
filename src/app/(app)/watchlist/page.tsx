@@ -20,7 +20,7 @@ import {
 } from "@/lib/ios-recommendation";
 import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { formatCurrency, formatDecimal, formatPercent } from "@/lib/numberFormat";
-import { useOneYearChangePercents, yearChangeTextClass } from "@/hooks/useOneYearChangePercents";
+import { useOneYearChangePercents } from "@/hooks/useOneYearChangePercents";
 import { recommendationActionDisplay } from "@/lib/recommendation";
 import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
 import { AddAssetButton } from "@/components/portfolio/AddAssetForm";
@@ -707,7 +707,7 @@ export default function WatchlistPage() {
               />
               <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
               <SortableHeaderCell label="Today %" column="change" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 md:table-cell md:px-2" />
-              <SortableHeaderCell label="1Y %" column="year" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 md:table-cell md:px-2" />
+              <SortableHeaderCell label="1Y %" column="year" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 text-foreground md:table-cell md:px-2" />
               <SortableHeaderCell label="Analyst Rating" column="analyst" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 md:table-cell md:px-2" />
               <SortableHeaderCell label="PEG" column="peg" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
               <SortableHeaderCell label="Debt ratio" column="debt" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
@@ -782,7 +782,7 @@ export default function WatchlistPage() {
                         >
                           {s.dailyChangePercent != null ? formatPercent(s.dailyChangePercent, true) : "—"}
                         </span>
-                        <span className={`text-[11px] ${yearChangeTextClass(yearPct)}`}>
+                        <span className="text-[11px] text-foreground">
                           {yearPct != null ? formatPercent(yearPct, true) : "—"} 1Y
                         </span>
                       </div>
@@ -802,7 +802,7 @@ export default function WatchlistPage() {
                       {s.dailyChangePercent != null ? formatPercent(s.dailyChangePercent, true) : "—"}
                     </td>
                     <td
-                      className={`hidden min-w-0 px-2 py-3 text-center tabular-nums md:table-cell ${yearChangeTextClass(yearPct)}`}
+                      className="hidden min-w-0 px-2 py-3 text-center tabular-nums text-foreground md:table-cell"
                       title="Percent change vs adjusted close about 1 year ago"
                     >
                       {yearPct != null ? formatPercent(yearPct, true) : "—"}
