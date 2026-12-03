@@ -216,7 +216,7 @@ type State = {
   /** Reverses the last journal entry only. Returns false if nothing to undo. */
   undoLastTrade: () => boolean;
   recalcMetrics: (options?: { shouldRecalculateLimits?: boolean; recordMutation?: boolean }) => void;
-  clearAllHoldingsKeepingWatchlist: () => void;
+  clearAllHoldingsKeepingWatchlist: (deleteClosedLots?: boolean) => void;
   resetAll: () => void;
   setOptimizing: (v: boolean) => void;
   setOnboardingComplete: (v: boolean) => void;
@@ -2090,7 +2090,7 @@ export const usePortfolioStore = create<State>()(
             ...(recordMutation ? { lastLocalMutationAt: mutationAt } : {}),
           };
         }),
-      clearAllHoldingsKeepingWatchlist: () => {
+      clearAllHoldingsKeepingWatchlist: (deleteClosedLots = false) => {
         // Bump generation so any in-flight optimizePendingStocks loop aborts immediately.
         optimizationGeneration += 1;
         set((st) => {
@@ -2101,13 +2101,22 @@ export const usePortfolioStore = create<State>()(
           );
           const cleared = new Set<string>();
 
+          if (deleteClosedLots) {
+            for (const symbol of Object.keys(lots)) {
+              if (isCashSymbol(symbol) || isFixedIncomeSymbol(symbol)) continue;
+              const bundle = lots[symbol];
+              if (!bundle || (bundle.open.length === 0 && bundle.sold.length === 0)) continue;
+              cleared.add(symbol.trim().toUpperCase());
+            }
+          }
+
           for (const stock of st.stocks) {
             if (isCashSymbol(stock.symbol) || isFixedIncomeSymbol(stock.symbol)) continue;
             const symbol = stock.symbol.trim().toUpperCase();
             const open = lots[symbol]?.open ?? [];
             const lotQty = open.reduce((sum, lot) => sum + Math.max(0, lot.quantity), 0);
             const holdingQty = Math.max(0, stock.quantity);
-            if (lotQty <= 0 && holdingQty <= 0) continue;
+            if (lotQty <= 0 && holdingQty <= 0 && !cleared.has(symbol)) continue;
 
             const price = (stock.lastPrice ?? 0) > 0 ? (stock.lastPrice ?? 0) : Math.max(0, stock.averageCost);
             if (price > 0) {
@@ -2135,7 +2144,20 @@ export const usePortfolioStore = create<State>()(
             }
 
             cleared.add(symbol);
-            delete lots[symbol];
+            if (deleteClosedLots) {
+              delete lots[symbol];
+            } else {
+              const sold = lots[symbol]?.sold ?? [];
+              if (sold.length > 0) lots[symbol] = { open: [], sold };
+              else delete lots[symbol];
+            }
+          }
+
+          if (deleteClosedLots) {
+            for (const symbol of Object.keys(lots)) {
+              if (isCashSymbol(symbol) || isFixedIncomeSymbol(symbol)) continue;
+              if (cleared.has(symbol.trim().toUpperCase())) delete lots[symbol];
+            }
           }
 
           const nextCash = cashLotQuantity(lots[CASH_SYMBOL]);

@@ -311,6 +311,7 @@ export function CsvImportExportBar({
   const fileRef = useRef<HTMLInputElement>(null);
   const importCsvRows = usePortfolioStore((s) => s.importCsvRows);
   const clearAllHoldingsKeepingWatchlist = usePortfolioStore((s) => s.clearAllHoldingsKeepingWatchlist);
+  const [deleteClosedLots, setDeleteClosedLots] = useState(false);
   const recalc = usePortfolioStore((s) => s.recalcMetrics);
   const updateStock = usePortfolioStore((s) => s.updateStock);
   const storeStocks = usePortfolioStore((s) => s.stocks);
@@ -777,9 +778,7 @@ export function CsvImportExportBar({
     const holdings = toExport.filter(
       (s) =>
         !s.symbol.startsWith("$") &&
-        (s.quantity > 0 ||
-          (lotsBySymbol[s.symbol]?.open.length ?? 0) > 0 ||
-          (lotsBySymbol[s.symbol]?.sold.length ?? 0) > 0)
+        (s.quantity > 0 || (lotsBySymbol[s.symbol]?.open.length ?? 0) > 0)
     );
     if (holdings.length === 0) {
       setFlash({ kind: "err", text: "No holdings to export yet." });
@@ -801,7 +800,8 @@ export function CsvImportExportBar({
   }
 
   async function onDeleteHoldings() {
-    clearAllHoldingsKeepingWatchlist();
+    clearAllHoldingsKeepingWatchlist(deleteClosedLots);
+    setDeleteClosedLots(false);
     recalc({ shouldRecalculateLimits: false, recordMutation: false });
     const cleared = usePortfolioStore.getState();
     const snapshotError = await saveImportSnapshot(
@@ -1239,7 +1239,22 @@ export function CsvImportExportBar({
           void onDeleteHoldings();
         }}
         title="Delete all holdings?"
-        description="This clears holding quantities, cost basis, and lot history, and credits each account for those shares at the latest price. Tracked symbols stay on the watchlist. Fixed income is unchanged, and a snapshot is saved."
+        description={
+          <div className="space-y-3">
+            <p>
+              This clears every current holding and credits each account for those shares at the latest price. Symbols stay on the watchlist. Fixed income is unchanged.
+            </p>
+            <label className="flex items-start gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={deleteClosedLots}
+                onChange={(event) => setDeleteClosedLots(event.target.checked)}
+              />
+              <span>Permanently delete closed lots, including symbols with no current shares</span>
+            </label>
+          </div>
+        }
         confirmLabel="Delete Holdings"
         cancelLabel="Cancel"
         variant="danger"
