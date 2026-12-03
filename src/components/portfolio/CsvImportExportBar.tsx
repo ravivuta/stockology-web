@@ -19,8 +19,7 @@ import {
   parseWatchlistCsv,
   shouldShowCsvMapping,
   csvHasPopulatedAccountColumn,
-  canSkipCsvMapping,
-  portfolioCsvIdentityMapping,
+  csvDetectedAccountNames,
   suggestCsvColumnMapping,
   normalizeCsvHeader,
   extractCsvHeaders,
@@ -570,7 +569,7 @@ export function CsvImportExportBar({
                   ...row,
                   isRetirementAccount:
                     row.isRetirementAccount == null ? defaults?.defaultRetirementAccount : row.isRetirementAccount,
-                  account: row.account?.trim() || defaultAccountName || row.account,
+                  account: defaultAccountName || row.account?.trim() || row.account,
                 }
               : row
           );
@@ -579,7 +578,7 @@ export function CsvImportExportBar({
         ? importedTrades
         : importedTrades.map((trade) => ({
             ...trade,
-            account: trade.account?.trim() || defaultAccountName,
+            account: defaultAccountName || trade.account?.trim(),
           }));
     const normalizedRows = importMode === "watchlist" ? dedupeSymbolRows(rows) : rows;
     const importRows =
@@ -591,7 +590,7 @@ export function CsvImportExportBar({
         ? cashAdjustments
         : cashAdjustments.map((adj) => ({
             ...adj,
-            account: adj.account?.trim() || defaultAccountName,
+            account: defaultAccountName || adj.account?.trim(),
           }));
     const outcome = importCsvRows(
       importMode === "watchlist" ? importRows : normalizedWithDefaults,
@@ -709,26 +708,13 @@ export function CsvImportExportBar({
           if (importMode === "portfolio" && shouldShowCsvMapping(text)) {
             const headers = extractCsvHeaders(text);
             const mapping = suggestCsvColumnMapping(headers, loadSavedMappingMemory());
-            const identityMapping = portfolioCsvIdentityMapping(headers);
-            if (canSkipCsvMapping(text) && identityMapping) {
-              updateImportProgress("Parsing CSV", 36);
-              const res = await parsePortfolioCsv(text, { columnMapping: identityMapping });
-              if (!res.ok) {
-                setFlash({ kind: "err", text: res.error });
-                finishImportProgress();
-                return;
-              }
-              await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments);
-              updateImportProgress("Finishing import", 100);
-              finishImportProgress();
-              return;
-            }
+            const detectedAccounts = csvDetectedAccountNames(text);
             setSavedPresets((current) => (current.length > 0 ? current : loadSavedMappingPresets()));
             setPendingMappingImport({
               text,
               headers,
               mapping,
-              defaultAccountName: "",
+              defaultAccountName: detectedAccounts.length === 1 ? detectedAccounts[0] : "",
               defaultRetirementAccount: "",
               activePresetId: null,
               accountsPopulated: csvHasPopulatedAccountColumn(text),
@@ -905,7 +891,7 @@ export function CsvImportExportBar({
         </ModalSection>
         <ModalSection className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <div className="space-y-3">
-            {importMode === "portfolio" && !pendingMappingImport?.accountsPopulated ? (
+            {importMode === "portfolio" ? (
               <>
                 <div className="rounded-2xl border border-border/80 bg-background/60 p-3">
                   <div className="flex flex-col gap-3">
@@ -974,8 +960,8 @@ export function CsvImportExportBar({
                 </div>
                 <div className="grid gap-2 rounded-xl border border-border/80 bg-background/60 p-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
                   <div>
-                    <p className="text-sm font-medium text-foreground">* Mapping Profile</p>
-                    <p className="mt-1 text-xs text-subtle">Required. Used as the account/profile value for imported lots when the CSV does not provide one.</p>
+                    <p className="text-sm font-medium text-foreground">{pendingMappingImport?.accountsPopulated ? "Account Profile" : "* Account Profile"}</p>
+                    <p className="mt-1 text-xs text-subtle">Choose an existing account profile or enter a new name. A name here is used for every imported lot.</p>
                   </div>
                   <input
                     value={pendingMappingImport?.defaultAccountName ?? ""}
@@ -987,6 +973,7 @@ export function CsvImportExportBar({
                     className={`${fieldInputClass} w-full rounded-lg px-3 py-2 text-sm`}
                   />
                 </div>
+                {!pendingMappingImport?.accountsPopulated ? (
                 <div className="grid gap-2 rounded-xl border border-border/80 bg-background/60 p-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
                   <div>
                     <p className="text-sm font-medium text-foreground">* Taxable or Retirement?</p>
@@ -1005,6 +992,7 @@ export function CsvImportExportBar({
                     <option value="yes">Retirement</option>
                   </select>
                 </div>
+                ) : null}
               </>
             ) : null}
 

@@ -632,6 +632,35 @@ export function csvHasPopulatedAccountColumn(text: string): boolean {
   return false;
 }
 
+/** Distinct account names already present in the file, in first-seen order. */
+export function csvDetectedAccountNames(text: string): string[] {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const headerIdx = findHeaderLineIndex(lines);
+  const headerLine = lines[headerIdx];
+  if (!headerLine) return [];
+  const delimiter = detectDelimiter(headerLine);
+  const headers = splitCsvLine(headerLine, delimiter).map((header) => header.replace(/^"+|"+$/g, "").trim());
+  const accountIndex = headers.findIndex((header) =>
+    CSV_IMPORT_CANDIDATES.account.some((candidate) => normKey(header) === normKey(candidate))
+  );
+  if (accountIndex < 0) return [];
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const line of lines.slice(headerIdx + 1)) {
+    const cells = splitCsvLine(line, delimiter).map((cell) => cell.replace(/^"+|"+$/g, "").trim());
+    const name = (cells[accountIndex] ?? "").trim();
+    if (!name) continue;
+    const key = normKey(name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name.slice(0, 50));
+  }
+  return names;
+}
+
 /** Exact holdings export header row used by iOS and web. Import auto-detects these names. */
 export const PORTFOLIO_CSV_EXPORT_HEADERS = [
   "purchaseDate",
