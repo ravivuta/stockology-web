@@ -15,7 +15,7 @@ import { useOneYearChangePercents, yearChangeTextClass } from "@/hooks/useOneYea
 import { dividendYieldPercent, preferredSymbolsForShortlistIndicator, recommendedWatchlistSize, selectedAnalystTarget, symbolShortlistTextClass } from "@/lib/ios-recommendation";
 import { recommendationActionDisplay } from "@/lib/recommendation";
 import { fieldInputClass } from "@/lib/field-input";
-import { cashByAccount, displayAccount, isCashSymbol } from "@/lib/cash-accounts";
+import { cashByAccount, displayAccount, isCashSymbol, preferredAccountLabel } from "@/lib/cash-accounts";
 import {
   allGreenMetricCellClass,
   analystTextIsGreen,
@@ -190,21 +190,26 @@ export default function PortfolioPage() {
 
   /** Portfolio page lists positions only; watchlist-only symbols (0 qty) stay in store for trading elsewhere. */
   const accountOptions = useMemo(() => {
-    const names = new Set<string>();
+    const names = new Map<string, string>();
+    const remember = (account: string | null | undefined) => {
+      const label = displayAccount(account);
+      const key = label.toLowerCase();
+      names.set(key, preferredAccountLabel(names.get(key), label));
+    };
     for (const stock of stocks) {
       const lots = lotsBySymbol[stock.symbol];
       for (const lot of lots?.open ?? []) {
         if ((Number(lot.quantity) || 0) <= 0.005) continue;
-        names.add(displayAccount(lot.account));
+        remember(lot.account);
       }
     }
     for (const account of Object.keys(cashByAccount(lotsBySymbol["$CASH"]))) {
-      names.add(displayAccount(account));
+      remember(account);
     }
     for (const [account, amount] of Object.entries(fixedIncomeByAccount)) {
-      if (Number(amount) > 0.005) names.add(displayAccount(account));
+      if (Number(amount) > 0.005) remember(account);
     }
-    return [...names].sort((a, b) => a.localeCompare(b));
+    return [...names.values()].sort((a, b) => a.localeCompare(b));
   }, [stocks, lotsBySymbol, fixedIncomeByAccount]);
 
   const holdings = useMemo(() => stocks.filter((s) => s.quantity > 0 && s.symbol !== "$CASH"), [stocks]);
