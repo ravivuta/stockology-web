@@ -1053,8 +1053,6 @@ export function shortlistCapacityAlertCopy(
     : "score > 50";
   const etfMaxPct = Math.round(diagnostics.etfMaxTargetRatio * 100);
   const etfMinPct = Math.round(diagnostics.etfMinTargetRatio * 100);
-  const etfsToAdd = Math.max(0, diagnostics.etfsNeededForMinimum - diagnostics.effectiveETFCount);
-  const etfNoun = etfsToAdd === 1 ? "ETF" : "ETFs";
   const etfsToRemove = etfsToRemoveToMeetCap(diagnostics);
   const removeEtfNoun = etfsToRemove === 1 ? "ETF" : "ETFs";
   const overEtfCap =
@@ -1064,7 +1062,9 @@ export function shortlistCapacityAlertCopy(
       diagnostics.isAboveETFMaximumRange);
 
   let title: string;
-  if (diagnostics.isBelowETFMinimumRange) title = "ETF share is below the min";
+  if (diagnostics.isBelowETFMinimumRange) {
+    title = diagnostics.effectiveETFCount > 0 ? "ETF limits cover the min share" : "ETF share is below the min";
+  }
   else if (diagnostics.alertLevel === "critical") title = "ETFs fill the shortlist";
   else if (diagnostics.alertLevel === "warning" || diagnostics.isAboveETFMaximumRange) {
     title = "ETF share is above the cap";
@@ -1073,7 +1073,10 @@ export function shortlistCapacityAlertCopy(
 
   let body: string;
   if (diagnostics.isBelowETFMinimumRange) {
-    body = `${diagnostics.effectiveETFCount} of ${diagnostics.etfsNeededForMinimum} ETFs for the ${etfMinPct}% min. Slot cost and size limits scale until you reach that count.`;
+    body =
+      diagnostics.effectiveETFCount > 0
+        ? `${diagnostics.effectiveETFCount} ETF${diagnostics.effectiveETFCount === 1 ? "" : "s"} cover the ${etfMinPct}% min by raising stock and trade limits on those ETFs. More ETF names are not required.`
+        : `No ETFs yet for the ${etfMinPct}% min. Add at least 1 ETF. After that, limits scale instead of asking for more names.`;
   } else if (diagnostics.effectiveETFCount > 0 && diagnostics.targetStockSlots <= 0) {
     body = `${diagnostics.effectiveETFCount} ETFs leave 0 stock slots.`;
   } else if (diagnostics.isUnderfilled) {
@@ -1086,8 +1089,8 @@ export function shortlistCapacityAlertCopy(
   if (diagnostics.isBelowETFMinimumRange) {
     recommendation =
       diagnostics.effectiveETFCount === 0
-        ? `Add at least 1 ETF; slot cost and size limits scale if you keep fewer names than the ${etfMinPct}% min.`
-        : `Add ${etfsToAdd} ${etfNoun} to reach the ${etfMinPct}% min.`;
+        ? "Add at least 1 ETF. Existing ETFs then take a larger stock and trade limit instead of requiring more names."
+        : null;
   } else if (diagnostics.isUnderfilled && overEtfCap) {
     recommendation = `Or remove ${etfsToRemove} ${removeEtfNoun} (keep ETF slots under ${etfMaxPct}%).`;
   } else if (overEtfCap) {
@@ -1099,7 +1102,7 @@ export function shortlistCapacityAlertCopy(
     body,
     recommendation,
     showPickStocks: diagnostics.isUnderfilled && !diagnostics.isBelowETFMinimumRange,
-    showPickEtfs: diagnostics.isBelowETFMinimumRange,
+    showPickEtfs: diagnostics.isBelowETFMinimumRange && diagnostics.effectiveETFCount === 0,
   };
 }
 
