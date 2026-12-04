@@ -1590,7 +1590,7 @@ export function shortlistCapacityDiagnostics(
   const etfsNeededForMinimum = guideEtfShare
     ? etfsNeededForMinimumShare(idealWatchlistSize, etfMinTargetRatio)
     : 0;
-  const isBelowETFMinimumRange = guideEtfShare && effectiveETFCount < etfsNeededForMinimum;
+  const isBelowETFMinimumRange = guideEtfShare && effectiveETFCount === 0 && etfsNeededForMinimum > 0;
   const isAboveETFMaximumRange = basePressureRatio > etfMaxTargetRatio;
 
   let alertLevel: ShortlistCapacityAlertLevel = "none";

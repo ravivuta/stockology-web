@@ -23,7 +23,7 @@ import {
   pushPortfolioSnapshotSlice,
   retryPendingPortfolioSnapshot,
 } from "@/lib/portfolio-snapshot-client";
-import { usePortfolioStore } from "@/store/portfolioStore";
+import { localSettingsAreDirty, usePortfolioStore } from "@/store/portfolioStore";
 
 export type CloudSnapshotHydrationProps = {
   holdings: unknown;
@@ -298,7 +298,7 @@ export function PortfolioCloudBridge({
     if (!syncReady || !dataUserId) return;
     const supabase = createClient();
     loadGlobalSettingsForUser(supabase, dataUserId).then((settings) => {
-      if (!settings) return;
+      if (!settings || localSettingsAreDirty()) return;
       const patch = patchFromCloudGlobalSettings(
         {
           etfProfitTarget: usePortfolioStore.getState().etfProfitTarget,

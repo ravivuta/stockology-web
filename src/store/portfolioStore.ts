@@ -1236,6 +1236,21 @@ const defaultStock = (partial: Partial<StockHolding> & { symbol: string }): Stoc
   recommendation: undefined,
 });
 
+let localSettingsDirty = false;
+
+/** True while Settings has unsaved edits that must not be overwritten by a cloud reload. */
+export function localSettingsAreDirty(): boolean {
+  return localSettingsDirty;
+}
+
+export function markLocalSettingsDirty(): void {
+  localSettingsDirty = true;
+}
+
+export function clearLocalSettingsDirty(): void {
+  localSettingsDirty = false;
+}
+
 export const usePortfolioStore = create<State>()(
   persist(
     (set, get) => ({

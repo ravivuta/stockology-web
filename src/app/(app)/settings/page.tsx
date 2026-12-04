@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
-import { usePortfolioStore } from "@/store/portfolioStore";
+import { clearLocalSettingsDirty, localSettingsAreDirty, markLocalSettingsDirty, usePortfolioStore } from "@/store/portfolioStore";
 import { useSubscriptionGate } from "@/hooks/useSubscriptionGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
@@ -264,6 +264,7 @@ function SettingsInner() {
   ) {
     setSettings(patch, { deferRecalc: true });
     settingsDirtyRef.current = true;
+    markLocalSettingsDirty();
   }
 
   const flushSettingsIfNeeded = useCallback(() => {
@@ -274,6 +275,7 @@ function SettingsInner() {
     const saved = usePortfolioStore.getState();
     const supabase = supabaseRef.current;
     void saveGlobalSettingsForUser(supabase, userId, globalSettingsFromStore(saved)).then(() => {
+      clearLocalSettingsDirty();
       void flushCurrentPortfolioSnapshotNow(true);
     });
   }, [userId]);
@@ -493,7 +495,7 @@ function SettingsInner() {
       if (!resolved || cancelled) return;
       // Load cloud settings and apply to store on page open
       const cloudSettings = await loadGlobalSettingsForUser(supabase, resolved);
-      if (cloudSettings && !cancelled) {
+      if (cloudSettings && !cancelled && !settingsDirtyRef.current && !localSettingsAreDirty()) {
         const combinedAiSetting =
           cloudSettings.useAISentiment === true
             ? true

@@ -17,7 +17,7 @@ import { portfolioSyncFingerprint, loadGlobalSettingsForUser, patchFromCloudGlob
 import { createClient } from "@/lib/supabase/client";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import type { StockHolding } from "@/store/portfolioStore";
-import { usePortfolioStore } from "@/store/portfolioStore";
+import { localSettingsAreDirty, usePortfolioStore } from "@/store/portfolioStore";
 
 const MAX_REFRESH_SYMBOLS = 250;
 const MAX_SYMBOL_LEN = 16;
@@ -89,6 +89,7 @@ async function syncCloudSettingsIfChanged(): Promise<boolean> {
     const dataUserId = await syncStocksPmAuthUser(supabase, uid);
     const cloud = await loadGlobalSettingsForUser(supabase, dataUserId);
     if (!cloud) return false;
+    if (localSettingsAreDirty()) return false;
     const patch = patchFromCloudGlobalSettings(currentStoreSettings(), cloud);
     if (Object.keys(patch).length === 0) return false;
     usePortfolioStore.setState(patch);
