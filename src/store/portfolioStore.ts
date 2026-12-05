@@ -986,16 +986,16 @@ function derivePortfolioState(
   const idealWatchlistSize = recommendedWatchlistSize(portfolioSize);
 
   let stocksWithLimits = scoredStocks;
+  const etfCount = stocksWithLimits.filter(
+    (stock) => stock.isETF === true && stock.excludeFromShortlist !== true && stock.symbol !== "$CASH"
+  ).length;
+  const etfRange = etfShareRangeForRisk(shortlistCtx.riskAppetite, shortlistCtx);
+  const etfMinRatio = shortlistCtx.guideEtfShareByRisk === false ? 0 : etfRange.min / 100;
   if (shouldRecalculateLimits) {
     const recommendedWatchlistSizeForLimits = shortlistCtx.limitWatchlistSize
       ? idealWatchlistSize
       : Math.max(stocksWithLimits.filter((stock) => stock.excludeFromShortlist !== true).length, 1);
 
-    const etfCount = stocksWithLimits.filter(
-      (stock) => stock.isETF === true && stock.excludeFromShortlist !== true && stock.symbol !== "$CASH"
-    ).length;
-    const etfRange = etfShareRangeForRisk(shortlistCtx.riskAppetite, shortlistCtx);
-    const etfMinRatio = shortlistCtx.guideEtfShareByRisk === false ? 0 : etfRange.min / 100;
     const etfFactor = etfConcentrationFactorFromGuidance(etfCount, portfolioSize, {
       riskAppetite: shortlistCtx.riskAppetite,
       guideEtfShareByRisk: shortlistCtx.guideEtfShareByRisk,
@@ -1199,7 +1199,15 @@ function derivePortfolioState(
     etfShareMinPctHigh: shortlistCtx.etfShareMinPctHigh,
     etfShareMaxPctHigh: shortlistCtx.etfShareMaxPctHigh,
   });
-  const budgetedStocks = applyCashAwareBuyPrioritization(rotated.stocks, {
+  const minShareStocks =
+    etfMinRatio > 0 && etfCount > 0
+      ? rotated.stocks.map((stock) => {
+          if (stock.isETF !== true) return stock;
+          const stockLimit = Math.max(0, portfolioSize) * etfMinRatio / etfCount;
+          return { ...stock, stockLimit, transactionLimit: stockLimit * 0.1 };
+        })
+      : rotated.stocks;
+  const budgetedStocks = applyCashAwareBuyPrioritization(minShareStocks, {
     cashEquivalentBalance: cashEquivalent,
     investedAmount,
     useMarketRegimeCashTilt: outlookCtx.useMarketRegimeCashTilt === true,
