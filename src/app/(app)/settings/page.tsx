@@ -1051,11 +1051,11 @@ function SettingsInner() {
                       <div className="mt-2 grid gap-2 sm:grid-cols-2">
                         {(
                           [
-                            ["Favorable to buy", "marketOutlookCashTargetRiskOn", marketOutlookCashTargetRiskOn, 0, 20],
-                            ["Mixed", "marketOutlookCashTargetNeutral", marketOutlookCashTargetNeutral, 0, 30],
-                            ["Prefer holding cash equivalents", "marketOutlookCashTargetElevated", marketOutlookCashTargetElevated, 10, 50],
-                            ["Defensive — raise cash equivalents", "marketOutlookCashTargetRiskOff", marketOutlookCashTargetRiskOff, 15, 75],
-                            ["Severe", "marketOutlookCashTargetSevere", marketOutlookCashTargetSevere, 20, 95],
+                            ["Bullish", "marketOutlookCashTargetRiskOn", marketOutlookCashTargetRiskOn, 0, 20],
+                            ["Mildly bullish", "marketOutlookCashTargetNeutral", marketOutlookCashTargetNeutral, 0, 30],
+                            ["Neutral", "marketOutlookCashTargetElevated", marketOutlookCashTargetElevated, 10, 50],
+                            ["Mildly bearish", "marketOutlookCashTargetRiskOff", marketOutlookCashTargetRiskOff, 15, 75],
+                            ["Strongly bearish", "marketOutlookCashTargetSevere", marketOutlookCashTargetSevere, 20, 95],
                           ] as const
                         ).map(([label, key, value, min, max]) => (
                           <div key={key}>

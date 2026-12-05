@@ -2069,9 +2069,15 @@ export function calculateTradingLimits(
   watchlistSize = 10,
   marketCap?: number | null,
   beta?: number | null,
-  etfConcentrationFactor = 1
+  etfConcentrationFactor = 1,
+  etfMinPortfolioRatio = 0,
+  etfCount = 0
 ): { stockLimit: number; transactionLimit: number } {
   void score;
+  if (isETF === true && etfMinPortfolioRatio > 0 && etfCount > 0) {
+    const stockLimit = Math.max(0, portfolioSize) * etfMinPortfolioRatio / etfCount;
+    return { stockLimit, transactionLimit: stockLimit * 0.1 };
+  }
   const safeWatchlistSize = Math.max(1, Math.round(watchlistSize) || 1);
   const baseStockLimit = Math.max(0, portfolioSize) / safeWatchlistSize;
 

@@ -263,7 +263,9 @@ export async function POST(request: NextRequest) {
     watchlistCount,
     marketCap,
     beta,
-    isETF ? etfConcentrationFactor : 1
+    isETF ? etfConcentrationFactor : 1,
+    isETF ? Number(payload.etfMinPortfolioRatio ?? 0) : 0,
+    isETF ? Math.max(0, Math.round(Number(payload.etfCount ?? 0))) : 0
   );
 
   const inputs: SimulationInputs = {

@@ -187,20 +187,20 @@ async function applyIntradayMarketOutlookNowcast(
   const severe = nowcast.regime === "risk_off" && snapshot.score <= 20;
   const label =
     nowcast.regime === "risk_on"
-      ? "Favorable to buy"
+      ? "Bullish"
       : nowcast.regime === "neutral"
-        ? "Mixed"
+        ? "Mildly bullish"
         : nowcast.regime === "elevated"
-          ? "Prefer holding cash"
+          ? "Neutral"
           : severe
-            ? "Severe defensive"
-            : "Defensive — raise cash";
+            ? "Strongly bearish"
+            : "Mildly bearish";
   const explanation = severe
-    ? "Macro news is crisis-level (≤20/100) — severe early warning; use the Severe cash target even if indexes are still high."
+    ? "Macro news is crisis-level (≤20/100) — severe early warning; use the Strongly bearish cash target even if indexes are still high."
     : nowcast.regime === "risk_on"
       ? "Macro news is supportive and indexes are not stretched vs the 200-day average — or a confirmed oversold RSI reversal has turned up."
       : nowcast.regime === "neutral"
-        ? "Signals are mixed. New buys pause until cash equivalents reach the Mixed target; the app does not force sells just to get there."
+        ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
         : nowcast.regime === "elevated"
           ? "Macro news is only mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. Prefer cash; a bounce while stretched does not flip this to buy."
           : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply — prioritize cash over new buys.";
@@ -264,14 +264,14 @@ export function mapMarketOutlookRow(row: Record<string, unknown>): MarketOutlook
   const severe = regimeRaw === "risk_off" && score <= 20;
   const label =
     regimeRaw === "risk_on"
-      ? "Favorable to buy"
+      ? "Bullish"
       : regimeRaw === "neutral"
-        ? "Mixed"
+        ? "Mildly bullish"
         : regimeRaw === "elevated"
-          ? "Prefer holding cash"
+          ? "Neutral"
           : severe
-            ? "Severe defensive"
-            : "Defensive — raise cash";
+            ? "Strongly bearish"
+            : "Mildly bearish";
   const backdrop =
     score < 35
       ? "Economic backdrop looks weak"
@@ -281,11 +281,11 @@ export function mapMarketOutlookRow(row: Record<string, unknown>): MarketOutlook
           ? "Economic backdrop is mixed"
           : "Economic backdrop looks supportive";
   const explanation = severe
-    ? "Macro news is crisis-level (≤20/100) — severe early warning; use the Severe cash target even if indexes are still high."
+    ? "Macro news is crisis-level (≤20/100) — severe early warning; use the Strongly bearish cash target even if indexes are still high."
     : regimeRaw === "risk_on"
       ? "Macro news looks supportive, and/or index RSI shows an oversold bottom turning up — conditions favor buying again."
       : regimeRaw === "neutral"
-        ? "Signals are mixed. New buys pause until cash equivalents reach the Mixed target; the app does not force sells just to get there."
+        ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
         : regimeRaw === "elevated"
           ? "Macro news and/or a high S&P 500 or Russell 2000 vs its long-term average suggest holding more cash. An RSI recovery can ease this."
           : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply — prioritize cash over new buys.";
