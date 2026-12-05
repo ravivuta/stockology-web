@@ -2074,12 +2074,14 @@ export function calculateTradingLimits(
   etfCount = 0
 ): { stockLimit: number; transactionLimit: number } {
   void score;
-  if (isETF === true && etfMinPortfolioRatio > 0 && etfCount > 0) {
-    const stockLimit = Math.max(0, portfolioSize) * etfMinPortfolioRatio / etfCount;
-    return { stockLimit, transactionLimit: stockLimit * 0.1 };
-  }
   const safeWatchlistSize = Math.max(1, Math.round(watchlistSize) || 1);
   const baseStockLimit = Math.max(0, portfolioSize) / safeWatchlistSize;
+  if (isETF === true && etfMinPortfolioRatio > 0 && etfCount > 0) {
+    const reservedSlots = concentratedEtfSlotMultiplier(etfConcentrationFactor);
+    const shareLimit = Math.max(0, portfolioSize) * etfMinPortfolioRatio / etfCount;
+    const stockLimit = Math.max(baseStockLimit * reservedSlots, shareLimit);
+    return { stockLimit, transactionLimit: stockLimit * 0.1 };
+  }
 
   let riskMultiplier = 1;
   let transactionFraction = 0.25;
