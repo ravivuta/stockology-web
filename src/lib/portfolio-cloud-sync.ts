@@ -506,6 +506,7 @@ export type GlobalSettings = {
   limitWatchlistSize?: boolean;
   diversifyShortlistBySector?: boolean;
   guideEtfShareByRisk?: boolean;
+  etfShareMinPct?: number;
   etfShareMinPctLow?: number;
   etfShareMaxPctLow?: number;
   etfShareMinPctMedium?: number;
@@ -573,6 +574,7 @@ export function globalSettingsFromStore(store: {
     guideEtfShareByRisk: store.guideEtfShareByRisk,
     etfShareMinPctLow: store.etfShareMinPctLow,
     etfShareMaxPctLow: etfShareCeilingPct("Low"),
+    etfShareMinPct: store.etfShareMinPctMedium,
     etfShareMinPctMedium: store.etfShareMinPctMedium,
     etfShareMaxPctMedium: etfShareCeilingPct("Medium"),
     etfShareMinPctHigh: store.etfShareMinPctHigh,
@@ -637,6 +639,7 @@ export type AppliedGlobalSettings = {
   limitWatchlistSize?: boolean;
   diversifyShortlistBySector?: boolean;
   guideEtfShareByRisk?: boolean;
+  etfShareMinPct?: number;
   etfShareMinPctLow?: number;
   etfShareMaxPctLow?: number;
   etfShareMinPctMedium?: number;
@@ -774,7 +777,13 @@ export function patchFromCloudGlobalSettings(
   if (cloud.guideEtfShareByRisk != null && cloud.guideEtfShareByRisk !== current.guideEtfShareByRisk) {
     patch.guideEtfShareByRisk = cloud.guideEtfShareByRisk;
   }
-  if (cloud.etfShareMinPctLow != null && numbersDiffer(current.etfShareMinPctLow, cloud.etfShareMinPctLow)) {
+  const targetedEtfMin = cloud.etfShareMinPct ?? cloud.etfShareMinPctMedium;
+  if (targetedEtfMin != null && numbersDiffer(current.etfShareMinPctMedium, targetedEtfMin)) {
+    patch.etfShareMinPctLow = targetedEtfMin;
+    patch.etfShareMinPctMedium = targetedEtfMin;
+    patch.etfShareMinPctHigh = targetedEtfMin;
+  }
+  if (cloud.etfShareMinPct == null && cloud.etfShareMinPctLow != null && numbersDiffer(current.etfShareMinPctLow, cloud.etfShareMinPctLow)) {
     patch.etfShareMinPctLow = cloud.etfShareMinPctLow;
   }
   if (cloud.etfShareMinPctMedium != null && numbersDiffer(current.etfShareMinPctMedium, cloud.etfShareMinPctMedium)) {

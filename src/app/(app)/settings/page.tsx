@@ -21,10 +21,6 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { appCtaButton } from "@/lib/appCtaClasses";
 import {
-  clampEtfShareMinPct,
-  ETF_SHARE_GUIDANCE_DEFAULTS,
-  etfShareCeilingPct,
-  etfShareRangeForRisk,
   recommendedWatchlistSize,
 } from "@/lib/ios-recommendation";
 import { formatCurrency } from "@/lib/numberFormat";
@@ -173,9 +169,7 @@ function SettingsInner() {
   const limitWatchlistSize = usePortfolioStore((s) => s.limitWatchlistSize);
   const diversifyShortlistBySector = usePortfolioStore((s) => s.diversifyShortlistBySector);
   const guideEtfShareByRisk = usePortfolioStore((s) => s.guideEtfShareByRisk);
-  const etfShareMinPctLow = usePortfolioStore((s) => s.etfShareMinPctLow);
   const etfShareMinPctMedium = usePortfolioStore((s) => s.etfShareMinPctMedium);
-  const etfShareMinPctHigh = usePortfolioStore((s) => s.etfShareMinPctHigh);
   const etfProfitTarget = usePortfolioStore((s) => s.etfProfitTarget);
   const stockProfitTarget = usePortfolioStore((s) => s.stockProfitTarget);
   const useAISentimentForRecommendations = usePortfolioStore((s) => s.useAISentimentForRecommendations);
@@ -533,9 +527,13 @@ function SettingsInner() {
           ...(cloudSettings.limitWatchlistSize != null ? { limitWatchlistSize: cloudSettings.limitWatchlistSize } : {}),
           ...(cloudSettings.diversifyShortlistBySector != null ? { diversifyShortlistBySector: cloudSettings.diversifyShortlistBySector } : {}),
           ...(cloudSettings.guideEtfShareByRisk != null ? { guideEtfShareByRisk: cloudSettings.guideEtfShareByRisk } : {}),
-          ...(cloudSettings.etfShareMinPctLow != null ? { etfShareMinPctLow: cloudSettings.etfShareMinPctLow } : {}),
-          ...(cloudSettings.etfShareMinPctMedium != null ? { etfShareMinPctMedium: cloudSettings.etfShareMinPctMedium } : {}),
-          ...(cloudSettings.etfShareMinPctHigh != null ? { etfShareMinPctHigh: cloudSettings.etfShareMinPctHigh } : {}),
+          ...((cloudSettings.etfShareMinPct ?? cloudSettings.etfShareMinPctMedium) != null
+            ? {
+                etfShareMinPctLow: cloudSettings.etfShareMinPct ?? cloudSettings.etfShareMinPctMedium,
+                etfShareMinPctMedium: cloudSettings.etfShareMinPct ?? cloudSettings.etfShareMinPctMedium,
+                etfShareMinPctHigh: cloudSettings.etfShareMinPct ?? cloudSettings.etfShareMinPctMedium,
+              }
+            : {}),
           ...(cloudSettings.timezone ? { timezone: cloudSettings.timezone } : {}),
           ...(cloudSettings.region ? { region: cloudSettings.region } : {}),
         });
@@ -922,50 +920,29 @@ function SettingsInner() {
                     onChange={(e) => persistSettingsPatch({ guideEtfShareByRisk: e.target.checked })}
                   />
                   <span>
-                    <span className="block text-[12px] font-medium leading-snug text-foreground">Guide ETF share by risk appetite</span>
+                    <span className="block text-[12px] font-medium leading-snug text-foreground">Targeted ETF share</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      Suggested ETF slot floors: Low min {ETF_SHARE_GUIDANCE_DEFAULTS.Low.min}%, Medium min {ETF_SHARE_GUIDANCE_DEFAULTS.Medium.min}%, High min {ETF_SHARE_GUIDANCE_DEFAULTS.High.min}%. There is no per-risk max setting. Medium and High still cap slot share at 60%; Low can go to 100%. Extra ETFs stay on the shortlist.
+                      One ETF percent of the portfolio, used for every risk level. Existing ETFs cover it with more shortlist slots and a higher stock limit.
                     </span>
                   </span>
                 </label>
                 {guideEtfShareByRisk ? (
-                  <div className="mt-2 grid gap-2 border-t border-border/70 pt-2 dark:border-white/[0.08]">
-                    {(["Low", "Medium", "High"] as const).map((risk) => {
-                      const recommended = ETF_SHARE_GUIDANCE_DEFAULTS[risk];
-                      const range = etfShareRangeForRisk(risk, {
-                        etfShareMinPctLow,
-                        etfShareMinPctMedium,
-                        etfShareMinPctHigh,
-                      });
-                      const persistMin = (min: number) => {
-                        const next = clampEtfShareMinPct(min, risk);
-                        const ceiling = etfShareCeilingPct(risk);
-                        if (risk === "Low") persistSettingsPatch({ etfShareMinPctLow: next, etfShareMaxPctLow: ceiling });
-                        else if (risk === "Medium") persistSettingsPatch({ etfShareMinPctMedium: next, etfShareMaxPctMedium: ceiling });
-                        else persistSettingsPatch({ etfShareMinPctHigh: next, etfShareMaxPctHigh: ceiling });
-                      };
-                      return (
-                        <div key={risk} className="grid gap-1">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[12px] font-medium text-foreground">
-                              {risk}
-                              {riskAppetite === risk ? (
-                                <span className="ml-2 text-[10px] font-semibold uppercase tracking-wide text-primary">Active</span>
-                              ) : null}
-                            </span>
-                            <span className="text-[10px] text-subtle">Suggested min {recommended.min}%</span>
-                          </div>
-                          <SettingSlider
-                            label="Min"
-                            min={0}
-                            max={risk === "Low" ? 100 : 60}
-                            value={range.min}
-                            suffix="%"
-                            onChange={persistMin}
-                          />
-                        </div>
-                      );
-                    })}
+                  <div className="mt-2 border-t border-border/70 pt-2 dark:border-white/[0.08]">
+                    <SettingSlider
+                      label="Target"
+                      min={0}
+                      max={100}
+                      value={etfShareMinPctMedium}
+                      suffix="%"
+                      onChange={(next) => {
+                        const value = Math.round(Math.min(100, Math.max(0, next)));
+                        persistSettingsPatch({
+                          etfShareMinPctLow: value,
+                          etfShareMinPctMedium: value,
+                          etfShareMinPctHigh: value,
+                        });
+                      }}
+                    />
                   </div>
                 ) : null}
               </div>
@@ -981,8 +958,8 @@ function SettingsInner() {
               <div className="md:col-span-2 grid gap-2">
                 <div className="rounded-md border border-border/80 bg-background/40 px-2.5 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12px] font-medium text-foreground">Recommendation mode</span>
-                    <div className="inline-flex rounded-lg border border-border p-0.5" role="tablist" aria-label="Recommendation mode">
+                    <span className="text-[12px] font-medium text-foreground">Investing mode</span>
+                    <div className="inline-flex rounded-lg border border-border p-0.5" role="tablist" aria-label="Investing mode">
                       <button
                         type="button"
                         role="tab"
@@ -997,7 +974,7 @@ function SettingsInner() {
                         }}
                         className={`rounded-md px-3 py-1 text-xs font-semibold ${!traderModeEnabled ? "bg-primary text-primary-foreground" : "text-subtle"}`}
                       >
-                        Long-term
+                        Investor (Long-term)
                       </button>
                       <button
                         type="button"
@@ -1006,14 +983,14 @@ function SettingsInner() {
                         onClick={() => persistSettingsPatch({ traderModeEnabled: true })}
                         className={`rounded-md px-3 py-1 text-xs font-semibold ${traderModeEnabled ? "bg-primary text-primary-foreground" : "text-subtle"}`}
                       >
-                        Active
+                        Trader
                       </button>
                     </div>
                   </div>
                   <p className="mt-1 text-[10px] leading-snug text-subtle">
                     {traderModeEnabled
-                      ? "Active mode: enables RSI and AI guidance. SELL can trigger when RSI is overbought with low upside (<10%), or when score/RSI/AI are all weak with low upside (<15%)."
-                      : "Long-term mode: holds until analyst target. RSI and AI news guidance are turned off. Market outlook can stay on."}
+                      ? "Trader: enables RSI and AI guidance. SELL can trigger when RSI is overbought with low upside (<10%), or when score/RSI/AI are all weak with low upside (<15%)."
+                      : "Investor (Long-term): holds until analyst target. RSI and AI news guidance are turned off. Market outlook can stay on."}
                   </p>
                 </div>
 

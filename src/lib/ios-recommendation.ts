@@ -1365,6 +1365,7 @@ export const ETF_SHARE_GUIDANCE_DEFAULTS = {
 } as const;
 
 export type EtfShareGuidancePercents = {
+  etfShareMinPct?: number;
   etfShareMinPctLow?: number;
   etfShareMaxPctLow?: number;
   etfShareMinPctMedium?: number;
@@ -1393,16 +1394,11 @@ export function etfShareRangeForRisk(
   risk: "Low" | "Medium" | "High",
   settings?: EtfShareGuidancePercents
 ): { min: number; max: number } {
-  const fallback = ETF_SHARE_GUIDANCE_DEFAULTS[risk];
-  const min =
-    risk === "Low"
-      ? settings?.etfShareMinPctLow
-      : risk === "High"
-        ? settings?.etfShareMinPctHigh
-        : settings?.etfShareMinPctMedium;
+  const raw = settings?.etfShareMinPct ?? settings?.etfShareMinPctMedium ?? 20;
+  const min = Math.round(Math.min(100, Math.max(0, raw)));
   return {
-    min: clampEtfShareMinPct(min ?? fallback.min, risk),
-    max: etfShareCeilingPct(risk),
+    min,
+    max: Math.max(etfShareCeilingPct(risk), min),
   };
 }
 
