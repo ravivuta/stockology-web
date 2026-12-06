@@ -12,6 +12,7 @@ type Props<T extends string> = {
   onSort: (column: T) => void;
   align?: "left" | "center" | "right";
   className?: string;
+  title?: string;
 };
 
 export function SortableHeaderCell<T extends string>({
@@ -22,6 +23,7 @@ export function SortableHeaderCell<T extends string>({
   onSort,
   align = "left",
   className,
+  title,
 }: Props<T>) {
   const active = column === activeColumn;
   const ariaSort = active ? (direction === "asc" ? "ascending" : "descending") : "none";
@@ -39,6 +41,7 @@ export function SortableHeaderCell<T extends string>({
       <button
         type="button"
         onClick={() => onSort(column)}
+        title={title}
         className={cn(
           "inline-flex max-w-full items-center justify-center gap-0.5 text-wrap leading-tight transition-colors hover:text-foreground",
           align === "right" ? "ml-auto justify-end" : align === "center" ? "mx-auto justify-center" : "justify-start"

@@ -1107,9 +1107,8 @@ export function shortlistCapacityAlertCopy(
 }
 
 /**
- * Symbols that show as in-shortlist (green) on Portfolio and Watchlist.
- * All eligible ETFs are included and consume top-N slots. When the size limit is off,
- * every eligible name is in the set; Portfolio still paints every holding green.
+ * Symbols in the automatic shortlist (green tickers) on Portfolio and Watchlist.
+ * All eligible ETFs are included and consume top-N slots. Holdings outside this set use blue.
  */
 export function preferredSymbolsForShortlistIndicator(
   stocks: IosStockInput[],
@@ -1214,9 +1213,9 @@ export function symbolsForSimulation(
   );
 }
 
-/** Portfolio holdings are green, or red when the size limit is on and the name is outside it. Watchlist colors holdings only. */
+/** Holdings are green only when auto shortlisted by risk and score. Other holdings are blue. */
 export function symbolShortlistTextClass(
-  stock: { symbol: string; quantity: number },
+  stock: { symbol: string; quantity: number; includeInShortlist?: boolean },
   preferred: Set<string>,
   options: { limitWatchlistSize: boolean; mode: "portfolio" | "watchlist" }
 ): string {
@@ -1225,8 +1224,9 @@ export function symbolShortlistTextClass(
     options.mode === "portfolio"
       ? options.limitWatchlistSize && !preferred.has(stock.symbol)
       : !preferred.has(stock.symbol);
-  if (outside) return "font-bold text-red-700 dark:text-[#ff6157]";
-  return "font-bold text-emerald-700 dark:text-emerald-400";
+  const autoShortlisted = !outside && stock.includeInShortlist !== true;
+  if (autoShortlisted) return "font-bold text-emerald-700 dark:text-emerald-400";
+  return "font-bold text-blue-700 dark:text-blue-400";
 }
 
 /** Non-ETF names that compete for top-N. Risk Low/Medium/High is applied first when enabled. Rank N of N is included. */

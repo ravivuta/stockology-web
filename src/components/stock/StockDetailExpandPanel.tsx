@@ -9,6 +9,7 @@ import {
   dividendYieldPercent,
   payoutRatioDecimal,
   rankInWatchlistScoreUniverse,
+  preferredSymbolsForShortlistIndicator,
   rankedStockSlotsForTopN,
   snapshotSectorDisplay,
   isDeferredBySectorCap,
@@ -424,6 +425,24 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     if ((stock.quantity ?? 0) > 0) return true;
     return stock.isShortlisted === true;
   }, [stock]);
+  const autoShortlistedByRank = useMemo(() => {
+    if (!stock || stock.includeInShortlist === true || stock.excludeFromShortlist === true) return false;
+    const preferred = preferredSymbolsForShortlistIndicator(stocks, {
+      limitWatchlistSize,
+      enableRiskFilter,
+      riskAppetite,
+      portfolioSize,
+      diversifyShortlistBySector,
+      guideEtfShareByRisk,
+      etfShareMinPctLow,
+      etfShareMaxPctLow,
+      etfShareMinPctMedium,
+      etfShareMaxPctMedium,
+      etfShareMinPctHigh,
+      etfShareMaxPctHigh,
+    });
+    return preferred.has(stock.symbol);
+  }, [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, limitWatchlistSize, portfolioSize, riskAppetite, stock, stocks]);
   const lotSummary = useMemo(() => {
     const openLots = [...(lots?.open ?? [])].sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
     const soldLots = [...(lots?.sold ?? [])].sort((a, b) => b.saleDate.localeCompare(a.saleDate));
@@ -1174,21 +1193,23 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 type="button"
                 className={cn(
                   "relative inline-flex items-center self-center",
-                  includeInShortlist || excludeFromShortlist
-                    ? "text-blue-600"
-                    : isShortlistedForPortfolio
-                      ? "text-red-600"
+                  autoShortlistedByRank
+                    ? "text-red-600"
+                    : includeInShortlist || excludeFromShortlist || ((stock.quantity ?? 0) > 0 && !excludeFromShortlist)
+                      ? "text-blue-600"
                       : "text-subtle",
                   shortlistHeartCanToggle ? "cursor-pointer" : "cursor-default"
                 )}
                 aria-label={
-                  includeInShortlist
-                    ? "Pinned on the shortlist"
-                    : excludeFromShortlist
-                      ? "Manually excluded from the shortlist"
-                      : isShortlistedForPortfolio
-                        ? "Shortlisted"
-                        : "Not shortlisted"
+                  excludeFromShortlist
+                    ? "Manually excluded from the shortlist"
+                    : includeInShortlist
+                      ? "Pinned on the shortlist"
+                      : autoShortlistedByRank
+                        ? "Shortlisted by risk and score"
+                        : (stock.quantity ?? 0) > 0
+                          ? "Holding outside the risk and score shortlist"
+                          : "Not shortlisted"
                 }
                 onClick={() => {
                   if (shortlistHeartCanToggle) setShortlistConfirmOpen(true);
@@ -1197,7 +1218,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 <Heart
                   className={cn(
                     dense ? "h-5 w-5" : "h-7 w-7",
-                    (isShortlistedForPortfolio || includeInShortlist) && !excludeFromShortlist && "fill-current"
+                    (autoShortlistedByRank || includeInShortlist || ((stock.quantity ?? 0) > 0 && !excludeFromShortlist)) && "fill-current"
                   )}
                 />
                 {excludeFromShortlist ? (
