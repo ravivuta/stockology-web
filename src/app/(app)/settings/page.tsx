@@ -174,19 +174,9 @@ function SettingsInner() {
   const stockProfitTarget = usePortfolioStore((s) => s.stockProfitTarget);
   const useAISentimentForRecommendations = usePortfolioStore((s) => s.useAISentimentForRecommendations);
   const useRSIGatingForRecommendations = usePortfolioStore((s) => s.useRSIGatingForRecommendations);
-  const rsiPeriodForRecommendations = usePortfolioStore((s) => s.rsiPeriodForRecommendations);
-  const rsiOversoldThresholdForRecommendations = usePortfolioStore((s) => s.rsiOversoldThresholdForRecommendations);
-  const rsiOverboughtThresholdForRecommendations = usePortfolioStore((s) => s.rsiOverboughtThresholdForRecommendations);
-  const rsiHysteresisPointsForRecommendations = usePortfolioStore((s) => s.rsiHysteresisPointsForRecommendations);
-  const rsiMinRisingDaysForRecommendations = usePortfolioStore((s) => s.rsiMinRisingDaysForRecommendations);
   const sellOnlyLongTermQualified = usePortfolioStore((s) => s.sellOnlyLongTermQualified);
   const traderModeEnabled = usePortfolioStore((s) => s.traderModeEnabled);
   const useMarketRegimeCashTilt = usePortfolioStore((s) => s.useMarketRegimeCashTilt);
-  const marketOutlookCashTargetRiskOn = usePortfolioStore((s) => s.marketOutlookCashTargetRiskOn);
-  const marketOutlookCashTargetNeutral = usePortfolioStore((s) => s.marketOutlookCashTargetNeutral);
-  const marketOutlookCashTargetElevated = usePortfolioStore((s) => s.marketOutlookCashTargetElevated);
-  const marketOutlookCashTargetRiskOff = usePortfolioStore((s) => s.marketOutlookCashTargetRiskOff);
-  const marketOutlookCashTargetSevere = usePortfolioStore((s) => s.marketOutlookCashTargetSevere);
   const timezone = usePortfolioStore((s) => s.timezone);
   const region = usePortfolioStore((s) => s.region);
   const setSettings = usePortfolioStore((s) => s.setSettings);
@@ -1020,63 +1010,9 @@ function SettingsInner() {
                     </span>
                   </label>
                   {useMarketRegimeCashTilt && premiumFeatures ? (
-                    <div className="mt-2 border-t border-border/70 pt-2 dark:border-white/[0.08]">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[12px] font-medium text-foreground">Cash-equivalent target by market outlook (%)</p>
-                        <button
-                          type="button"
-                          className="text-[11px] font-semibold text-primary"
-                          onClick={() =>
-                            persistSettingsPatch({
-                              marketOutlookCashTargetRiskOn: 10,
-                              marketOutlookCashTargetNeutral: 30,
-                              marketOutlookCashTargetElevated: 50,
-                              marketOutlookCashTargetRiskOff: 70,
-                              marketOutlookCashTargetSevere: 90,
-                            })
-                          }
-                        >
-                          Reset to default
-                        </button>
-                      </div>
-                      <p className="mt-1 text-[10px] leading-snug text-subtle">
-                        The active outlook uses that row&apos;s target. Cash-equivalent-building sells only appear when your cash equivalents are below it.
-                      </p>
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        {(
-                          [
-                            ["Bullish", "marketOutlookCashTargetRiskOn", marketOutlookCashTargetRiskOn, 0, 20],
-                            ["Mildly bullish", "marketOutlookCashTargetNeutral", marketOutlookCashTargetNeutral, 0, 30],
-                            ["Neutral", "marketOutlookCashTargetElevated", marketOutlookCashTargetElevated, 10, 50],
-                            ["Mildly bearish", "marketOutlookCashTargetRiskOff", marketOutlookCashTargetRiskOff, 15, 75],
-                            ["Strongly bearish", "marketOutlookCashTargetSevere", marketOutlookCashTargetSevere, 20, 95],
-                          ] as const
-                        ).map(([label, key, value, min, max]) => (
-                          <div key={key}>
-                            <SettingSlider
-                              label={label}
-                              min={min}
-                              max={max}
-                              value={value}
-                              suffix="%"
-                              onChange={(nextValue) => {
-                                const next = Math.min(max, Math.max(min, nextValue));
-                                if (!Number.isFinite(next)) return;
-                                const patch = { [key]: next } as Parameters<typeof persistSettingsPatch>[0];
-                                const elevated = key === "marketOutlookCashTargetElevated" ? next : marketOutlookCashTargetElevated;
-                                const riskOff = key === "marketOutlookCashTargetRiskOff" ? next : marketOutlookCashTargetRiskOff;
-                                const severe = key === "marketOutlookCashTargetSevere" ? next : marketOutlookCashTargetSevere;
-                                if (riskOff < elevated) patch.marketOutlookCashTargetRiskOff = elevated;
-                                if (severe < (patch.marketOutlookCashTargetRiskOff ?? riskOff)) {
-                                  patch.marketOutlookCashTargetSevere = patch.marketOutlookCashTargetRiskOff ?? riskOff;
-                                }
-                                persistSettingsPatch(patch);
-                              }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <p className="mt-1 text-[10px] leading-snug text-subtle">
+                      Bullish 10% · Mildly bullish 30% · Neutral 50% · Mildly bearish 70% · Strongly bearish 90%
+                    </p>
                   ) : null}
                 </div>
 
@@ -1098,15 +1034,9 @@ function SettingsInner() {
                         </span>
                       </label>
                       {useRSIGatingForRecommendations ? (
-                        <div className="mt-2 grid gap-2 border-t border-border/70 pt-2 dark:border-white/[0.08] sm:grid-cols-2">
-                          <SettingSlider label="RSI lookback period" min={2} max={30} value={rsiPeriodForRecommendations} onChange={(value) => persistSettingsPatch({ rsiPeriodForRecommendations: value })} />
-                          <SettingSlider label="Buy trigger threshold (RSI oversold)" min={10} max={50} value={rsiOversoldThresholdForRecommendations} onChange={(value) => persistSettingsPatch({ rsiOversoldThresholdForRecommendations: value })} />
-                          <SettingSlider label="Sell trigger threshold (RSI overbought)" min={50} max={90} value={rsiOverboughtThresholdForRecommendations} onChange={(value) => persistSettingsPatch({ rsiOverboughtThresholdForRecommendations: value })} />
-                          <SettingSlider label="Signal buffer (RSI points)" min={0} max={20} value={rsiHysteresisPointsForRecommendations} onChange={(value) => persistSettingsPatch({ rsiHysteresisPointsForRecommendations: value })} />
-                          <div className="sm:col-span-2">
-                            <SettingSlider label="Min rising days" min={1} max={5} value={rsiMinRisingDaysForRecommendations} onChange={(value) => persistSettingsPatch({ rsiMinRisingDaysForRecommendations: value })} />
-                          </div>
-                        </div>
+                        <p className="mt-1 text-[10px] leading-snug text-subtle">
+                          Period 14 · Oversold 30 · Overbought 70 · Buffer 5 · Rising days 2
+                        </p>
                       ) : null}
                     </div>
                     <div className="rounded-md border border-border/80 bg-background/40 px-2.5 py-1.5 dark:border-white/[0.08] dark:bg-white/[0.03]">

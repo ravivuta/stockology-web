@@ -336,11 +336,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const stockProfitTarget = usePortfolioStore((s) => s.stockProfitTarget);
   const useAISentimentForRecommendations = usePortfolioStore((s) => s.useAISentimentForRecommendations);
   const useRSIGatingForRecommendations = usePortfolioStore((s) => s.useRSIGatingForRecommendations);
-  const rsiPeriodForRecommendations = usePortfolioStore((s) => s.rsiPeriodForRecommendations);
-  const rsiOversoldThresholdForRecommendations = usePortfolioStore((s) => s.rsiOversoldThresholdForRecommendations);
-  const rsiOverboughtThresholdForRecommendations = usePortfolioStore((s) => s.rsiOverboughtThresholdForRecommendations);
-  const rsiHysteresisPointsForRecommendations = usePortfolioStore((s) => s.rsiHysteresisPointsForRecommendations);
-  const rsiMinRisingDaysForRecommendations = usePortfolioStore((s) => s.rsiMinRisingDaysForRecommendations);
   const sellOnlyLongTermQualified = usePortfolioStore((s) => s.sellOnlyLongTermQualified);
   const limitWatchlistSize = usePortfolioStore((s) => s.limitWatchlistSize);
   const diversifyShortlistBySector = usePortfolioStore((s) => s.diversifyShortlistBySector);
@@ -515,11 +510,11 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       useTraderMode: traderModeEnabled,
       useAISentiment: traderModeEnabled ? useAISentimentForRecommendations : false,
       useRSIGating: traderModeEnabled ? useRSIGatingForRecommendations : false,
-      rsiPeriod: rsiPeriodForRecommendations,
-      rsiOversoldThreshold: rsiOversoldThresholdForRecommendations,
-      rsiOverboughtThreshold: rsiOverboughtThresholdForRecommendations,
-      rsiHysteresisPoints: rsiHysteresisPointsForRecommendations,
-      rsiMinRisingDays: rsiMinRisingDaysForRecommendations,
+      rsiPeriod: 14,
+      rsiOversoldThreshold: 30,
+      rsiOverboughtThreshold: 70,
+      rsiHysteresisPoints: 5,
+      rsiMinRisingDays: 2,
       sellOnlyLongTermQualified,
       openLots: lotSummary.openLots,
       soldLots: lotSummary.soldLots,
@@ -585,11 +580,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     useAISentimentForRecommendations,
     useRSIGatingForRecommendations,
     traderModeEnabled,
-    rsiPeriodForRecommendations,
-    rsiOversoldThresholdForRecommendations,
-    rsiOverboughtThresholdForRecommendations,
-    rsiHysteresisPointsForRecommendations,
-    rsiMinRisingDaysForRecommendations,
     enableRiskFilter,
     limitWatchlistSize,
     diversifyShortlistBySector,
@@ -604,22 +594,17 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     return computeRecommendationFactors(stock, rec, {
       useAISentiment: traderModeEnabled ? useAISentimentForRecommendations : false,
       useRSIGating: traderModeEnabled ? useRSIGatingForRecommendations : false,
-      rsiPeriod: rsiPeriodForRecommendations,
-      rsiOversoldThreshold: rsiOversoldThresholdForRecommendations,
-      rsiOverboughtThreshold: rsiOverboughtThresholdForRecommendations,
-      rsiHysteresisPoints: rsiHysteresisPointsForRecommendations,
-      rsiMinRisingDays: rsiMinRisingDaysForRecommendations,
+      rsiPeriod: 14,
+      rsiOversoldThreshold: 30,
+      rsiOverboughtThreshold: 70,
+      rsiHysteresisPoints: 5,
+      rsiMinRisingDays: 2,
       sellOnlyLongTermQualified,
       closes,
     });
   }, [
     closes,
     rec,
-    rsiHysteresisPointsForRecommendations,
-    rsiMinRisingDaysForRecommendations,
-    rsiOverboughtThresholdForRecommendations,
-    rsiOversoldThresholdForRecommendations,
-    rsiPeriodForRecommendations,
     sellOnlyLongTermQualified,
     stock,
     useAISentimentForRecommendations,

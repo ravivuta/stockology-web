@@ -227,17 +227,18 @@ export function effectiveOutlookCashTargetPct(
   }
 ): number {
   const severe = outlook.regime === "risk_off" && outlook.score <= 20;
+  void targets;
   const value =
     outlook.regime === "risk_on"
-      ? targets.riskOn
+      ? 10
       : outlook.regime === "neutral"
-        ? targets.neutral
+        ? 30
         : outlook.regime === "elevated"
-          ? targets.elevated
+          ? 50
           : severe
-            ? targets.severe
-            : targets.riskOff;
-  return Math.min(95, Math.max(0, Number.isFinite(value) ? value : outlook.cashTargetPct));
+            ? 90
+            : 70;
+  return value;
 }
 
 function asNumber(value: unknown): number | null {
