@@ -1021,7 +1021,24 @@ function SettingsInner() {
                   </label>
                   {useMarketRegimeCashTilt && premiumFeatures ? (
                     <div className="mt-2 border-t border-border/70 pt-2 dark:border-white/[0.08]">
-                      <p className="text-[12px] font-medium text-foreground">Cash-equivalent target by market outlook (%)</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[12px] font-medium text-foreground">Cash-equivalent target by market outlook (%)</p>
+                        <button
+                          type="button"
+                          className="text-[11px] font-semibold text-primary"
+                          onClick={() =>
+                            persistSettingsPatch({
+                              marketOutlookCashTargetRiskOn: 10,
+                              marketOutlookCashTargetNeutral: 30,
+                              marketOutlookCashTargetElevated: 50,
+                              marketOutlookCashTargetRiskOff: 70,
+                              marketOutlookCashTargetSevere: 90,
+                            })
+                          }
+                        >
+                          Recommended
+                        </button>
+                      </div>
                       <p className="mt-1 text-[10px] leading-snug text-subtle">
                         The active outlook uses that row&apos;s target. Cash-equivalent-building sells only appear when your cash equivalents are below it.
                       </p>
