@@ -685,13 +685,16 @@ export default function DashboardPage() {
             <dl className="grid w-full grid-cols-1 gap-1">
             <div className="grid grid-cols-[minmax(4.5rem,1.1fr)_minmax(10ch,1fr)_minmax(10ch,1fr)] items-center gap-x-3 text-[11px] font-semibold text-subtle sm:grid-cols-[minmax(12rem,1.2fr)_minmax(18ch,1fr)_minmax(18ch,1fr)] sm:gap-x-4">
               <span />
-              <span className="justify-self-stretch whitespace-nowrap text-left">Current</span>
               <span className="justify-self-stretch whitespace-nowrap text-left">Invested</span>
+              <span className="justify-self-stretch whitespace-nowrap text-left">Current</span>
             </div>
             <div className="flex flex-col gap-1">
               <div className="grid grid-cols-[minmax(4.5rem,1.1fr)_minmax(10ch,1fr)_minmax(10ch,1fr)] items-center gap-x-3 sm:grid-cols-[minmax(12rem,1.2fr)_minmax(18ch,1fr)_minmax(18ch,1fr)] sm:gap-x-4">
                 <span className="inline-flex items-center justify-start gap-1 whitespace-nowrap text-left text-xs font-semibold text-subtle sm:text-sm">
                   Stocks
+                </span>
+                <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:var(--dashboard-chart-cost-basis)] sm:text-sm">
+                  {homeAmountWithPercent(homeShowsAmountValues, stockCostBasisOnly, shareOfPortfolio(stockCostBasisOnly, totalInvested))}
                 </span>
                 <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:#14b8a6] sm:text-sm">
                   {renderSummaryCurrentWithPnL(
@@ -703,12 +706,12 @@ export default function DashboardPage() {
                     stockPnL >= 0 ? "text-[color:var(--dashboard-chart-gain)]" : "text-[color:var(--dashboard-chart-loss)]"
                   )}
                 </span>
-                <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:var(--dashboard-chart-cost-basis)] sm:text-sm">
-                  {homeAmountWithPercent(homeShowsAmountValues, stockCostBasisOnly, shareOfPortfolio(stockCostBasisOnly, totalInvested))}
-                </span>
               </div>
               <div className="grid grid-cols-[minmax(4.5rem,1.1fr)_minmax(10ch,1fr)_minmax(10ch,1fr)] items-center gap-x-3 text-xs sm:grid-cols-[minmax(12rem,1.2fr)_minmax(18ch,1fr)_minmax(18ch,1fr)] sm:gap-x-4">
                 <span className="font-semibold text-subtle">ETF</span>
+                <span className="justify-self-stretch whitespace-nowrap text-left font-semibold tabular-nums" style={{ color: etfPatternPrimaryFor("var(--dashboard-chart-cost-basis)") }}>
+                  {homeAmountWithPercent(homeShowsAmountValues, etfCostBasis, shareOfPortfolio(etfCostBasis, totalInvested))}
+                </span>
                 <span className="justify-self-stretch whitespace-nowrap text-left font-semibold tabular-nums" style={{ color: ETF_PATTERN_PRIMARY }}>
                   {renderSummaryCurrentWithPnL(
                     homeShowsAmountValues,
@@ -720,16 +723,16 @@ export default function DashboardPage() {
                     ETF_PATTERN_PRIMARY
                   )}
                 </span>
-                <span className="justify-self-stretch whitespace-nowrap text-left font-semibold tabular-nums" style={{ color: etfPatternPrimaryFor("var(--dashboard-chart-cost-basis)") }}>
-                  {homeAmountWithPercent(homeShowsAmountValues, etfCostBasis, shareOfPortfolio(etfCostBasis, totalInvested))}
-                </span>
               </div>
             </div>
             <div className="grid grid-cols-[minmax(4.5rem,1.1fr)_minmax(10ch,1fr)_minmax(10ch,1fr)] items-center gap-x-3 border-t border-border/15 pt-1 dark:border-white/6 sm:grid-cols-[minmax(12rem,1.2fr)_minmax(18ch,1fr)_minmax(18ch,1fr)] sm:gap-x-4">
                 <span className="inline-flex items-center justify-start gap-1 whitespace-nowrap text-left text-xs font-medium text-subtle sm:text-sm">
                   Total Equities
                 </span>
-                <span className="justify-self-stretch text-left text-xs tabular-nums text-[color:#14b8a6] sm:text-sm">
+                <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:var(--dashboard-chart-cost-basis)] sm:text-sm">
+                  {homeAmountWithPercent(homeShowsAmountValues, holdingsCostBasis, shareOfPortfolio(holdingsCostBasis, totalInvested))}
+                </span>
+                <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:#14b8a6] sm:text-sm">
                   {renderSummaryCurrentWithPnLPercent(
                     homeShowsAmountValues,
                     holdingsValue,
@@ -737,9 +740,6 @@ export default function DashboardPage() {
                     "text-[color:#14b8a6]",
                     holdingsPnL >= 0 ? "text-[color:var(--dashboard-chart-gain)]" : "text-[color:var(--dashboard-chart-loss)]"
                   )}
-                </span>
-                <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:var(--dashboard-chart-cost-basis)] sm:text-sm">
-                  {homeAmountWithPercent(homeShowsAmountValues, holdingsCostBasis, shareOfPortfolio(holdingsCostBasis, totalInvested))}
                 </span>
             </div>
             </dl>
