@@ -57,7 +57,7 @@ const SECTIONS: Section[] = [
   {
     category: "portfolio",
     title: "Enforce Ideal Watchlist Size",
-    body: "Profile setting that limits recommendations and portfolio views to your ideal portfolio size (based on portfolio amount) ranked by composite score. When enabled, only top-scored stocks are included in recommendation display and sizing views. When disabled, all stocks in watchlist are considered. Helps focus on highest-conviction picks. Note: Holdings are always included in recommendations. ETFs are included first and each ETF consumes 3 shortlist slots by default. If you have at least one ETF but fewer names than the min ETF share, slot cost and ETF size limits scale up instead of asking you to add more ETFs.",
+    body: "Setting that limits the shortlist to the watchlist size for your portfolio. With Targeted ETF share on, ETFs and mutual funds treated as ETFs are placed first. Each one uses at least 3 slots. If those names cover less than your target percent at 3 slots each, each one’s slot cost rises until the group covers the target. Medium and High risk still cap ETF slots at 60% of the shortlist; Low risk can use the full list. If you already hold enough ETFs, each still keeps 3 slots, so the reserved share can be larger than the target. With no ETFs, no slots are reserved. Only the remaining slots go to non-ETF names that pass the risk filter when it is on and score above 50, highest score first. When the limit is off, qualifying names across your watchlist can receive recommendations.",
   },
   {
     category: "portfolio",
@@ -67,7 +67,7 @@ const SECTIONS: Section[] = [
   {
     category: "portfolio",
     title: "Stock Limit Calculation",
-    body: "Stock Limit = (Portfolio Size ÷ Recommended Watchlist Size) × Risk Multiplier. ETFs start at 10× (scaled up if fewer ETF names than the min share). Stocks multiply a cap factor by a beta factor (floor 0.30×): mega-cap $50B+ 1.0×, large $10B+ 0.90×, mid $2B+ 0.60×, small $300M+ 0.45×, micro/unknown 0.35×; beta 1.2–1.5 0.85×, 1.5–2.0 0.70×, 2.0+ 0.55×.",
+    body: "Stock Limit = (Portfolio Size ÷ Recommended Watchlist Size) × Risk Multiplier. ETFs start at 10×, and that limit rises when fewer ETF names than the targeted ETF percent need to cover it. Stocks multiply a cap factor by a beta factor (floor 0.30×): mega-cap $50B+ 1.0×, large $10B+ 0.90×, mid $2B+ 0.60×, small $300M+ 0.45×, micro/unknown 0.35×; beta 1.2–1.5 0.85×, 1.5–2.0 0.70×, 2.0+ 0.55×.",
   },
   {
     category: "portfolio",
@@ -102,22 +102,22 @@ const SECTIONS: Section[] = [
   {
     category: "filters",
     title: "Stock Shortlisting Process",
-    body: "Stocks PM intelligently filters your watchlist to focus on high-quality opportunities. When Shortlist by Risk Appetite is enabled in Settings, stocks are screened based on market capitalization and analyst ratings. Composite score ranking then uses the same score as the rest of the app: analyst rating, market cap, and quality metrics when available. Leftover upside is applied later as the 25% expected-return gate for BUY/ADD, not as a ranking factor. The same filters apply to both watchlist views and live recommendations for consistency. When Shortlist & Limit stocks for Portfolio size is enabled, ETFs are included first and each ETF consumes 3 slots from the ideal watchlist size (scaled up if fewer ETF names than the min share) before non-ETF stock slots are filled by score rank. Names outside the shortlisted set show HOLD or no recommendation. When disabled, all qualifying stocks receive recommendations.",
+    body: "Stocks PM intelligently filters your watchlist to focus on high-quality opportunities. When Shortlist by Risk Appetite is enabled in Settings, stocks are screened based on market capitalization and analyst ratings. Composite score ranking then uses the same score as the rest of the app: analyst rating, market cap, and quality metrics when available. Leftover upside is applied later as the 25% expected-return gate for BUY/ADD, not as a ranking factor. The same filters apply to both watchlist views and live recommendations for consistency. When shortlist limiting is on and Targeted ETF share is on, ETFs are reserved first using your target percent (at least 3 slots each, raised when you hold fewer ETFs than that percent needs, and capped at 60% of the shortlist on Medium and High risk). Only the remaining slots are filled by non-ETF names that pass the risk filter and score above 50, highest score first. Names outside the shortlisted set show HOLD or no recommendation. When disabled, all qualifying stocks receive recommendations.",
   },
   {
     category: "signals",
     title: "Recommendations",
-    body: "High-level actions (BUY/ADD/SELL/REDUCE/WAIT) based on trend, targets, and position size versus limits. Recommendation mode (Long-term or Active) controls whether RSI and AI options are available. With RSI gating enabled in Active mode, BUY is never blocked by RSI, ADD can be blocked only when holdings are already above Stock Limit, and some SELL signals can wait for overbought reversal confirmation.",
+    body: "High-level actions (BUY/ADD/SELL/REDUCE/WAIT) based on trend, targets, and position size versus limits. Investing mode controls whether RSI and company AI news are available. With RSI on in Trader mode, BUY is never blocked by RSI, ADD can pause only when holdings are already above Stock Limit, and some SELL signals wait for overbought RSI to start reversing.",
   },
   {
     category: "signals",
-    title: "Recommendation mode",
-    body: "Long-term mode holds until analyst target. RSI and AI guidance are turned off to avoid conflicts. Active mode enables RSI and AI guidance. SELL can trigger when RSI is overbought with low upside (<10%), or when score/RSI/AI are all weak with low upside (<15%).",
+    title: "Investing mode",
+    body: "Investor (Long-term) holds until the analyst target, or your stock profit-target fallback when no analyst target exists. It turns off RSI and company AI news. Market outlook can stay on. Trader makes RSI and company AI news available and can sell earlier when RSI is overbought with little leftover upside, or when score, RSI, and AI are all weak.",
   },
   {
     category: "signals",
     title: "Use AI (sentiment score) for recommendations",
-    body: "Available in Active mode (Premium). “Use AI (sentiment score) for recommendations” applies company-level AI news scores. Market outlook is a separate Premium setting and can stay on in Long-term mode. When that outlook setting is off, the dashboard outlook control is hidden and outlook does not change BUY or ADD.",
+    body: "Trader mode and Premium. Uses each company’s news score only. A fresh score below 50 can turn BUY or ADD into WAIT. A score of 65 or higher can delay a SELL near the target. Missing, stale, or ETF scores do not change the action. This switch does not turn market outlook on or off.",
   },
   {
     category: "signals",
@@ -127,12 +127,12 @@ const SECTIONS: Section[] = [
   {
     category: "signals",
     title: "Market outlook (indexes + macro)",
-    body: "Separately from per-stock scores, Stocks PM builds a shared market outlook from macro news plus S&P 500 and Russell 2000 vs their 200-day averages, with index RSI(14) as a recovery signal (oversold trough turning up). Prefer cash / Defensive are early warnings while markets can still be elevated; Severe is reserved for crisis-level news (≤20/100). Outlook labels map to suggested cash % of portfolio (editable on iOS Profile when Use market outlook is on; defaults Favorable 10%, Mixed 30%, Prefer cash 50%, Defensive 70%, Severe 90%). On the dashboard Recommended Actions header, and on iOS Home, open the outlook control to read the current outlook.",
+    body: "Premium, and available in both Investing modes. Built from the S&P 500 and Russell 2000 versus their 200-day averages, index RSI(14), and a macro news score. Labels are Bullish, Mildly bullish, Neutral, Mildly bearish, and Strongly bearish. Cash-equivalent targets are fixed at 10%, 30%, 50%, 70%, and 90%. Turning Use market outlook off hides it from recommendations and does not turn company AI news on or off.",
   },
   {
     category: "signals",
     title: "How market outlook changes recommendations",
-    body: "When the AI setting is on and outlook is Neutral, Mildly bearish, or Strongly bearish: new BUY/ADD is paused only while your cash is still below the suggested cash % for that outlook. Once cash is at or above the target, buys can proceed (subject to the usual gates). The app can also push raise-cash SELL or REDUCE while under the cash target — but only for holdings outside the Top N shortlist with unrealized gain, names with little leftover upside, or oversized holdings that are still in profit. It does not force sells on shortlisted core names just to hit the cash target. When outlook is Bullish (including after an index RSI bottom recovery with decent macro news), cash preference eases and new buys are allowed again. Full market-outlook cash tilt currently ships on iOS; web applies the stock AI score gate from the same setting.",
+    body: "When Use market outlook is on, new BUY/ADD can pause while cash equivalents (cash plus fixed income) are below that outlook’s cash target. Once cash equivalents are at the target, buys can proceed under the usual gates. While below the target, the app may suggest selective cash-equivalent-building SELL or REDUCE actions. It does not force sells on shortlisted core names just to hit the target. Off, outlook does not change actions.",
   },
   {
     category: "stock-detail",
@@ -156,8 +156,8 @@ const SECTIONS: Section[] = [
   },
   {
     category: "account",
-    title: "Profile & Settings",
-    body: "Access account information, subscription management, timezone/country settings, and the latest quote refresh time in Settings.",
+    title: "Settings and what they change",
+    body: "Shortlist & Limit stocks for Portfolio size: on, BUY and ADD stay inside the ideal watchlist for your portfolio size. Off, qualifying names across the watchlist can be recommended. Diversify shortlist by sector: after score rank, at most 25% of stock slots come from one sector. Sector-focused ETFs count; broad ETFs do not. Holdings and pinned names stay. Shortlist by Risk Appetite: Low keeps larger, higher-rated companies; Medium adds more large caps; High is the widest set. It also caps ETF shortlist slots (Low can use the full list; Medium and High stop at 60%). Targeted ETF share: one percent for every risk level. When shortlist limiting is on, ETFs take the slots that percent needs, at least 3 each, and only the leftover slots go to stocks that pass the risk filter and score above 50. It also raises an ETF’s stock limit when you hold fewer ETFs than that percent needs. Off, each ETF still uses 3 slots if the shortlist limit is on, without scaling to the percent. Investing mode: Investor (Long-term) holds to the analyst target and turns off RSI and company AI news. Trader makes those options available. Use market outlook: Premium, either mode. A weak outlook can pause new buys until cash equivalents reach the fixed target for that outlook. Use RSI: Trader only, fixed period 14, oversold 30, overbought 70, buffer 5, rising days 2. It does not block the first BUY. Company AI news: Trader and Premium. A weak company score can pause that stock’s BUY or ADD. Tax consideration: avoids a full SELL of short-term taxable lots under 365 days. Retirement accounts are unchanged, and REDUCE can still use long-term, retirement, or loss lots. ETF profit target: SELL when the ETF gain reaches that percent. Stock profit target: used only when there is no analyst target. Timezone sets how dates and market hours are shown.",
   },
 ];
 

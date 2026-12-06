@@ -912,7 +912,7 @@ function SettingsInner() {
                   <span>
                     <span className="block text-[12px] font-medium leading-snug text-foreground">Targeted ETF share</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      One ETF percent of the portfolio, used for every risk level. Existing ETFs cover it with more shortlist slots and a higher stock limit.
+                      One ETF percent for every risk level. When shortlist limiting is on, ETFs take the slots that percent needs (at least 3 each). Only the remaining slots go to stocks that pass the risk filter and rank by score.
                     </span>
                   </span>
                 </label>

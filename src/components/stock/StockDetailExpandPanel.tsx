@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Info, Pencil, PlusCircle, RefreshCw, Settings, X, XCircle } from "lucide-react";
+import { CheckCircle2, Heart, Info, Pencil, PlusCircle, RefreshCw, Settings, X, XCircle } from "lucide-react";
 import {
   analystTargetSourceLabel,
   computeRecommendationFactors,
@@ -376,6 +376,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   }, [points, stock?.lastPrice]);
 
   const [strategyOpen, setStrategyOpen] = useState(false);
+  const [shortlistConfirmOpen, setShortlistConfirmOpen] = useState(false);
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
   const [editingLotId, setEditingLotId] = useState<string | null>(null);
   const [qty, setQty] = useState("");
@@ -838,8 +839,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const suppressTradeActions = stock?.suppressTradeActions ?? false;
   const excludeFromShortlist = stock?.excludeFromShortlist ?? false;
   const includeInShortlist = stock?.includeInShortlist ?? false;
-  const showIncludeToggle = Boolean(stock) && stock?.isETF !== true && stock?.symbol !== "$CASH";
-  const canToggleShortlistExclusion = (stock?.quantity ?? 0) <= 0 || excludeFromShortlist;
 
   useEffect(() => {
     if (!stockSymbol || stockIsEtf) {
@@ -1098,6 +1097,42 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     void flushCurrentPortfolioSnapshotNow(true);
   }
 
+  const shortlistHeartCanToggle =
+    Boolean(stock) && stock?.isETF !== true && stock?.symbol !== "$CASH" && (
+      includeInShortlist ||
+      excludeFromShortlist ||
+      isShortlistedForPortfolio !== true ||
+      (stock?.quantity ?? 0) <= 0
+    );
+
+  const shortlistConfirmCopy = includeInShortlist
+    ? {
+        title: "Remove shortlist pin?",
+        message: `${symbol} is pinned into the shortlist. Removing the pin lets risk and score ranking decide again.`,
+      }
+    : excludeFromShortlist
+      ? {
+          title: "Allow shortlisting again?",
+          message: `${symbol} is manually excluded. Allowing it again puts it back through the risk and score shortlist.`,
+        }
+      : isShortlistedForPortfolio
+        ? {
+            title: "Exclude from shortlist?",
+            message: `${symbol} is on the shortlist from risk and score. Excluding it removes it from shortlisting and recommendations.`,
+          }
+        : {
+            title: "Pin into shortlist?",
+            message: `${symbol} is outside the current shortlist. Pinning it uses one stock slot when the shortlist limit is on.`,
+          };
+
+  function applyShortlistHeartToggle() {
+    if (includeInShortlist) handleIncludeInShortlistChange(false);
+    else if (excludeFromShortlist) handleExcludeFromShortlistChange(false);
+    else if (isShortlistedForPortfolio) handleExcludeFromShortlistChange(true);
+    else handleIncludeInShortlistChange(true);
+    setShortlistConfirmOpen(false);
+  }
+
   return (
     <div
       className={cn(
@@ -1136,6 +1171,20 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <button
+                type="button"
+                className={cn(
+                  "inline-flex items-center self-center",
+                  isShortlistedForPortfolio ? "text-red-600" : "text-subtle",
+                  shortlistHeartCanToggle ? "cursor-pointer" : "cursor-default"
+                )}
+                aria-label={isShortlistedForPortfolio ? "Shortlisted" : "Not shortlisted"}
+                onClick={() => {
+                  if (shortlistHeartCanToggle) setShortlistConfirmOpen(true);
+                }}
+              >
+                <Heart className={cn(dense ? "h-5 w-5" : "h-7 w-7", isShortlistedForPortfolio && "fill-current")} />
+              </button>
               <h2 className={cn("font-bold tracking-tight", dense ? "text-2xl" : "text-[2.4rem] leading-none")}>{stock.symbol}</h2>
               {stock.name ? (
                 <span
@@ -1665,43 +1714,12 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                       ))}
                     </div>
                   ) : null}
-                  {showIncludeToggle ? (
-                    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background/50 px-3 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                      <input
-                        type="checkbox"
-                        checked={includeInShortlist}
-                        onChange={(e) => handleIncludeInShortlistChange(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-border accent-emerald-600"
-                        aria-label="Include in shortlist"
-                      />
-                      <span>
-                        <span className={cn("block font-medium text-foreground", dense ? "text-[11px]" : "text-xs")}>
-                          Include in shortlist
-                        </span>
-                        <span className="mt-0.5 block text-[11px] text-subtle">
-                          Pin in Top N. Uses one stock slot when the shortlist limit is on.
-                        </span>
-                      </span>
-                    </label>
-                  ) : null}
-                  {canToggleShortlistExclusion ? (
-                    <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background/50 px-3 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                      <input
-                        type="checkbox"
-                        checked={excludeFromShortlist}
-                        onChange={(e) => handleExcludeFromShortlistChange(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-                        aria-label="Exclude from shortlist"
-                      />
-                      <span>
-                        <span className={cn("block font-medium text-foreground", dense ? "text-[11px]" : "text-xs")}>
-                          Exclude from shortlist
-                        </span>
-                        <span className="mt-0.5 block text-[11px] text-subtle">
-                          Remove this stock from shortlisting and recommendations.
-                        </span>
-                      </span>
-                    </label>
+                  {includeInShortlist || excludeFromShortlist ? (
+                    <p className={cn("text-subtle", dense ? "text-[11px]" : "text-xs")}>
+                      {includeInShortlist
+                        ? "Pinned into the shortlist from the heart next to the ticker."
+                        : "Excluded from the shortlist from the heart next to the ticker."}
+                    </p>
                   ) : null}
                 </div>
               </SectionCard>
@@ -2105,6 +2123,31 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
           <RecommendationFlowSvgDiagram stock={stock} recommendation={rec} />
         </ModalSection>
       </AppModal>
+
+      {shortlistConfirmOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-elevated p-5 shadow-xl">
+            <h3 className="text-base font-semibold text-foreground">{shortlistConfirmCopy.title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-subtle">{shortlistConfirmCopy.message}</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-border px-3 py-2 text-sm text-foreground"
+                onClick={() => setShortlistConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white"
+                onClick={applyShortlistHeartToggle}
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <StockStrategyModal
         open={strategyOpen}
