@@ -1036,7 +1036,7 @@ function SettingsInner() {
                             })
                           }
                         >
-                          Recommended
+                          Reset to default
                         </button>
                       </div>
                       <p className="mt-1 text-[10px] leading-snug text-subtle">

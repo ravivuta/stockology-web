@@ -746,27 +746,15 @@ export default function DashboardPage() {
         {summaryComparisonSegments.length > 0 ? (
           <div className="-mx-3 mt-4 w-[calc(100%+1.5rem)] rounded-lg bg-white/32 px-1.5 py-2 dark:bg-white/[0.045] sm:-mx-0 sm:w-full">
             <p className="text-xs font-semibold text-foreground">
-              Current allocation vs Recommended (per user settings)
+              Allocation vs target
             </p>
             <p className="mt-0.5 text-[11px] text-subtle">
-              Share of invested amount (cost basis) vs recommended mix
+              Current share of invested amount versus the target
             </p>
-            <div className="mt-2 space-y-2">
-              <div className="space-y-1.5">
-                <SummaryStackedTrack
-                  label="Current allocation"
-                  items={summaryComparisonSegments}
-                  percentKey="actualPct"
-                />
-                <SummaryStackedTrack
-                  label="Recommended"
-                  items={summaryComparisonSegments}
-                  percentKey="recommendedPct"
-                />
-              </div>
-              <div className="space-y-1">
-                {summaryComparisonSegments.map((segment) => (
-                  <div key={segment.key} className="flex items-center gap-1.5">
+            <div className="mt-2 space-y-3">
+              {summaryComparisonSegments.map((segment) => (
+                <div key={segment.key} className="space-y-1">
+                  <div className="flex items-center gap-1.5">
                     <span
                       className="relative h-3 w-3 shrink-0 overflow-hidden rounded-[2px]"
                       style={{
@@ -779,8 +767,18 @@ export default function DashboardPage() {
                       {Math.round(Math.max(0, segment.actualPct))}% / {Math.round(Math.max(0, segment.recommendedPct))}%
                     </span>
                   </div>
-                ))}
-              </div>
+                  <SummaryStackedTrack
+                    label="Current"
+                    items={[segment]}
+                    percentKey="actualPct"
+                  />
+                  <SummaryStackedTrack
+                    label="Target"
+                    items={[segment]}
+                    percentKey="recommendedPct"
+                  />
+                </div>
+              ))}
             </div>
           </div>
         ) : null}
