@@ -1097,18 +1097,14 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     void flushCurrentPortfolioSnapshotNow(true);
   }
 
-  const shortlistHeartCanToggle =
-    Boolean(stock) && stock?.isETF !== true && stock?.symbol !== "$CASH" && (
-      includeInShortlist ||
-      excludeFromShortlist ||
-      isShortlistedForPortfolio !== true ||
-      (stock?.quantity ?? 0) <= 0
-    );
+  const shortlistHeartCanToggle = Boolean(stock) && stock?.symbol !== "$CASH";
+  const holdingBlocksShortlistRemoval =
+    (stock?.quantity ?? 0) > 0 && isShortlistedForPortfolio && !excludeFromShortlist;
 
-  const shortlistConfirmCopy = includeInShortlist
+  const shortlistConfirmCopy = holdingBlocksShortlistRemoval
     ? {
-        title: "Remove shortlist pin?",
-        message: `${symbol} is pinned into the shortlist. Removing the pin lets risk and score ranking decide again.`,
+        title: "Holding stays shortlisted",
+        message: `${symbol} is a holding. Removing it from the shortlist would stop its recommendations, including SELL and REDUCE. This action is not allowed.`,
       }
     : excludeFromShortlist
       ? {
@@ -1117,8 +1113,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         }
       : isShortlistedForPortfolio
         ? {
-            title: "Exclude from shortlist?",
-            message: `${symbol} is on the shortlist from risk and score. Excluding it removes it from shortlisting and recommendations.`,
+            title: "Remove from shortlist?",
+            message: `${symbol} is on the shortlist. Removing it keeps it out of shortlisting and recommendations until you add it again. This is saved with your portfolio.`,
           }
         : {
             title: "Pin into shortlist?",
@@ -1126,8 +1122,11 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
           };
 
   function applyShortlistHeartToggle() {
-    if (includeInShortlist) handleIncludeInShortlistChange(false);
-    else if (excludeFromShortlist) handleExcludeFromShortlistChange(false);
+    if (holdingBlocksShortlistRemoval) {
+      setShortlistConfirmOpen(false);
+      return;
+    }
+    if (excludeFromShortlist) handleExcludeFromShortlistChange(false);
     else if (isShortlistedForPortfolio) handleExcludeFromShortlistChange(true);
     else handleIncludeInShortlistChange(true);
     setShortlistConfirmOpen(false);
@@ -2130,20 +2129,32 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
             <h3 className="text-base font-semibold text-foreground">{shortlistConfirmCopy.title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-subtle">{shortlistConfirmCopy.message}</p>
             <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-lg border border-border px-3 py-2 text-sm text-foreground"
-                onClick={() => setShortlistConfirmOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white"
-                onClick={applyShortlistHeartToggle}
-              >
-                Confirm
-              </button>
+              {holdingBlocksShortlistRemoval ? (
+                <button
+                  type="button"
+                  className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground"
+                  onClick={() => setShortlistConfirmOpen(false)}
+                >
+                  OK
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-border px-3 py-2 text-sm text-foreground"
+                    onClick={() => setShortlistConfirmOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white"
+                    onClick={applyShortlistHeartToggle}
+                  >
+                    Confirm
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

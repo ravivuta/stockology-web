@@ -1850,7 +1850,6 @@ export const usePortfolioStore = create<State>()(
                   ...s,
                   quantity: q1,
                   averageCost: avg1,
-                  excludeFromShortlist: false,
                   pendingOptimization: q0 > 0 ? s.pendingOptimization : true,
                 };
               });
