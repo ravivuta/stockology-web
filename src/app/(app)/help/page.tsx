@@ -56,6 +56,11 @@ const SECTIONS: Section[] = [
   },
   {
     category: "portfolio",
+    title: "Shortlist heart",
+    body: "On stock detail, the heart next to the ticker shows shortlist status. A red filled heart means the name is on the shortlist from risk and score. A gray outline means it is not. A blue filled heart means you pinned it, and that pin is kept when the shortlist is rebuilt. A blue outline with a slash means you excluded it, and that exclusion is kept too. Tapping asks before a change. Removing a watchlist name frees its slot for the next ranked name. A holding cannot be removed, because that would stop its recommendations, including SELL and REDUCE.",
+  },
+  {
+    category: "portfolio",
     title: "Enforce Ideal Watchlist Size",
     body: "Setting that limits the shortlist to the watchlist size for your portfolio. With Targeted ETF share on, ETFs and mutual funds treated as ETFs are placed first. Each one uses at least 3 slots. If those names cover less than your target percent at 3 slots each, each one’s slot cost rises until the group covers the target. Medium and High risk still cap ETF slots at 60% of the shortlist; Low risk can use the full list. If you already hold enough ETFs, each still keeps 3 slots, so the reserved share can be larger than the target. With no ETFs, no slots are reserved. Only the remaining slots go to non-ETF names that pass the risk filter when it is on and score above 50, highest score first. When the limit is off, qualifying names across your watchlist can receive recommendations.",
   },

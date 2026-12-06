@@ -1173,16 +1173,36 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               <button
                 type="button"
                 className={cn(
-                  "inline-flex items-center self-center",
-                  isShortlistedForPortfolio ? "text-red-600" : "text-subtle",
+                  "relative inline-flex items-center self-center",
+                  includeInShortlist || excludeFromShortlist
+                    ? "text-blue-600"
+                    : isShortlistedForPortfolio
+                      ? "text-red-600"
+                      : "text-subtle",
                   shortlistHeartCanToggle ? "cursor-pointer" : "cursor-default"
                 )}
-                aria-label={isShortlistedForPortfolio ? "Shortlisted" : "Not shortlisted"}
+                aria-label={
+                  includeInShortlist
+                    ? "Pinned on the shortlist"
+                    : excludeFromShortlist
+                      ? "Manually excluded from the shortlist"
+                      : isShortlistedForPortfolio
+                        ? "Shortlisted"
+                        : "Not shortlisted"
+                }
                 onClick={() => {
                   if (shortlistHeartCanToggle) setShortlistConfirmOpen(true);
                 }}
               >
-                <Heart className={cn(dense ? "h-5 w-5" : "h-7 w-7", isShortlistedForPortfolio && "fill-current")} />
+                <Heart
+                  className={cn(
+                    dense ? "h-5 w-5" : "h-7 w-7",
+                    (isShortlistedForPortfolio || includeInShortlist) && !excludeFromShortlist && "fill-current"
+                  )}
+                />
+                {excludeFromShortlist ? (
+                  <span className="pointer-events-none absolute left-1/2 top-1/2 h-[2px] w-[130%] -translate-x-1/2 -translate-y-1/2 rotate-[-35deg] bg-current" />
+                ) : null}
               </button>
               <h2 className={cn("font-bold tracking-tight", dense ? "text-2xl" : "text-[2.4rem] leading-none")}>{stock.symbol}</h2>
               {stock.name ? (
