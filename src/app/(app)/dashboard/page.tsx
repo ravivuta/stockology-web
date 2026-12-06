@@ -571,20 +571,6 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="rounded-xl border border-border/45 bg-background/70 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
-            <p className="text-[11px] font-semibold text-subtle">Total P/L</p>
-            <p className={`mt-1 text-sm font-semibold tabular-nums ${totalPnlTextClass}`}>
-              {homeShowsAmountValues
-                ? `${formatSummaryNumber(holdingsPnL)} (${formatWholePercent(totalPnLPct, true)})`
-                : formatWholePercent(totalPnLPct, true)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border/45 bg-background/70 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
-            <p className="text-[11px] font-semibold text-subtle">Today&apos;s change</p>
-            <p className={`mt-1 text-sm font-semibold tabular-nums ${showTodayChange ? todayValueClassName : "text-subtle"}`}>
-              {todayText}
-            </p>
-          </div>
-          <div className="rounded-xl border border-border/45 bg-background/70 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
             <div className="flex items-center gap-1">
               <p className="min-w-0 flex-1 text-[11px] font-semibold text-subtle">Cash</p>
               <button
@@ -603,6 +589,7 @@ export default function DashboardPage() {
                 : `${Math.round(cashSharePct)}%`}
             </p>
           </div>
+          {Math.abs(fixedIncomeValue) > 0.01 ? (
           <div className="rounded-xl border border-border/45 bg-background/70 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
             <div className="flex items-center gap-1">
               <p className="min-w-0 flex-1 text-[11px] font-semibold text-subtle">Bonds/CDs</p>
@@ -622,12 +609,27 @@ export default function DashboardPage() {
                 : `${Math.round(fixedIncomeSharePct)}%`}
             </p>
           </div>
+          ) : null}
           <div className="rounded-xl border border-border/45 bg-background/70 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
             <p className="text-[11px] font-semibold text-subtle">Equities</p>
             <p className="mt-1 text-sm font-semibold tabular-nums text-[color:var(--dashboard-chart-cost-basis)]">
               {homeShowsAmountValues
                 ? `${formatSummaryNumber(equitiesCostBasis)} (${Math.round(equitiesInvestedPct)}%)`
                 : `${Math.round(equitiesInvestedPct)}%`}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border/45 bg-background/70 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
+            <p className="text-[11px] font-semibold text-subtle">Equities P/L</p>
+            <p className={`mt-1 text-sm font-semibold tabular-nums ${totalPnlTextClass}`}>
+              {homeShowsAmountValues
+                ? `${formatSummaryNumber(holdingsPnL)} (${formatWholePercent(totalPnLPct, true)})`
+                : formatWholePercent(totalPnLPct, true)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-border/45 bg-background/70 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
+            <p className="text-[11px] font-semibold text-subtle">Today&apos;s change</p>
+            <p className={`mt-1 text-sm font-semibold tabular-nums ${showTodayChange ? todayValueClassName : "text-subtle"}`}>
+              {todayText}
             </p>
           </div>
         </div>
@@ -751,10 +753,22 @@ export default function DashboardPage() {
             <p className="mt-0.5 text-[11px] text-subtle">
               Current share of invested amount versus the target
             </p>
-            <div className="mt-2 space-y-3">
-              {summaryComparisonSegments.map((segment) => (
-                <div key={segment.key} className="space-y-1">
-                  <div className="flex items-center gap-1.5">
+            <div className="mt-2 space-y-2">
+              <div className="space-y-1.5">
+                <SummaryStackedTrack
+                  label="Current"
+                  items={summaryComparisonSegments}
+                  percentKey="actualPct"
+                />
+                <SummaryStackedTrack
+                  label="Target"
+                  items={summaryComparisonSegments}
+                  percentKey="recommendedPct"
+                />
+              </div>
+              <div className="space-y-1">
+                {summaryComparisonSegments.map((segment) => (
+                  <div key={segment.key} className="flex items-center gap-1.5">
                     <span
                       className="relative h-3 w-3 shrink-0 overflow-hidden rounded-[2px]"
                       style={{
@@ -767,18 +781,8 @@ export default function DashboardPage() {
                       {Math.round(Math.max(0, segment.actualPct))}% / {Math.round(Math.max(0, segment.recommendedPct))}%
                     </span>
                   </div>
-                  <SummaryStackedTrack
-                    label="Current"
-                    items={[segment]}
-                    percentKey="actualPct"
-                  />
-                  <SummaryStackedTrack
-                    label="Target"
-                    items={[segment]}
-                    percentKey="recommendedPct"
-                  />
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         ) : null}
