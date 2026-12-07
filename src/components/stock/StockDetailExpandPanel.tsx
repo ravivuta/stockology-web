@@ -750,15 +750,17 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         portfolioSize,
         diversifyBySector: diversifyShortlistBySector,
       });
-      const rankLabel = rank != null
-        ? `Ranked ${rank} (effective top slots: ${topN})`
-        : `Not ranked in effective top slots (${topN})`;
+      const rankLabel = stock.includeInShortlist === true
+        ? "Pinned on the shortlist, same as a ranked name"
+        : rank != null
+          ? `Ranked ${rank} (effective top slots: ${topN})`
+          : `Not ranked in effective top slots (${topN})`;
       rows.push({
         label: `Score-Driven Effective Top Slots (${topN})`,
         detail: limitWatchlistSize
-          ? `${rankLabel}${diversifyShortlistBySector ? "; then 25% per-sector cap" : ""}`
+          ? `${rankLabel}${stock.includeInShortlist === true ? "" : diversifyShortlistBySector ? "; then 25% per-sector cap" : ""}`
           : "Limit disabled",
-        passes: limitWatchlistSize ? stock.isInWatchlistSize === true : true,
+        passes: limitWatchlistSize ? stock.includeInShortlist === true || stock.isInWatchlistSize === true : true,
       });
       if (diversifyShortlistBySector && limitWatchlistSize) {
         const deferred = isDeferredBySectorCap(stocks, stock.symbol, {
@@ -813,7 +815,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     }
     if (!stock.isETF && stock.isVisibleInRisk === false) {
       reasons.push("Does not meet the current risk appetite criteria.");
-    } else if (!stock.isETF && limitWatchlistSize && stock.isInWatchlistSize === false) {
+    } else if (!stock.isETF && stock.includeInShortlist !== true && limitWatchlistSize && stock.isInWatchlistSize === false) {
       const topN = rankedStockSlotsForTopN(stocks, portfolioSize, {
         riskAppetite,
         guideEtfShareByRisk,
@@ -2316,6 +2318,7 @@ function sellFromWaitFactors({
     analystTargetHigh?: number;
     analystTargetMean?: number;
     isInWatchlistSize?: boolean;
+    includeInShortlist?: boolean;
     excludeFromShortlist?: boolean;
   }
     | undefined;
@@ -2345,6 +2348,7 @@ function sellFromWaitFactors({
   const outside =
     filtersOn &&
     stock.excludeFromShortlist !== true &&
+    stock.includeInShortlist !== true &&
     stock.isInWatchlistSize === false;
   const aboveSMA = rec.movingAvg > 0 && currentPrice > rec.movingAvg;
   const cashShare = cashSharePct / 100;

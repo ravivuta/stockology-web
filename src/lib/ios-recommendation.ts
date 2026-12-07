@@ -1314,7 +1314,7 @@ export function isDeferredBySectorCap(
 ): boolean {
   if (options.limitWatchlistSize === false || options.diversifyBySector === false) return false;
   const target = stocks.find((stock) => stock.symbol === symbol);
-  if (!target || target.isETF === true) return false;
+  if (!target || target.isETF === true || target.includeInShortlist === true) return false;
   const slots = rankedStockSlotsForTopN(stocks, options.portfolioSize, options);
   if (slots <= 0) return false;
   const rankOptions = {
@@ -1691,6 +1691,7 @@ export function holdingIsOutsideEnabledShortlistAndRisk(
 ): boolean {
   if (!ctx.limitWatchlistSize || !ctx.enableRiskFilter) return false;
   if (stock.quantity <= 0 || stock.isETF === true || stock.excludeFromShortlist === true) return false;
+  if (stock.includeInShortlist === true) return false;
   const preferred = preferredSymbolsForShortlistIndicator(ctx.allStocks, {
     limitWatchlistSize: ctx.limitWatchlistSize,
     enableRiskFilter: ctx.enableRiskFilter,
@@ -2156,7 +2157,8 @@ export function computeRecommendationFactors(
   const currentPrice = stock.lastPrice ?? 0;
   const isETF = stock.isETF === true;
   const score = stock.score ?? 0;
-  const isShortlisted = stock.isShortlisted ?? (stock.quantity > 0 || stock.isETF === true);
+  const pinnedOnShortlist = stock.includeInShortlist === true;
+  const isShortlisted = pinnedOnShortlist || (stock.isShortlisted ?? (stock.quantity > 0 || stock.isETF === true));
   const aiScore = stock.aiSentimentScore;
   const avgPrice = stock.averageCost;
   const quantity = stock.quantity;
@@ -2168,7 +2170,11 @@ export function computeRecommendationFactors(
 
   factors.push({
     label: "Shortlisted",
-    detail: isShortlisted ? "Yes" : "Not in top watchlist",
+    detail: pinnedOnShortlist
+      ? "Yes — pinned on the shortlist, same as a ranked name"
+      : isShortlisted
+        ? "Yes"
+        : "Not in top watchlist",
     passes: isShortlisted,
   });
 
@@ -2225,7 +2231,7 @@ export function computeRecommendationFactors(
             passes: Number.isFinite(cashPct) && Number.isFinite(targetPct) ? cashPct + 0.5 < targetPct : true,
           });
         }
-        if (rec.comments.includes("outside your shortlist")) {
+        if (rec.comments.includes("outside your shortlist") && !pinnedOnShortlist) {
           factors.push({
             label: "Outside shortlist and in profit",
             detail: "First choice for a full sale while rebuilding cash",
