@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Paintbrush } from "lucide-react";
+import { Pin } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -29,14 +29,6 @@ import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { AppModal } from "@/components/ui/AppModal";
 import { SortableHeaderCell, type SortDirection } from "@/components/ui/SortableHeaderCell";
 import { fieldInputClass } from "@/lib/field-input";
-import {
-  allGreenMetricCellClass,
-  analystTextIsGreen,
-  debtTextIsGreen,
-  pegTextIsGreen,
-  scoreTextIsGreen,
-  upsideTextIsGreen,
-} from "@/lib/metric-cell-highlight";
 import {
   flushCurrentPortfolioSnapshotNow,
   patchCurrentPortfolioSnapshotHoldings,
@@ -205,20 +197,12 @@ export default function WatchlistPage() {
     else setShowShortlisted(false);
   }, [limitWatchlistSize]);
   const [showActionable, setShowActionable] = useState(false);
-  const [qualityCellHighlightEnabled, setQualityCellHighlightEnabled] = useState(false);
+  const [showPinnedOnly, setShowPinnedOnly] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortKey>("symbol");
   const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.symbol);
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
 
-  useEffect(() => {
-    const saved = window.localStorage.getItem("qualityCellHighlightEnabled");
-    if (saved !== null) setQualityCellHighlightEnabled(saved === "true");
-  }, []);
-
-  useEffect(() => {
-    window.localStorage.setItem("qualityCellHighlightEnabled", String(qualityCellHighlightEnabled));
-  }, [qualityCellHighlightEnabled]);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
   const [qualifiedPickerOpen, setQualifiedPickerOpen] = useState(false);
@@ -466,6 +450,7 @@ export default function WatchlistPage() {
     const filtered = watchlistStocks
       .filter((s) => {
         if (showShortlisted && !shortlistedSymbols.has(s.symbol)) return false;
+        if (showPinnedOnly && s.includeInShortlist !== true) return false;
         if (showActionable && !isActionable(s.recommendation?.action)) return false;
         if (!q) return true;
         return (
@@ -525,7 +510,7 @@ export default function WatchlistPage() {
     });
 
     return filtered;
-  }, [query, shortlistedSymbols, showActionable, showShortlisted, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
+  }, [query, shortlistedSymbols, showActionable, showPinnedOnly, showShortlisted, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
 
   async function persistWatchlistRemoval(symbol: string) {
     setRemoveError(null);
@@ -540,7 +525,7 @@ export default function WatchlistPage() {
     );
   }
 
-  const hasActiveFilters = showShortlisted || showActionable || query.trim().length > 0;
+  const hasActiveFilters = showShortlisted || showActionable || showPinnedOnly || query.trim().length > 0;
   const watchlistCountText = hasActiveFilters ? `Showing ${rows.length} of ${totalTrackedCount}` : `Total: ${totalTrackedCount}`;
 
   return (
@@ -578,13 +563,13 @@ export default function WatchlistPage() {
           </button>
           <button
             type="button"
-            onClick={() => setQualityCellHighlightEnabled((value) => !value)}
-            className={filterIconButtonClass(qualityCellHighlightEnabled, "green")}
-            aria-pressed={qualityCellHighlightEnabled}
-            aria-label="Toggle cell highlights"
-            title={qualityCellHighlightEnabled ? "Disable highlights" : "Enable highlights"}
+            onClick={() => setShowPinnedOnly((value) => !value)}
+            className={filterIconButtonClass(showPinnedOnly, "gold")}
+            aria-pressed={showPinnedOnly}
+            aria-label="Show manually pinned stocks"
+            title={showPinnedOnly ? "Showing manually pinned stocks" : "Show manually pinned stocks only"}
           >
-            <Paintbrush className="h-3.5 w-3.5" />
+            <Pin className="h-3.5 w-3.5" />
           </button>
           <AddAssetButton
             idPrefix="watchlist-add"
@@ -729,13 +714,17 @@ export default function WatchlistPage() {
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-8 text-center text-subtle md:hidden">
-                  {hasActiveFilters
-                    ? "No symbols match the current filters. Turn off Shortlisted or Actionable to see every tracked name."
+                  {showPinnedOnly && !showShortlisted && !showActionable && query.trim().length === 0
+                    ? "No manually pinned stocks. Pin a name from the heart on its detail page to see it here."
+                    : hasActiveFilters
+                    ? "No symbols match the current filters. Turn off Shortlisted, Actionable, or the pin to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
                 </td>
                 <td colSpan={14} className="hidden px-4 py-8 text-center text-subtle md:table-cell sm:px-5">
-                  {hasActiveFilters
-                    ? "No symbols match the current filters. Turn off Shortlisted or Actionable to see every tracked name."
+                  {showPinnedOnly && !showShortlisted && !showActionable && query.trim().length === 0
+                    ? "No manually pinned stocks. Pin a name from the heart on its detail page to see it here."
+                    : hasActiveFilters
+                    ? "No symbols match the current filters. Turn off Shortlisted, Actionable, or the pin to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
                 </td>
               </tr>
@@ -743,11 +732,6 @@ export default function WatchlistPage() {
               rows.map((s) => {
                 const upside = analystTargetUpsidePct(s.lastPrice, selectedAnalystTarget(s).value);
                 const rating = s.analystAvg?.trim();
-                const analystCellClass = qualityCellHighlightEnabled && analystTextIsGreen(rating) ? allGreenMetricCellClass : "";
-                const pegCellClass = qualityCellHighlightEnabled && pegTextIsGreen(s.peg) ? allGreenMetricCellClass : "";
-                const debtCellClass = qualityCellHighlightEnabled && debtTextIsGreen(s.debtToEquity) ? allGreenMetricCellClass : "";
-                const upsideCellClass = qualityCellHighlightEnabled && upsideTextIsGreen(upside) ? allGreenMetricCellClass : "";
-                const scoreCellClass = qualityCellHighlightEnabled && scoreTextIsGreen(s.score) ? allGreenMetricCellClass : "";
                 const yearPct = yearChangeBySymbol[s.symbol] ?? null;
                 return (
                   <tr
@@ -809,19 +793,19 @@ export default function WatchlistPage() {
                       {yearPct != null ? formatPercent(yearPct, true) : "—"}
                     </td>
                     <td
-                      className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${analystRatingTextClass(rating)} ${analystCellClass}`}
+                      className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${analystRatingTextClass(rating)}`}
                       title="Consensus / average rating when available from data refresh"
                     >
                       <span className="block truncate">{rating && !Number.isNaN(Number.parseFloat(rating)) ? formatDecimal(Number.parseFloat(rating)) : "—"}</span>
                     </td>
-                    <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${pegTextClass(s.peg)} ${pegCellClass}`}>
+                    <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${pegTextClass(s.peg)}`}>
                       {s.peg != null && s.peg > 0 ? formatDecimal(s.peg) : "—"}
                     </td>
-                    <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${debtRatioTextClass(s.debtToEquity)} ${debtCellClass}`}>
+                    <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${debtRatioTextClass(s.debtToEquity)}`}>
                       {s.debtToEquity != null && s.debtToEquity >= 0 ? String(Math.round(s.debtToEquity)) : "—"}
                     </td>
                     <td
-                      className={`min-w-0 px-1.5 py-2.5 text-center tabular-nums font-bold sm:px-3 sm:py-3 ${upsideTextClass(upside)} ${upsideCellClass}`}
+                      className={`min-w-0 px-1.5 py-2.5 text-center tabular-nums font-bold sm:px-3 sm:py-3 ${upsideTextClass(upside)}`}
                       title={
                         selectedAnalystTarget(s).value != null && s.lastPrice
                           ? `Target ${formatCurrency(selectedAnalystTarget(s).value ?? 0)} vs last ${formatCurrency(s.lastPrice)}`
@@ -830,7 +814,7 @@ export default function WatchlistPage() {
                     >
                       <span className="block truncate">{formatUpsidePct(upside)}</span>
                     </td>
-                    <td className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold sm:table-cell sm:px-3 ${scoreTextClass(s.score)} ${scoreCellClass}`}>
+                    <td className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold sm:table-cell sm:px-3 ${scoreTextClass(s.score)}`}>
                       <span className="block truncate text-center">{s.score != null ? formatScore(s.score) : "—"}</span>
                     </td>
                     <td className="min-w-0 px-1 py-2.5 text-center tabular-nums font-medium text-foreground sm:px-2 sm:py-3">

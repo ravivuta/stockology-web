@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Paintbrush } from "lucide-react";
+import { Pin } from "lucide-react";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
@@ -16,14 +16,6 @@ import { dividendYieldPercent, preferredSymbolsForShortlistIndicator, recommende
 import { recommendationActionDisplay } from "@/lib/recommendation";
 import { fieldInputClass } from "@/lib/field-input";
 import { cashByAccount, displayAccount, isCashSymbol, preferredAccountLabel } from "@/lib/cash-accounts";
-import {
-  allGreenMetricCellClass,
-  analystTextIsGreen,
-  debtTextIsGreen,
-  pegTextIsGreen,
-  scoreTextIsGreen,
-  upsideTextIsGreen,
-} from "@/lib/metric-cell-highlight";
 
 type SortKey = "symbol" | "analyst" | "averageCost" | "costBasis" | "lastPrice" | "value" | "gainLoss" | "yield" | "peg" | "debt" | "upside" | "score" | "today" | "year" | "signal";
 
@@ -155,19 +147,10 @@ export default function PortfolioPage() {
   const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.symbol);
   const [query, setQuery] = useState("");
   const [showActionable, setShowActionable] = useState(false);
-  const [qualityCellHighlightEnabled, setQualityCellHighlightEnabled] = useState(false);
+  const [showPinnedOnly, setShowPinnedOnly] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<string>("__all__");
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
-
-  useEffect(() => {
-    const saved = window.localStorage.getItem("qualityCellHighlightEnabled");
-    if (saved !== null) setQualityCellHighlightEnabled(saved === "true");
-  }, []);
-
-  useEffect(() => {
-    window.localStorage.setItem("qualityCellHighlightEnabled", String(qualityCellHighlightEnabled));
-  }, [qualityCellHighlightEnabled]);
 
   const shortlistedSymbols = useMemo(
     () =>
@@ -271,6 +254,7 @@ export default function PortfolioPage() {
   const rows = useMemo(() => {
     let r = [...holdings].filter((s) => stockMatchesAccount(s.symbol));
     const q = query.trim().toUpperCase();
+    if (showPinnedOnly) r = r.filter((s) => s.includeInShortlist === true);
     if (showActionable) r = r.filter((s) => isActionable(s.recommendation?.action));
     if (q) r = r.filter((s) => s.symbol.includes(q));
     r.sort((a, b) => {
@@ -350,7 +334,7 @@ export default function PortfolioPage() {
       return sortDirection === "asc" ? cmp : -cmp;
     });
     return r;
-  }, [holdings, lotsBySymbol, query, selectedAccount, showActionable, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
+  }, [holdings, lotsBySymbol, query, selectedAccount, showActionable, showPinnedOnly, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
@@ -392,13 +376,13 @@ export default function PortfolioPage() {
             </button>
             <button
               type="button"
-              onClick={() => setQualityCellHighlightEnabled((value) => !value)}
-              className={filterIconButtonClass(qualityCellHighlightEnabled, "green")}
-              aria-pressed={qualityCellHighlightEnabled}
-              aria-label="Toggle cell highlights"
-              title={qualityCellHighlightEnabled ? "Disable highlights" : "Enable highlights"}
+              onClick={() => setShowPinnedOnly((value) => !value)}
+              className={filterIconButtonClass(showPinnedOnly, "gold")}
+              aria-pressed={showPinnedOnly}
+              aria-label="Show manually pinned stocks"
+              title={showPinnedOnly ? "Showing manually pinned stocks" : "Show manually pinned stocks only"}
             >
-              <Paintbrush className="h-3.5 w-3.5" />
+              <Pin className="h-3.5 w-3.5" />
             </button>
             <AddAssetButton idPrefix="portfolio-add" className={filterChipClass(false, "green")} />
             <button
@@ -480,11 +464,6 @@ export default function PortfolioPage() {
                   const upside = analystTargetUpsidePct(s.lastPrice, selectedAnalystTarget(s).value);
                   const d = s.dailyChangePercent;
                   const yearPct = yearChangeBySymbol[s.symbol] ?? null;
-                  const analystCellClass = qualityCellHighlightEnabled && analystTextIsGreen(s.analystAvg) ? allGreenMetricCellClass : "";
-                  const pegCellClass = qualityCellHighlightEnabled && pegTextIsGreen(s.peg) ? allGreenMetricCellClass : "";
-                  const debtCellClass = qualityCellHighlightEnabled && debtTextIsGreen(s.debtToEquity) ? allGreenMetricCellClass : "";
-                  const upsideCellClass = qualityCellHighlightEnabled && upsideTextIsGreen(upside) ? allGreenMetricCellClass : "";
-                  const scoreCellClass = qualityCellHighlightEnabled && scoreTextIsGreen(s.score) ? allGreenMetricCellClass : "";
                   return (
                     <tr
                       key={s.symbol}
@@ -563,23 +542,23 @@ export default function PortfolioPage() {
                           : "—"}
                       </td>
                       <td
-                        className={`px-2 py-2.5 text-center tabular-nums font-bold md:px-3 md:py-3 ${analystRatingTextClass(s.analystAvg)} ${analystCellClass}`}
+                        className={`px-2 py-2.5 text-center tabular-nums font-bold md:px-3 md:py-3 ${analystRatingTextClass(s.analystAvg)}`}
                         title="Consensus / average rating when available from data refresh"
                       >
                         {s.analystAvg != null && Number.isFinite(Number.parseFloat(s.analystAvg))
                           ? formatDecimal(Number.parseFloat(s.analystAvg))
                           : "—"}
                       </td>
-                      <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${pegTextClass(s.peg)} ${pegCellClass}`}>
+                      <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${pegTextClass(s.peg)}`}>
                         {s.peg != null && s.peg > 0 ? formatDecimal(s.peg) : "—"}
                       </td>
-                      <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${debtRatioTextClass(s.debtToEquity)} ${debtCellClass}`}>
+                      <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${debtRatioTextClass(s.debtToEquity)}`}>
                         {s.debtToEquity != null && s.debtToEquity >= 0 ? String(Math.round(s.debtToEquity)) : "—"}
                       </td>
-                      <td className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell ${upsideTextClass(upside)} ${upsideCellClass}`}>
+                      <td className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell ${upsideTextClass(upside)}`}>
                         {formatUpsidePct(upside)}
                       </td>
-                      <td className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-medium md:table-cell ${scoreTextClass(s.score)} ${scoreCellClass}`}>{s.score != null ? formatScore(s.score) : "—"}</td>
+                      <td className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-medium md:table-cell ${scoreTextClass(s.score)}`}>{s.score != null ? formatScore(s.score) : "—"}</td>
                       <td className="min-w-0 px-1 py-2.5 align-middle text-center md:px-2 md:py-3">
                         {s.recommendation ? (
                           <span
@@ -601,7 +580,9 @@ export default function PortfolioPage() {
               <p className="p-6 text-center text-subtle">
                 {holdings.length === 0
                   ? "You don’t have any holdings yet. Add a holding above or import positions from CSV."
-                  : "No holdings match your search."}
+                  : showPinnedOnly && query.trim().length === 0
+                    ? "No manually pinned stocks. Pin a holding from the heart on its detail page to see it here."
+                    : "No holdings match your search."}
               </p>
             )}
         </div>
