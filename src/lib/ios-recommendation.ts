@@ -1219,6 +1219,9 @@ export function symbolShortlistTextClass(
   preferred: Set<string>,
   options: { limitWatchlistSize: boolean; mode: "portfolio" | "watchlist" }
 ): string {
+  if (options.mode === "watchlist" && stock.includeInShortlist === true) {
+    return "font-bold text-blue-700 dark:text-blue-400";
+  }
   if (stock.quantity <= 0) return "font-bold text-foreground dark:text-white";
   const outside =
     options.mode === "portfolio"

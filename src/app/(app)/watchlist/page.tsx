@@ -178,7 +178,7 @@ function formatMarketCapCompact(value: number): string {
 /**
  * Watchlist matches iOS: holdings and unowned names. Holdings are green when
  * auto shortlisted by risk and score, and blue when they fall outside that list.
- * Unowned names stay the normal color.
+ * A pinned name is blue whether or not it is a holding. Other unowned names stay white.
  */
 export default function WatchlistPage() {
   const stocks = usePortfolioStore((s) => s.stocks);
@@ -696,7 +696,7 @@ export default function WatchlistPage() {
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
-              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green tickers are holdings on the shortlist by risk and score. Blue tickers are holdings outside that list, matching the blue heart on stock detail. Names you do not hold stay the normal color." />
+              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green tickers are holdings on the shortlist by risk and score. Blue tickers are holdings outside that list, and names you pinned onto the shortlist whether or not you hold them. White tickers are other names you do not hold." />
               <SortableHeaderCell
                 label="Last / Chg"
                 column="lastPrice"
