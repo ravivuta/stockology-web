@@ -1213,23 +1213,23 @@ export function symbolsForSimulation(
   );
 }
 
-/** Holdings are green only when auto shortlisted by risk and score. Other holdings are blue. */
+/** Green: auto-shortlisted holding. Blue: manual pin. Red: holding outside the shortlist and not pinned. White: not a holding. */
 export function symbolShortlistTextClass(
   stock: { symbol: string; quantity: number; includeInShortlist?: boolean },
   preferred: Set<string>,
   options: { limitWatchlistSize: boolean; mode: "portfolio" | "watchlist" }
 ): string {
-  if (options.mode === "watchlist" && stock.includeInShortlist === true) {
-    return "font-bold text-blue-700 dark:text-blue-400";
-  }
-  if (stock.quantity <= 0) return "font-bold text-foreground dark:text-white";
+  const white = "font-bold text-foreground dark:text-white";
+  const green = "font-bold text-emerald-700 dark:text-emerald-400";
+  const blue = "font-bold text-blue-700 dark:text-blue-400";
+  const red = "font-bold text-red-700 dark:text-red-400";
+  if (stock.includeInShortlist === true) return blue;
+  if (stock.quantity <= 0) return white;
   const outside =
     options.mode === "portfolio"
       ? options.limitWatchlistSize && !preferred.has(stock.symbol)
       : !preferred.has(stock.symbol);
-  const autoShortlisted = !outside && stock.includeInShortlist !== true;
-  if (autoShortlisted) return "font-bold text-emerald-700 dark:text-emerald-400";
-  return "font-bold text-blue-700 dark:text-blue-400";
+  return outside ? red : green;
 }
 
 /** Non-ETF names that compete for top-N. Risk Low/Medium/High is applied first when enabled. Rank N of N is included. */
@@ -2158,7 +2158,11 @@ export function computeRecommendationFactors(
   const isETF = stock.isETF === true;
   const score = stock.score ?? 0;
   const pinnedOnShortlist = stock.includeInShortlist === true;
-  const isShortlisted = pinnedOnShortlist || (stock.isShortlisted ?? (stock.quantity > 0 || stock.isETF === true));
+  const insideShortlist =
+    pinnedOnShortlist ||
+    (stock.excludeFromShortlist !== true &&
+      (stock.isInWatchlistSize !== false ||
+        (stock.isInWatchlistSize == null && (stock.isShortlisted ?? (stock.quantity > 0 || stock.isETF === true)))));
   const aiScore = stock.aiSentimentScore;
   const avgPrice = stock.averageCost;
   const quantity = stock.quantity;
@@ -2172,10 +2176,10 @@ export function computeRecommendationFactors(
     label: "Shortlisted",
     detail: pinnedOnShortlist
       ? "Yes — pinned on the shortlist, same as a ranked name"
-      : isShortlisted
+      : insideShortlist
         ? "Yes"
-        : "Not in top watchlist",
-    passes: isShortlisted,
+        : "Not in the current shortlist",
+    passes: insideShortlist,
   });
 
   if (stock.excludeFromShortlist === true) {
@@ -2231,7 +2235,7 @@ export function computeRecommendationFactors(
             passes: Number.isFinite(cashPct) && Number.isFinite(targetPct) ? cashPct + 0.5 < targetPct : true,
           });
         }
-        if (rec.comments.includes("outside your shortlist") && !pinnedOnShortlist) {
+        if (rec.comments.includes("outside your shortlist") && !insideShortlist) {
           factors.push({
             label: "Outside shortlist and in profit",
             detail: "First choice for a full sale while rebuilding cash",

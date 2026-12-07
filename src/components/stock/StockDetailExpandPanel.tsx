@@ -2349,7 +2349,7 @@ function sellFromWaitFactors({
     filtersOn &&
     stock.excludeFromShortlist !== true &&
     stock.includeInShortlist !== true &&
-    stock.isInWatchlistSize === false;
+    stock.isInWatchlistSize !== true;
   const aboveSMA = rec.movingAvg > 0 && currentPrice > rec.movingAvg;
   const cashShare = cashSharePct / 100;
   const cashFloor = outlookRaiseCashEnabled ? Math.max(0.2, (marketOutlookCashTargetPct ?? 20) / 100) : 0.2;
