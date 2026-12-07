@@ -1145,14 +1145,15 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const shortlistHeartCanToggle = Boolean(stock) && stock?.symbol !== "$CASH";
   const holdingBlocksShortlistRemoval =
     (stock?.quantity ?? 0) > 0 &&
-    !includeInShortlist &&
     !excludeFromShortlist &&
-    autoShortlistedByRank;
+    (includeInShortlist || autoShortlistedByRank);
 
   const shortlistConfirmCopy = holdingBlocksShortlistRemoval
     ? {
         title: "Holding stays shortlisted",
-        message: `${symbol} is a holding. Removing it from the shortlist would stop its recommendations, including SELL and REDUCE. This action is not allowed.`,
+        message: includeInShortlist
+          ? `${symbol} is a holding. Removing the pin is not allowed. Without that pin, a holding that risk and score would not shortlist leaves the list, and the heart becomes a white outline.`
+          : `${symbol} is a holding. Removing it from the shortlist would stop its recommendations, including SELL and REDUCE. This action is not allowed.`,
       }
     : includeInShortlist
       ? {
@@ -1230,21 +1231,34 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   "relative inline-flex items-center self-center",
                   includeInShortlist || excludedFromRankedShortlist
                     ? "text-blue-600"
-                    : autoShortlistedByRank || ((stock.quantity ?? 0) > 0 && !includeInShortlist)
+                    : autoShortlistedByRank && !includeInShortlist
                       ? "text-red-600"
-                      : "text-subtle",
+                      : (stock.quantity ?? 0) > 0
+                        ? "text-white"
+                        : "text-subtle",
                   shortlistHeartCanToggle ? "cursor-pointer" : "cursor-default"
                 )}
+                title={
+                  excludedFromRankedShortlist
+                    ? "Blue heart with a slash. You excluded a name that risk and score had shortlisted."
+                    : includeInShortlist
+                      ? "Blue heart. Pinned on the shortlist. A holding pin cannot be removed."
+                      : autoShortlistedByRank
+                        ? "Red filled heart. Shortlisted by risk and score."
+                        : (stock.quantity ?? 0) > 0
+                          ? "White outline. This holding is outside the shortlist and is not pinned."
+                          : "Gray outline. Not shortlisted."
+                }
                 aria-label={
                   excludedFromRankedShortlist
-                    ? "Manually excluded from the shortlist"
+                    ? "Blue heart with a slash. You excluded a name that risk and score had shortlisted."
                     : includeInShortlist
-                      ? "Pinned on the shortlist"
+                      ? "Blue heart. Pinned on the shortlist. A holding pin cannot be removed."
                       : autoShortlistedByRank
-                        ? "Shortlisted by risk and score"
+                        ? "Red filled heart. Shortlisted by risk and score."
                         : (stock.quantity ?? 0) > 0
-                          ? "Holding outside the risk and score shortlist"
-                          : "Not shortlisted"
+                          ? "White outline. This holding is outside the shortlist and is not pinned."
+                          : "Gray outline. Not shortlisted."
                 }
                 onClick={() => {
                   if (shortlistHeartCanToggle) setShortlistConfirmOpen(true);
@@ -1687,7 +1701,13 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   </div>
                   {rec ? (
                     <>
-                      <p className={cn("leading-snug", recommendationTextTone(rec.action), dense ? "text-sm" : "text-sm")}>{rec.comments}</p>
+                      <p className={cn("leading-snug", recommendationTextTone(rec.action), dense ? "text-sm" : "text-sm")}>
+                        {excludeFromShortlist
+                          ? "Excluded from the shortlist by your manual override, so no recommendation is generated."
+                          : includeInShortlist
+                            ? `Pinned on the shortlist by your manual override. ${rec.comments}`
+                            : rec.comments}
+                      </p>
                       <div className="flex flex-wrap items-center gap-3">
                         <button
                           type="button"
@@ -1705,8 +1725,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   ) : (
                     <p className={cn("text-subtle", dense ? "text-sm" : "text-base")}>
                       {excludeFromShortlist
-                        ? "This stock is excluded from your shortlist, so no recommendation is generated."
-                        : "No recommendation yet — refresh quotes from Portfolio or Dashboard."}
+                        ? "Excluded from the shortlist by your manual override, so no recommendation is generated."
+                        : "Not shortlisted for recommendations for your portfolio based on preference settings, portfolio size, and risk appetite level."}
                     </p>
                   )}
                   {recommendationActionFactors.length > 0 ? (
