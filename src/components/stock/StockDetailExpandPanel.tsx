@@ -426,8 +426,13 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     return stock.isShortlisted === true;
   }, [stock]);
   const autoShortlistedByRank = useMemo(() => {
-    if (!stock || stock.includeInShortlist === true || stock.excludeFromShortlist === true) return false;
-    const preferred = preferredSymbolsForShortlistIndicator(stocks, {
+    if (!stock) return false;
+    const withoutManual = stocks.map((item) =>
+      item.symbol === stock.symbol
+        ? { ...item, includeInShortlist: false, excludeFromShortlist: false }
+        : item
+    );
+    const preferred = preferredSymbolsForShortlistIndicator(withoutManual, {
       limitWatchlistSize,
       enableRiskFilter,
       riskAppetite,
@@ -857,6 +862,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const hasAiSentiment = stockIsEtf !== true && aiSentimentScore != null && Number.isFinite(aiSentimentScore) && aiSentimentScore > 0;
   const suppressTradeActions = stock?.suppressTradeActions ?? false;
   const excludeFromShortlist = stock?.excludeFromShortlist ?? false;
+  const excludedFromRankedShortlist = excludeFromShortlist && autoShortlistedByRank;
   const includeInShortlist = stock?.includeInShortlist ?? false;
 
   useEffect(() => {
@@ -1125,28 +1131,34 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         title: "Holding stays shortlisted",
         message: `${symbol} is a holding. Removing it from the shortlist would stop its recommendations, including SELL and REDUCE. This action is not allowed.`,
       }
-    : excludeFromShortlist
+    : includeInShortlist
       ? {
-          title: "Allow shortlisting again?",
-          message: `${symbol} is manually excluded. Allowing it again puts it back through the risk and score shortlist.`,
+          title: "Remove shortlist pin?",
+          message: `${symbol} was pinned. Removing the pin lets risk and score decide. If it does not qualify, it leaves the shortlist.`,
         }
-      : isShortlistedForPortfolio
+      : excludedFromRankedShortlist
         ? {
-            title: "Remove from shortlist?",
-            message: `${symbol} is on the shortlist. Removing it keeps it out of shortlisting and recommendations until you add it again. This is saved with your portfolio.`,
+            title: "Allow shortlisting again?",
+            message: `${symbol} was shortlisted by risk and score, then excluded. Allowing it again puts it back through that shortlist.`,
           }
-        : {
-            title: "Pin into shortlist?",
-            message: `${symbol} is outside the current shortlist. Pinning it uses one stock slot when the shortlist limit is on.`,
-          };
+        : autoShortlistedByRank
+          ? {
+              title: "Remove from shortlist?",
+              message: `${symbol} is on the shortlist from risk and score. Excluding it keeps it out until you allow it again. This is saved with your portfolio.`,
+            }
+          : {
+              title: "Pin into shortlist?",
+              message: `${symbol} is outside the current shortlist. Pinning it uses one stock slot when the shortlist limit is on.`,
+            };
 
   function applyShortlistHeartToggle() {
     if (holdingBlocksShortlistRemoval) {
       setShortlistConfirmOpen(false);
       return;
     }
-    if (excludeFromShortlist) handleExcludeFromShortlistChange(false);
-    else if (isShortlistedForPortfolio) handleExcludeFromShortlistChange(true);
+    if (includeInShortlist) handleIncludeInShortlistChange(false);
+    else if (excludedFromRankedShortlist) handleExcludeFromShortlistChange(false);
+    else if (autoShortlistedByRank) handleExcludeFromShortlistChange(true);
     else handleIncludeInShortlistChange(true);
     setShortlistConfirmOpen(false);
   }
@@ -1193,15 +1205,15 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 type="button"
                 className={cn(
                   "relative inline-flex items-center self-center",
-                  autoShortlistedByRank
+                  autoShortlistedByRank && !includeInShortlist && !excludedFromRankedShortlist
                     ? "text-red-600"
-                    : includeInShortlist || excludeFromShortlist || ((stock.quantity ?? 0) > 0 && !excludeFromShortlist)
+                    : includeInShortlist || excludedFromRankedShortlist || ((stock.quantity ?? 0) > 0 && !excludedFromRankedShortlist)
                       ? "text-blue-600"
                       : "text-subtle",
                   shortlistHeartCanToggle ? "cursor-pointer" : "cursor-default"
                 )}
                 aria-label={
-                  excludeFromShortlist
+                  excludedFromRankedShortlist
                     ? "Manually excluded from the shortlist"
                     : includeInShortlist
                       ? "Pinned on the shortlist"
@@ -1218,10 +1230,12 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 <Heart
                   className={cn(
                     dense ? "h-5 w-5" : "h-7 w-7",
-                    (autoShortlistedByRank || includeInShortlist || ((stock.quantity ?? 0) > 0 && !excludeFromShortlist)) && "fill-current"
+                    !excludedFromRankedShortlist &&
+                      (autoShortlistedByRank || includeInShortlist || (stock.quantity ?? 0) > 0) &&
+                      "fill-current"
                   )}
                 />
-                {excludeFromShortlist ? (
+                {excludedFromRankedShortlist ? (
                   <span className="pointer-events-none absolute left-1/2 top-1/2 h-[2px] w-[130%] -translate-x-1/2 -translate-y-1/2 rotate-[-35deg] bg-current" />
                 ) : null}
               </button>
