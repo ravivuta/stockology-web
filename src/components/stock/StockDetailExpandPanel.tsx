@@ -8,6 +8,7 @@ import {
   computeRecommendationFactors,
   dividendYieldPercent,
   payoutRatioDecimal,
+  rankInTopWatchlist,
   rankInWatchlistScoreUniverse,
   preferredSymbolsForShortlistIndicator,
   rankedStockSlotsForTopN,
@@ -744,12 +745,25 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         etfShareMinPctHigh,
         etfShareMaxPctHigh,
       });
-      const rank = rankInWatchlistScoreUniverse(stocks, stock.symbol, {
+      const rankUniverse = stocks.map((item) =>
+        item.symbol === stock.symbol
+          ? { ...item, excludeFromShortlist: false, includeInShortlist: false }
+          : item
+      );
+      const rank = rankInWatchlistScoreUniverse(rankUniverse, stock.symbol, {
         enableRiskFilter,
         riskAppetite,
         portfolioSize,
         diversifyBySector: diversifyShortlistBySector,
       });
+      const gateRank = rankInTopWatchlist(rankUniverse, stock.symbol, {
+        enableRiskFilter,
+        riskAppetite,
+        portfolioSize,
+        diversifyShortlistBySector,
+      });
+      const rankedInsideSlots = gateRank != null && gateRank <= topN;
+      const manualExclusion = stock.excludeFromShortlist === true && rankedInsideSlots;
       const rankLabel = stock.includeInShortlist === true
         ? "Pinned on the shortlist, same as a ranked name"
         : rank != null
@@ -760,8 +774,15 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         detail: limitWatchlistSize
           ? `${rankLabel}${stock.includeInShortlist === true ? "" : diversifyShortlistBySector ? "; then 25% per-sector cap" : ""}`
           : "Limit disabled",
-        passes: limitWatchlistSize ? stock.includeInShortlist === true || stock.isInWatchlistSize === true : true,
+        passes: limitWatchlistSize ? stock.includeInShortlist === true || rankedInsideSlots || stock.isInWatchlistSize === true : true,
       });
+      if (manualExclusion) {
+        rows.push({
+          label: "Excluded by manual override",
+          detail: "You removed this name after risk and score had shortlisted it",
+          passes: false,
+        });
+      }
       if (diversifyShortlistBySector && limitWatchlistSize) {
         const deferred = isDeferredBySectorCap(stocks, stock.symbol, {
           enableRiskFilter,
@@ -796,7 +817,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       });
     }
 
-    if (stock.excludeFromShortlist === true) {
+    if (stock.excludeFromShortlist === true && !rows.some((row) => row.label === "Excluded by manual override")) {
       rows.push({
         label: "User override: Excluded from shortlist",
         detail: "You excluded this stock — no recommendations generated",
@@ -810,12 +831,9 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     if (!stock || isShortlistedForPortfolio) return [];
 
     const reasons: string[] = [];
-    if (stock.excludeFromShortlist === true) {
-      reasons.push("Excluded by your per-stock shortlist override.");
-    }
     if (!stock.isETF && stock.isVisibleInRisk === false) {
       reasons.push("Does not meet the current risk appetite criteria.");
-    } else if (!stock.isETF && stock.includeInShortlist !== true && limitWatchlistSize && stock.isInWatchlistSize === false) {
+    } else if (!stock.isETF && stock.excludeFromShortlist !== true && stock.includeInShortlist !== true && limitWatchlistSize && stock.isInWatchlistSize === false) {
       const topN = rankedStockSlotsForTopN(stocks, portfolioSize, {
         riskAppetite,
         guideEtfShareByRisk,
@@ -1126,7 +1144,10 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
 
   const shortlistHeartCanToggle = Boolean(stock) && stock?.symbol !== "$CASH";
   const holdingBlocksShortlistRemoval =
-    (stock?.quantity ?? 0) > 0 && isShortlistedForPortfolio && !excludeFromShortlist;
+    (stock?.quantity ?? 0) > 0 &&
+    !includeInShortlist &&
+    !excludeFromShortlist &&
+    autoShortlistedByRank;
 
   const shortlistConfirmCopy = holdingBlocksShortlistRemoval
     ? {
@@ -1207,10 +1228,10 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 type="button"
                 className={cn(
                   "relative inline-flex items-center self-center",
-                  autoShortlistedByRank && !includeInShortlist && !excludedFromRankedShortlist
-                    ? "text-red-600"
-                    : includeInShortlist || excludedFromRankedShortlist || ((stock.quantity ?? 0) > 0 && !excludedFromRankedShortlist)
-                      ? "text-blue-600"
+                  includeInShortlist || excludedFromRankedShortlist
+                    ? "text-blue-600"
+                    : autoShortlistedByRank || ((stock.quantity ?? 0) > 0 && !includeInShortlist)
+                      ? "text-red-600"
                       : "text-subtle",
                   shortlistHeartCanToggle ? "cursor-pointer" : "cursor-default"
                 )}
@@ -1233,7 +1254,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   className={cn(
                     dense ? "h-5 w-5" : "h-7 w-7",
                     !excludedFromRankedShortlist &&
-                      (autoShortlistedByRank || includeInShortlist || (stock.quantity ?? 0) > 0) &&
+                      (includeInShortlist || (autoShortlistedByRank && !includeInShortlist)) &&
                       "fill-current"
                   )}
                 />
@@ -1770,11 +1791,9 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                       ))}
                     </div>
                   ) : null}
-                  {includeInShortlist || excludeFromShortlist ? (
+                  {includeInShortlist ? (
                     <p className={cn("text-subtle", dense ? "text-[11px]" : "text-xs")}>
-                      {includeInShortlist
-                        ? "Pinned into the shortlist from the heart next to the ticker."
-                        : "Excluded from the shortlist from the heart next to the ticker."}
+                      Pinned into the shortlist from the heart next to the ticker.
                     </p>
                   ) : null}
                 </div>

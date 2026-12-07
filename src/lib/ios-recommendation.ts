@@ -1336,16 +1336,21 @@ export function isDeferredBySectorCap(
   return scoreOnly.has(symbol);
 }
 
-function rankInTopWatchlist(
+export function rankInTopWatchlist(
   stocks: IosStockInput[],
   symbol: string,
-  ctx?: AddGateContext
+  options?: {
+    enableRiskFilter?: boolean;
+    riskAppetite?: "Low" | "Medium" | "High";
+    portfolioSize?: number;
+    diversifyShortlistBySector?: boolean;
+  }
 ): number | null {
   const ranked = rankedTopWatchlistCandidates(stocks, {
-    enableRiskFilter: ctx?.enableRiskFilter,
-    riskAppetite: ctx?.riskAppetite,
-    portfolioSize: ctx?.portfolioSize,
-    diversifyBySector: ctx?.diversifyShortlistBySector !== false,
+    enableRiskFilter: options?.enableRiskFilter,
+    riskAppetite: options?.riskAppetite,
+    portfolioSize: options?.portfolioSize,
+    diversifyBySector: options?.diversifyShortlistBySector !== false,
   });
   const index = ranked.findIndex((stock) => stock.symbol === symbol);
   return index >= 0 ? index + 1 : null;
