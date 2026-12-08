@@ -812,16 +812,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     if (!stock.isETF && stock.isVisibleInRisk === false) {
       reasons.push("Does not meet the current risk appetite criteria.");
     } else if (!stock.isETF && stock.excludeFromShortlist !== true && stock.includeInShortlist !== true && limitWatchlistSize && stock.isInWatchlistSize === false) {
-      const topN = rankedStockSlotsForTopN(stocks, portfolioSize, {
-        riskAppetite,
-        guideEtfShareByRisk,
-        etfShareMinPctLow,
-        etfShareMaxPctLow,
-        etfShareMinPctMedium,
-        etfShareMaxPctMedium,
-        etfShareMinPctHigh,
-        etfShareMaxPctHigh,
-      });
       const placement = topSectorStockStatus(stocks, stock.symbol, {
         enableRiskFilter,
         riskAppetite,
@@ -841,7 +831,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       );
     }
     return reasons;
-  }, [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, isShortlistedForPortfolio, limitWatchlistSize, portfolioSize, riskAppetite, stock, stocks]);
+  }, [enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, isShortlistedForPortfolio, limitWatchlistSize, portfolioSize, riskAppetite, stock, stocks]);
   const scoreRows = useMemo(() => (stock ? scoreBreakdownRows(stock) : null), [stock]);
   const dense = Boolean(embedded);
   const stockSymbol = stock?.symbol ?? null;

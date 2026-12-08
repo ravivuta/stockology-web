@@ -1358,11 +1358,8 @@ export function topSectorStockStatus(
   const cap = maxNamesPerSectorForShortlist(rankedStockSlotsForTopN(stocks, options.portfolioSize, options));
   if (!target || target.isETF === true) return { sector, cap, inTop: false };
   const ordered = rankedTopWatchlistCandidates(stocks, {
-    enableRiskFilter: options.enableRiskFilter,
-    riskAppetite: options.riskAppetite,
-    portfolioSize: options.portfolioSize,
-    diversifyBySector: false,
     ...options,
+    diversifyBySector: false,
   });
   const counts = new Map<string, number>(Object.entries(sectorFocusedEtfCounts(stocks)));
   const key = normalizedTickerSector(target.sector);
