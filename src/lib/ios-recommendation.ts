@@ -1336,6 +1336,46 @@ export function isDeferredBySectorCap(
   return scoreOnly.has(symbol);
 }
 
+/** Sector name, 25% cap, and whether this stock is inside that cap in score order. Does not change shortlist membership. */
+export function topSectorStockStatus(
+  stocks: IosStockInput[],
+  symbol: string,
+  options: {
+    enableRiskFilter?: boolean;
+    riskAppetite?: "Low" | "Medium" | "High";
+    portfolioSize: number;
+    guideEtfShareByRisk?: boolean;
+    etfShareMinPctLow?: number;
+    etfShareMaxPctLow?: number;
+    etfShareMinPctMedium?: number;
+    etfShareMaxPctMedium?: number;
+    etfShareMinPctHigh?: number;
+    etfShareMaxPctHigh?: number;
+  }
+): { sector: string; cap: number; inTop: boolean } {
+  const target = stocks.find((stock) => stock.symbol === symbol);
+  const sector = snapshotSectorDisplay(target ?? { sector: null });
+  const cap = maxNamesPerSectorForShortlist(rankedStockSlotsForTopN(stocks, options.portfolioSize, options));
+  if (!target || target.isETF === true) return { sector, cap, inTop: false };
+  const ordered = rankedTopWatchlistCandidates(stocks, {
+    enableRiskFilter: options.enableRiskFilter,
+    riskAppetite: options.riskAppetite,
+    portfolioSize: options.portfolioSize,
+    diversifyBySector: false,
+    ...options,
+  });
+  const counts = new Map<string, number>(Object.entries(sectorFocusedEtfCounts(stocks)));
+  const key = normalizedTickerSector(target.sector);
+  for (const candidate of ordered) {
+    const candidateKey = normalizedTickerSector(candidate.sector);
+    if (candidate.symbol === symbol) {
+      return { sector, cap, inTop: (counts.get(key) ?? 0) < cap };
+    }
+    counts.set(candidateKey, (counts.get(candidateKey) ?? 0) + 1);
+  }
+  return { sector, cap, inTop: false };
+}
+
 export function rankInTopWatchlist(
   stocks: IosStockInput[],
   symbol: string,

@@ -9,11 +9,10 @@ import {
   dividendYieldPercent,
   payoutRatioDecimal,
   rankInTopWatchlist,
-  rankInWatchlistScoreUniverse,
   preferredSymbolsForShortlistIndicator,
   rankedStockSlotsForTopN,
   snapshotSectorDisplay,
-  isDeferredBySectorCap,
+  topSectorStockStatus,
   selectedAnalystTarget,
   scoreBreakdownRows,
   sentimentLabelForScore,
@@ -750,12 +749,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
           ? { ...item, excludeFromShortlist: false, includeInShortlist: false }
           : item
       );
-      const rank = rankInWatchlistScoreUniverse(rankUniverse, stock.symbol, {
-        enableRiskFilter,
-        riskAppetite,
-        portfolioSize,
-        diversifyBySector: diversifyShortlistBySector,
-      });
       const gateRank = rankInTopWatchlist(rankUniverse, stock.symbol, {
         enableRiskFilter,
         riskAppetite,
@@ -764,47 +757,32 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       });
       const rankedInsideSlots = gateRank != null && gateRank <= topN;
       const manualExclusion = stock.excludeFromShortlist === true && rankedInsideSlots;
-      const rankLabel = stock.includeInShortlist === true
-        ? "Pinned on the shortlist, same as a ranked name"
-        : rank != null
-          ? `Ranked ${rank} (effective top slots: ${topN})`
-          : `Not ranked in effective top slots (${topN})`;
+      const sectorPlacement = topSectorStockStatus(rankUniverse, stock.symbol, {
+        enableRiskFilter,
+        riskAppetite,
+        portfolioSize,
+        guideEtfShareByRisk,
+        etfShareMinPctLow,
+        etfShareMaxPctLow,
+        etfShareMinPctMedium,
+        etfShareMaxPctMedium,
+        etfShareMinPctHigh,
+        etfShareMaxPctHigh,
+      });
       rows.push({
-        label: `Score-Driven Effective Top Slots (${topN})`,
-        detail: limitWatchlistSize
-          ? `${rankLabel}${stock.includeInShortlist === true ? "" : diversifyShortlistBySector ? "; then 25% per-sector cap" : ""}`
-          : "Limit disabled",
-        passes: limitWatchlistSize ? stock.includeInShortlist === true || rankedInsideSlots || stock.isInWatchlistSize === true : true,
+        label: stock.includeInShortlist === true
+          ? "Pinned on the shortlist, same as a ranked name"
+          : `In top ${sectorPlacement.cap} stocks for ${sectorPlacement.sector}`,
+        detail: limitWatchlistSize ? "" : "Limit disabled",
+        passes: limitWatchlistSize
+          ? stock.includeInShortlist === true || sectorPlacement.inTop
+          : true,
       });
       if (manualExclusion) {
         rows.push({
           label: "Excluded by manual override",
           detail: "You removed this name after risk and score had shortlisted it",
           passes: false,
-        });
-      }
-      if (diversifyShortlistBySector && limitWatchlistSize) {
-        const deferred = isDeferredBySectorCap(stocks, stock.symbol, {
-          enableRiskFilter,
-          riskAppetite,
-          portfolioSize,
-          diversifyBySector: true,
-          limitWatchlistSize,
-          guideEtfShareByRisk,
-          etfShareMinPctLow,
-          etfShareMaxPctLow,
-          etfShareMinPctMedium,
-          etfShareMaxPctMedium,
-          etfShareMinPctHigh,
-          etfShareMaxPctHigh,
-        });
-        const sectorLabel = snapshotSectorDisplay(stock);
-        rows.push({
-          label: "Sector mix (25% cap)",
-          detail: deferred
-            ? `${sectorLabel} is at the 25% cap, so this name was deferred for higher-ranked names from other sectors`
-            : `${sectorLabel}: within the 25% shortlist cap (sector-focused ETFs count)`,
-          passes: !deferred,
         });
       }
     }
@@ -844,18 +822,10 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         etfShareMinPctHigh,
         etfShareMaxPctHigh,
       });
-      const rank = rankInWatchlistScoreUniverse(stocks, stock.symbol, {
+      const placement = topSectorStockStatus(stocks, stock.symbol, {
         enableRiskFilter,
         riskAppetite,
         portfolioSize,
-        diversifyBySector: diversifyShortlistBySector,
-      });
-      const deferred = isDeferredBySectorCap(stocks, stock.symbol, {
-        enableRiskFilter,
-        riskAppetite,
-        portfolioSize,
-        diversifyBySector: diversifyShortlistBySector,
-        limitWatchlistSize,
         guideEtfShareByRisk,
         etfShareMinPctLow,
         etfShareMaxPctLow,
@@ -865,11 +835,9 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         etfShareMaxPctHigh,
       });
       reasons.push(
-        deferred
-          ? `Ranked ${rank}; deferred by the 25% sector cap (${snapshotSectorDisplay(stock)}).`
-          : rank != null
-            ? `Ranked ${rank}; outside effective top slots (${topN}).`
-            : `Score ranks below the effective top slots limit (${topN}).`
+        placement.inTop
+          ? `In top ${placement.cap} stocks for ${placement.sector}, but outside the shortlist slots.`
+          : `Not in the top ${placement.cap} stocks for ${placement.sector}.`
       );
     }
     return reasons;
