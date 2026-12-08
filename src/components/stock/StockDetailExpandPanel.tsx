@@ -691,13 +691,13 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         },
         {
           label: "ETF handling",
-          detail: diversifyShortlistBySector
+          detail: limitWatchlistSize && diversifyShortlistBySector
             ? "ETFs always stay on the shortlist. Sector-focused ETFs count toward that sector's 25% cap."
             : "ETFs are always included for recommendations regardless of filters",
           passes: true,
         },
       ];
-      if (diversifyShortlistBySector) {
+      if (limitWatchlistSize && diversifyShortlistBySector) {
         const sectorLabel = snapshotSectorDisplay(stock);
         rows.push({
           label: "Sector mix (25% cap)",
@@ -727,13 +727,39 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         detail: stock.quantity > 0 ? "Yes" : "No",
         passes: stock.quantity > 0,
       },
-      {
+    ];
+    if (enableRiskFilter) {
+      rows.push({
         label: `${riskAppetite} Risk Appetite Filter`,
         detail: riskPasses ? "Passes" : "Filtered",
         passes: riskPasses,
-      },
-    ];
-    if (riskPasses) {
+      });
+    }
+    if (riskPasses && limitWatchlistSize && !diversifyShortlistBySector) {
+      const topN = rankedStockSlotsForTopN(stocks, portfolioSize, {
+        riskAppetite,
+        guideEtfShareByRisk,
+        etfShareMinPctLow,
+        etfShareMaxPctLow,
+        etfShareMinPctMedium,
+        etfShareMaxPctMedium,
+        etfShareMinPctHigh,
+        etfShareMaxPctHigh,
+      });
+      const gateRank = rankInTopWatchlist(stocks, stock.symbol, {
+        enableRiskFilter,
+        riskAppetite,
+        portfolioSize,
+        diversifyShortlistBySector: false,
+      });
+      const inside = stock.includeInShortlist === true || (gateRank != null && gateRank <= topN);
+      rows.push({
+        label: stock.includeInShortlist === true ? "Pinned on the shortlist" : "Inside the shortlist slots",
+        detail: inside ? "Yes" : "No",
+        passes: inside,
+      });
+    }
+    if (riskPasses && limitWatchlistSize && diversifyShortlistBySector) {
       const topN = rankedStockSlotsForTopN(stocks, portfolioSize, {
         riskAppetite,
         guideEtfShareByRisk,
@@ -825,13 +851,13 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         etfShareMaxPctHigh,
       });
       reasons.push(
-        placement.inTop
-          ? `In top ${placement.cap} stocks for ${placement.sector}, but outside the shortlist slots.`
-          : `Not in the top ${placement.cap} stocks for ${placement.sector}.`
+        diversifyShortlistBySector && !placement.inTop
+          ? `Not in the top ${placement.cap} stocks for ${placement.sector}.`
+          : "Outside the shortlist slots."
       );
     }
     return reasons;
-  }, [enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, isShortlistedForPortfolio, limitWatchlistSize, portfolioSize, riskAppetite, stock, stocks]);
+  }, [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, isShortlistedForPortfolio, limitWatchlistSize, portfolioSize, riskAppetite, stock, stocks]);
   const scoreRows = useMemo(() => (stock ? scoreBreakdownRows(stock) : null), [stock]);
   const dense = Boolean(embedded);
   const stockSymbol = stock?.symbol ?? null;
@@ -2286,7 +2312,6 @@ function selectiveWaitFactors(
     }
   }
 
-  if (selected.length === 0) return factors.slice(0, 3);
   return selected;
 }
 
