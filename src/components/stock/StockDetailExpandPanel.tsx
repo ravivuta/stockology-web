@@ -883,7 +883,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const stockIsEtf = stock?.isETF === true;
   const aiSentimentScore = stock?.aiSentimentScore;
   const hasAiSentiment = stockIsEtf !== true && aiSentimentScore != null && Number.isFinite(aiSentimentScore) && aiSentimentScore > 0;
-  const suppressTradeActions = stock?.suppressTradeActions ?? false;
   const excludeFromShortlist = stock?.excludeFromShortlist ?? false;
   const excludedFromRankedShortlist = excludeFromShortlist && autoShortlistedByRank;
   const includeInShortlist = stock?.includeInShortlist ?? false;
@@ -1128,11 +1127,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     setOptimizationMessage("Parameters optimized from historical data.");
     window.alert(confirmationMessage);
     await flushCurrentPortfolioSnapshotNow(true);
-  }
-
-  function handleSuppressTradeActionsChange(nextValue: boolean) {
-    updateStock(symbol, { suppressTradeActions: nextValue });
-    void flushCurrentPortfolioSnapshotNow(true);
   }
 
   function handleExcludeFromShortlistChange(nextValue: boolean) {
@@ -1692,25 +1686,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                       >
                         {recommendationActionDisplay(rec.action)}
                       </p>
-                    ) : null}
-                    {rec ? (
-                      <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-background/50 px-3 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                        <input
-                          type="checkbox"
-                          checked={suppressTradeActions}
-                          onChange={(e) => handleSuppressTradeActionsChange(e.target.checked)}
-                          className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-                          aria-label="Supress recommendation actions for this stock"
-                        />
-                        <span>
-                          <span className={cn("block font-medium text-foreground", dense ? "text-[11px]" : "text-xs")}>
-                            Supress recommendation actions for this stock
-                          </span>
-                          <span className="mt-0.5 block text-[11px] text-subtle">
-                            Keeps the signal in WAIT while preserving targets and metrics.
-                          </span>
-                        </span>
-                      </label>
                     ) : null}
                   </div>
                   {rec ? (
@@ -2527,19 +2502,6 @@ function buildRecommendationFlowHighlight(
   const lowerComment = (recommendation?.comments ?? "").toLowerCase();
   const shortlistOverlayTriggered = lowerComment.includes("outside shortlist") || lowerComment.includes("shortlist/risk");
   const marketOverlayTriggered = lowerComment.includes("market outlook is") || lowerComment.includes("need to increase cash");
-
-  if (stock?.suppressTradeActions === true) {
-    activeNodes.add("wait_override");
-    activeEdges.add("b_yes_to_wait_override");
-    activeEdges.add("wait_override_to_p");
-    return {
-      activeNodes,
-      activeEdges,
-      finalNode: "wait_override",
-      shortlistOverlayTriggered,
-      marketOverlayTriggered,
-    };
-  }
 
   if (lowerComment.includes("insufficient historical data") || lowerComment.includes("loading historical data")) {
     activeNodes.add("decision_c");

@@ -1806,7 +1806,6 @@ export function offloadHoldingOutsideShortlistIfNeeded<T extends IosRecOut>(
   const gated = suppressAddIfHoldingOutsideGates(rec, stock, ctx);
   if (!gated || stock.quantity <= 0) return gated;
   if (!holdingIsOutsideEnabledShortlistAndRisk(stock, ctx)) return gated;
-  if (stock.suppressTradeActions === true) return gated;
 
   const lastPrice = stock.lastPrice ?? 0;
   const averageCost = stock.averageCost ?? 0;
@@ -1912,7 +1911,7 @@ export function applyLossRotationTowardShortlist<T extends IosStockInput & { rec
   };
   const isEligibleLoser = (stock: T) => {
     if (stock.symbol === "$CASH") return false;
-    if (stock.suppressTradeActions === true || stock.excludeFromShortlist === true) return false;
+    if (stock.excludeFromShortlist === true) return false;
     const pct = unrealizedGainPercent(stock);
     return pct != null && pct < 0;
   };
@@ -2034,7 +2033,6 @@ export function raiseCashForMarketOutlookIfNeeded<T extends IosRecOut>(
   options?: { sellOnlyLongTermQualified?: boolean; nowMs?: number }
 ): T | undefined {
   if (!rec || stock.quantity <= 0 || stock.isETF === true) return rec;
-  if (stock.suppressTradeActions === true) return rec;
   if (rec.action === "SELL" || rec.action === "REDUCE") return rec;
   if (stock.averageCost <= 0 || (stock.lastPrice ?? 0) <= 0) return rec;
 
@@ -2270,14 +2268,6 @@ export function computeRecommendationFactors(
       label: "User override: Excluded from Shortlist",
       detail: "You excluded this stock — no recommendations generated",
       passes: false,
-    });
-  }
-
-  if (stock.quantity > 0) {
-    factors.push({
-      label: "Trade actions enabled",
-      detail: stock.suppressTradeActions ? "Suppressed by per-stock preference" : "Enabled",
-      passes: stock.suppressTradeActions !== true,
     });
   }
 
@@ -2882,16 +2872,6 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
   const clampedRsiMinRisingDays = Math.max(1, Math.min(5, rsiMinRisingDays));
   const maxAccumulationLimit = 2 * stockLimit;
   const enforceRSIGateForThisEntry = rsiGateEnabled && numStock > 0 && costBasis > stockLimit;
-
-  if (!relaxScoreRequirement && stock.suppressTradeActions === true) {
-    return {
-      action: numStock === 0 ? "WAIT_BUY" : "WAIT_ADD",
-      comments: "Action recommendations (BUY/ADD/REDUCE/SELL) suppressed by your preference for this stock.",
-      nextBuyPrice,
-      movingAvg,
-      expectedReturnPct,
-    };
-  }
 
   let passesLongTermCheckForSell = true;
   if (sellOnlyLongTermQualified && numStock > 0) {
