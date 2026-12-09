@@ -119,6 +119,7 @@ function keepLocalMarketFields(local: StockHolding, incoming: StockHolding): Sto
   if (next.beta == null && local.beta != null) next.beta = local.beta;
   if (next.returnOnEquity == null && local.returnOnEquity != null) next.returnOnEquity = local.returnOnEquity;
   if (next.profitMargin == null && local.profitMargin != null) next.profitMargin = local.profitMargin;
+  if (next.moatScore == null && local.moatScore != null) next.moatScore = local.moatScore;
   if (next.trailingPE == null && local.trailingPE != null) next.trailingPE = local.trailingPE;
   if (next.debtToEquity == null && local.debtToEquity != null) next.debtToEquity = local.debtToEquity;
   if (next.dividendYield == null && local.dividendYield != null) next.dividendYield = local.dividendYield;

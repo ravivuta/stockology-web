@@ -19,6 +19,7 @@ export type TickerHydrationPriceRow = {
   peg_ratio?: number | null;
   return_on_equity?: number | null;
   profit_margin?: number | null;
+  moat_score?: number | null;
   trailing_pe?: number | null;
   debt_to_equity?: number | null;
   dividend_yield?: number | null;
@@ -88,6 +89,10 @@ export function mapTickerHydrationPriceRowToPatch(
   if (p.return_on_equity != null) {
     const roe = Number(p.return_on_equity);
     if (Number.isFinite(roe)) patch.returnOnEquity = roe;
+  }
+  if (p.moat_score != null) {
+    const moat = Number(p.moat_score);
+    if (Number.isFinite(moat)) patch.moatScore = moat;
   }
   if (p.profit_margin != null) {
     const margin = Number(p.profit_margin);
@@ -201,7 +206,7 @@ export async function fetchTickerHydrationFromTables(
     supabase
       .from("ticker_data")
       .select(
-        "symbol, analyst_average, market_cap, peg_ratio, return_on_equity, profit_margin, trailing_pe, debt_to_equity, dividend_yield, payout_ratio, analyst_target, beta, company_name, consensus_conclusion, is_etf"
+        "symbol, analyst_average, market_cap, peg_ratio, return_on_equity, profit_margin, moat_score, trailing_pe, debt_to_equity, dividend_yield, payout_ratio, analyst_target, beta, company_name, consensus_conclusion, is_etf"
         + ", analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean"
       )
       .filter("symbol", "in", postgrestInList(upper)),
@@ -223,6 +228,7 @@ export async function fetchTickerHydrationFromTables(
     | "peg_ratio"
     | "return_on_equity"
     | "profit_margin"
+    | "moat_score"
     | "trailing_pe"
     | "debt_to_equity"
     | "dividend_yield"
@@ -252,6 +258,7 @@ export async function fetchTickerHydrationFromTables(
       peg_ratio: parseStockPeg(f.peg_ratio) ?? null,
       return_on_equity: f.return_on_equity != null ? Number(f.return_on_equity) : null,
       profit_margin: f.profit_margin != null ? Number(f.profit_margin) : null,
+      moat_score: f.moat_score != null ? Number(f.moat_score) : null,
       trailing_pe: f.trailing_pe != null ? Number(f.trailing_pe) : null,
       debt_to_equity: f.debt_to_equity != null ? Number(f.debt_to_equity) : null,
       dividend_yield: f.dividend_yield != null ? Number(f.dividend_yield) : null,

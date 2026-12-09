@@ -43,6 +43,7 @@ export type IosStockInput = {
   returnOnEquity?: number;
   profitMargin?: number;
   debtToEquity?: number;
+  moatScore?: number | null;
   dividendYield?: number | null;
   payoutRatio?: number | null;
   score?: number;
@@ -616,6 +617,9 @@ export function getRecentLossSaleWindow(stock: IosStockInput, now = new Date()):
  */
 export function computeRiskReturnScore(stock: IosStockInput): number | undefined {
   if (stock.isETF) return undefined;
+  if (stock.moatScore != null && Number.isFinite(stock.moatScore)) {
+    return Math.min(100, moatAwareScore(stock, Math.min(100, Math.max(0, stock.moatScore))));
+  }
 
   let total = 0;
   const qualityComponents: Array<{ normalized: number; share: number }> = [];
@@ -659,6 +663,43 @@ export function computeRiskReturnScore(stock: IosStockInput): number | undefined
   }
 
   return Math.min(100, total);
+}
+
+function upsidePoints(stock: IosStockInput): number {
+  const price = stock.lastPrice ?? 0;
+  const target = selectedAnalystTarget(stock).value;
+  if (target == null || price <= 0) return 0;
+  const upside = ((target - price) / price) * 100;
+  return Math.min(1, Math.max(0, upside / 40)) * 30;
+}
+
+function marketCapPoints(marketCap: number | null | undefined, weight: number): number {
+  if (marketCap == null || marketCap <= 0) return 0;
+  if (marketCap >= 200_000_000_000) return weight;
+  if (marketCap >= 50_000_000_000) return weight * 0.75;
+  if (marketCap >= 10_000_000_000) return weight * 0.5;
+  if (marketCap >= 1_000_000_000) return weight * 0.25;
+  return 0;
+}
+
+/** Moat 25, ROE 15, debt 10, upside 30, analyst 15, market cap 5. */
+function moatAwareScore(stock: IosStockInput, moat: number): number {
+  let total = (moat / 100) * 25;
+  if (stock.returnOnEquity != null && Number.isFinite(stock.returnOnEquity)) {
+    total += roeNormalized(stock.returnOnEquity) * 15;
+  }
+  if (stock.debtToEquity != null && Number.isFinite(stock.debtToEquity) && stock.debtToEquity >= 0) {
+    total += debtToEquityNormalized(stock.debtToEquity) * 10;
+  }
+  total += upsidePoints(stock);
+  const analystAvg = stock.analystAvg?.trim();
+  if (analystAvg) {
+    const rating = Number.parseFloat(analystAvg);
+    if (Number.isFinite(rating)) total += (rating / 5) * 15;
+  }
+  total += marketCapPoints(stock.marketCap, 5);
+  total += dividendScoreBonus(stock.dividendYield, stock.payoutRatio, stock.returnOnEquity);
+  return total;
 }
 
 export function ratingTextForScore(score: number): string {
@@ -2588,6 +2629,40 @@ export function scoreBreakdownRows(stock: IosStockInput): {
   dividendBonusLine?: string;
   dividendBonusPoints?: string;
 } {
+  if (stock.moatScore != null && Number.isFinite(stock.moatScore) && stock.isETF !== true) {
+    const moat = Math.min(100, Math.max(0, stock.moatScore));
+    const analystWeight = 15;
+    const marketCapWeight = 5;
+    let analystPoints = 0;
+    const aa = stock.analystAvg?.trim();
+    if (aa) {
+      const rating = Number.parseFloat(aa);
+      if (Number.isFinite(rating)) analystPoints = (rating / 5) * analystWeight;
+    }
+    const capScore = marketCapPoints(stock.marketCap, marketCapWeight);
+    const moatPoints = (moat / 100) * 25;
+    const roePoints = stock.returnOnEquity != null && Number.isFinite(stock.returnOnEquity) ? roeNormalized(stock.returnOnEquity) * 15 : 0;
+    const debtPoints = stock.debtToEquity != null && Number.isFinite(stock.debtToEquity) && stock.debtToEquity >= 0 ? debtToEquityNormalized(stock.debtToEquity) * 10 : 0;
+    const upside = upsidePoints(stock);
+    const qualityPoints = moatPoints + roePoints + debtPoints + upside;
+    const dividendBonus = dividendScoreBonus(stock.dividendYield, stock.payoutRatio, stock.returnOnEquity);
+    const mc = stock.marketCap;
+    return {
+      analystLine: aa ? `${aa}/5.0` : "—",
+      analystPoints: `${analystPoints.toFixed(1)}/${analystWeight}`,
+      capLine: mc != null && mc > 0 ? `$${(mc / 1_000_000_000).toFixed(2)}B` : "—",
+      capPoints: `${capScore.toFixed(1)}/${marketCapWeight}`,
+      qualityPoints: `${qualityPoints.toFixed(1)}/80`,
+      qualityMetrics: [
+        { label: "Moat", value: moat.toFixed(0), points: `${moatPoints.toFixed(1)}/25` },
+        { label: "ROE", value: stock.returnOnEquity != null ? `${(stock.returnOnEquity > 2 ? stock.returnOnEquity : stock.returnOnEquity * 100).toFixed(1)}%` : "—", points: `${roePoints.toFixed(1)}/15` },
+        { label: "Debt/Equity", value: stock.debtToEquity != null ? `${((stock.debtToEquity > 1 ? stock.debtToEquity / 100 : stock.debtToEquity) * 100).toFixed(1)}%` : "—", points: `${debtPoints.toFixed(1)}/10` },
+        { label: "Upside", value: `${((upside / 30) * 40).toFixed(0)}%`, points: `${upside.toFixed(1)}/30` },
+      ],
+      dividendBonusLine: dividendBonus > 0 && stock.dividendYield != null ? `${dividendYieldPercent(stock.dividendYield).toFixed(1)}% yield` : undefined,
+      dividendBonusPoints: dividendBonus > 0 ? `+${dividendBonus.toFixed(1)}` : undefined,
+    };
+  }
   const qualityItems: Array<{ label: string; value: string; normalized: number; share: number }> = [];
   if (!stock.isETF && stock.returnOnEquity != null && Number.isFinite(stock.returnOnEquity)) {
     const roe = stock.returnOnEquity;

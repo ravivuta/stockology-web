@@ -104,6 +104,7 @@ export type StockHolding = {
   profitMargin?: number;
   trailingPE?: number;
   debtToEquity?: number;
+  moatScore?: number | null;
   dividendYield?: number | null;
   payoutRatio?: number | null;
   analystTarget?: number;

@@ -21,6 +21,7 @@ type EdgeTickerPrice = {
   peg_ratio?: number | null;
   return_on_equity?: number | null;
   profit_margin?: number | null;
+  moat_score?: number | null;
   trailing_pe?: number | null;
   debt_to_equity?: number | null;
   dividend_yield?: number | null;
@@ -130,6 +131,7 @@ async function fetchFreshTickerHydration(symbols: string[]) {
       peg_ratio: row.peg_ratio ?? null,
       return_on_equity: row.return_on_equity ?? null,
       profit_margin: row.profit_margin ?? null,
+      moat_score: row.moat_score ?? null,
       trailing_pe: row.trailing_pe ?? null,
       debt_to_equity: row.debt_to_equity ?? null,
       dividend_yield: row.dividend_yield ?? null,
