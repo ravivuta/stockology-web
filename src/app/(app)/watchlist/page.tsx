@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
 import { Heart, Pin } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -198,6 +198,17 @@ export default function WatchlistPage() {
   }, [limitWatchlistSize]);
   const [showActionable, setShowActionable] = useState(false);
   const [showPinnedOnly, setShowPinnedOnly] = useState(false);
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
+  const pinNoticeReady = useRef(false);
+  useEffect(() => {
+    if (!pinNoticeReady.current) {
+      pinNoticeReady.current = true;
+      return;
+    }
+    setPinNotice(showPinnedOnly ? "Showing manually pinned stocks" : "Showing all watchlist stocks");
+    const timer = window.setTimeout(() => setPinNotice(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [showPinnedOnly]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortKey>("symbol");
   const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.symbol);
@@ -565,16 +576,23 @@ export default function WatchlistPage() {
           >
             Actionable
           </button>
-          <button
-            type="button"
-            onClick={() => setShowPinnedOnly((value) => !value)}
-            className={filterIconButtonClass(showPinnedOnly, "gold")}
-            aria-pressed={showPinnedOnly}
-            aria-label="Show manually pinned stocks"
-            title={showPinnedOnly ? "Showing manually pinned stocks" : "Show manually pinned stocks only"}
-          >
-            <Pin className="h-3.5 w-3.5" />
-          </button>
+          <div className="relative">
+            {pinNotice ? (
+              <p className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
+                {pinNotice}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setShowPinnedOnly((value) => !value)}
+              className={filterIconButtonClass(showPinnedOnly, "gold")}
+              aria-pressed={showPinnedOnly}
+              aria-label="Show manually pinned stocks"
+              title={showPinnedOnly ? "Showing manually pinned stocks" : "Show manually pinned stocks only"}
+            >
+              <Pin className="h-3.5 w-3.5" />
+            </button>
+          </div>
           <AddAssetButton
             idPrefix="watchlist-add"
             className={filterChipClass(false, "gold")}
@@ -685,7 +703,7 @@ export default function WatchlistPage() {
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
-              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green tickers are holdings shortlisted by risk and score. Yellow tickers are shortlisted names you do not hold. Blue tickers are names you pinned. Other tickers use the normal text color. The heart is green when shortlisted, blue when pinned, and the normal text color otherwise. It is filled when you hold the name and an outline when you do not." />
+              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Ticker color matches the heart. Green is shortlisted by risk and score. Blue is a name you pinned. Other names use the normal text color. The heart is filled when you hold the name and an outline when you do not." />
               <SortableHeaderCell
                 label="Last / Chg"
                 column="lastPrice"

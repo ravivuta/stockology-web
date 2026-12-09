@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Heart } from "lucide-react";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -148,6 +148,8 @@ export default function PortfolioPage() {
   const [query, setQuery] = useState("");
   const [showActionable, setShowActionable] = useState(false);
   const [heartFilter, setHeartFilter] = useState<"" | "auto" | "pinned" | "outside">("");
+  const [heartNotice, setHeartNotice] = useState<string | null>(null);
+  const heartNoticeReady = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<string>("__all__");
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
@@ -338,6 +340,24 @@ export default function PortfolioPage() {
     return r;
   }, [heartFilter, holdings, lotsBySymbol, query, selectedAccount, shortlistedSymbols, showActionable, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
 
+  useEffect(() => {
+    if (!heartNoticeReady.current) {
+      heartNoticeReady.current = true;
+      return;
+    }
+    const message =
+      heartFilter === "auto"
+        ? "Showing shortlisted holdings"
+        : heartFilter === "pinned"
+          ? "Showing pinned holdings"
+          : heartFilter === "outside"
+            ? "Showing holdings outside the shortlist"
+            : "Showing all holdings";
+    setHeartNotice(message);
+    const timer = window.setTimeout(() => setHeartNotice(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [heartFilter]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -376,6 +396,12 @@ export default function PortfolioPage() {
             >
               Actionable
             </button>
+            <div className="relative">
+            {heartNotice ? (
+              <p className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
+                {heartNotice}
+              </p>
+            ) : null}
             <button
               type="button"
               onClick={() =>
@@ -404,6 +430,7 @@ export default function PortfolioPage() {
             >
               <Heart className={`h-3.5 w-3.5 ${heartFilter ? "fill-current" : ""}`} />
             </button>
+            </div>
             <AddAssetButton idPrefix="portfolio-add" className={filterChipClass(false, "green")} />
             <button
               type="button"
@@ -456,7 +483,7 @@ export default function PortfolioPage() {
               </colgroup>
               <thead className="border-b border-zinc-400/70 bg-zinc-300 text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
                 <tr>
-                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" title="Green tickers are holdings shortlisted by risk and score. Blue tickers are holdings you pinned. Other tickers use the normal text color." />
+                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" title="Ticker color matches the heart. Green is shortlisted by risk and score. Blue is a name you pinned. Other holdings use the normal text color." />
                   <SortableHeaderCell label="Last / Chg" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:hidden" />
                   <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 md:table-cell" />
                   <SortableHeaderCell label="Chg" column="today" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />

@@ -1266,7 +1266,19 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   <span className="pointer-events-none absolute left-1/2 top-1/2 h-[2px] w-[130%] -translate-x-1/2 -translate-y-1/2 rotate-[-35deg] bg-current" />
                 ) : null}
               </button>
-              <h2 className={cn("font-bold tracking-tight", dense ? "text-2xl" : "text-[2.4rem] leading-none")}>{stock.symbol}</h2>
+              <h2
+                className={cn(
+                  "font-bold tracking-tight",
+                  dense ? "text-2xl" : "text-[2.4rem] leading-none",
+                  includeInShortlist || excludedFromRankedShortlist
+                    ? "text-blue-600"
+                    : autoShortlistedByRank && !includeInShortlist
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-foreground dark:text-white"
+                )}
+              >
+                {stock.symbol}
+              </h2>
               {stock.name ? (
                 <span
                   className={cn("max-w-full truncate text-foreground/70", dense ? "max-w-[min(100%,16rem)] text-xs" : "text-lg")}
