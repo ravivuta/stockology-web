@@ -208,6 +208,29 @@ export default function PortfolioPage() {
     return lots.open.some((lot) => (Number(lot.quantity) || 0) > 0.005 && displayAccount(lot.account).toLowerCase() === target);
   }, [selectedAccount, lotsBySymbol]);
   const portfolioCountText = useMemo(() => {
+    if (heartFilter !== "" || selectedAccount !== "__all__") {
+      let invested = 0;
+      let currentValue = 0;
+      for (const stock of holdings) {
+        if (!stockMatchesAccount(stock.symbol)) continue;
+        const pinned = stock.includeInShortlist === true;
+        const auto = !pinned && shortlistedSymbols.has(stock.symbol);
+        if (heartFilter === "pinned" && !pinned) continue;
+        if (heartFilter === "auto" && !auto) continue;
+        if (heartFilter === "outside" && (pinned || shortlistedSymbols.has(stock.symbol))) continue;
+        if (showActionable && !isActionable(stock.recommendation?.action)) continue;
+        const q = query.trim().toUpperCase();
+        if (q && !stock.symbol.includes(q)) continue;
+        const metrics = positionMetrics(stock, lotsBySymbol[stock.symbol]?.open, selectedAccount);
+        if (metrics.quantity <= 0) continue;
+        const price = (stock.lastPrice ?? 0) > 0 ? (stock.lastPrice as number) : metrics.averageCost;
+        invested += metrics.costBasis;
+        currentValue += metrics.quantity * price;
+      }
+      const money = (value: number) => `$${formatWholeCurrency(value)}`;
+      return `Invested ${money(invested)} · Value ${money(currentValue)}`;
+    }
+
     if (selectedAccount === "__all__") {
       const stockHoldingsCount = stocks.filter((stock) => stock.quantity > 0 && stock.isETF !== true && !isCashSymbol(stock.symbol)).length;
       const etfHoldingsCount = stocks.filter((stock) => stock.quantity > 0 && stock.isETF === true).length;
@@ -215,28 +238,8 @@ export default function PortfolioPage() {
       return `${stockHoldingsCount} Stocks/${recSize} recommended+${etfHoldingsCount} ETFs`;
     }
 
-    let holdingsValue = 0;
-    for (const stock of stocks) {
-      if (!(stock.quantity > 0) || isCashSymbol(stock.symbol)) continue;
-      const metrics = positionMetrics(stock, lotsBySymbol[stock.symbol]?.open, selectedAccount);
-      if (metrics.quantity <= 0) continue;
-      const price = (stock.lastPrice ?? 0) > 0 ? (stock.lastPrice as number) : metrics.averageCost;
-      holdingsValue += metrics.quantity * price;
-    }
-    const accountName = displayAccount(selectedAccount).toLowerCase();
-    const cash = Object.entries(cashByAccount(lotsBySymbol["$CASH"])).find(
-      ([name]) => displayAccount(name).toLowerCase() === accountName
-    )?.[1] ?? 0;
-    const fixedIncome = Object.entries(fixedIncomeByAccount).find(
-      ([name]) => displayAccount(name).toLowerCase() === accountName
-    )?.[1] ?? 0;
-    const total = holdingsValue + cash + Number(fixedIncome);
-    const money = (value: number) => `$${formatWholeCurrency(value)}`;
-    if (Number(fixedIncome) > 0.5) {
-      return `Total ${money(total)} · Cash ${money(cash)} · Fixed income ${money(Number(fixedIncome))}`;
-    }
-    return `Total ${money(total)} · Cash ${money(cash)}`;
-  }, [fixedIncomeByAccount, lotsBySymbol, portfolioSize, selectedAccount, stocks]);
+    return "";
+  }, [heartFilter, holdings, lotsBySymbol, portfolioSize, query, selectedAccount, shortlistedSymbols, showActionable, stockMatchesAccount, stocks]);
 
   function isActionable(action: string | undefined): boolean {
     if (!action) return false;

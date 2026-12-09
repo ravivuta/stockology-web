@@ -27,7 +27,7 @@ const MOBILE_NAV_ITEMS = [
 
 function pageTitleFromPath(pathname: string) {
   if (pathname === "/dashboard") return "Dashboard";
-  if (pathname === "/portfolio") return "Portfolio";
+  if (pathname === "/portfolio") return "Holdings";
   if (pathname === "/watchlist") return "Watchlist";
   if (pathname === "/news") return "News";
   if (pathname === "/settings") return "Settings";
