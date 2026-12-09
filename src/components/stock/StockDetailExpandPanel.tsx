@@ -1214,10 +1214,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   includeInShortlist || excludedFromRankedShortlist
                     ? "text-blue-600"
                     : autoShortlistedByRank && !includeInShortlist
-                      ? "text-red-600"
-                      : (stock.quantity ?? 0) > 0
-                        ? "text-white"
-                        : "text-subtle",
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-amber-600 dark:text-yellow-300",
                   shortlistHeartCanToggle ? "cursor-pointer" : "cursor-default"
                 )}
                 title={
@@ -1230,10 +1228,12 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                           ? "Blue heart. Pinned on the shortlist. This holding pin cannot be removed because risk and score would not shortlist it."
                           : "Blue heart. Pinned on the shortlist."
                       : autoShortlistedByRank
-                        ? "Red filled heart. Shortlisted by risk and score."
+                        ? (stock.quantity ?? 0) > 0
+                          ? "Green filled heart. Shortlisted by risk and score."
+                          : "Green outline. Shortlisted by risk and score."
                         : (stock.quantity ?? 0) > 0
-                          ? "White outline. This holding is outside the shortlist and is not pinned."
-                          : "Gray outline. Not shortlisted."
+                          ? "Yellow filled heart. This holding is outside the shortlist and is not pinned."
+                          : "Yellow outline. Not shortlisted."
                 }
                 aria-label={
                   excludedFromRankedShortlist
@@ -1245,10 +1245,12 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                           ? "Blue heart. Pinned on the shortlist. This holding pin cannot be removed because risk and score would not shortlist it."
                           : "Blue heart. Pinned on the shortlist."
                       : autoShortlistedByRank
-                        ? "Red filled heart. Shortlisted by risk and score."
+                        ? (stock.quantity ?? 0) > 0
+                          ? "Green filled heart. Shortlisted by risk and score."
+                          : "Green outline. Shortlisted by risk and score."
                         : (stock.quantity ?? 0) > 0
-                          ? "White outline. This holding is outside the shortlist and is not pinned."
-                          : "Gray outline. Not shortlisted."
+                          ? "Yellow filled heart. This holding is outside the shortlist and is not pinned."
+                          : "Yellow outline. Not shortlisted."
                 }
                 onClick={() => {
                   if (shortlistHeartCanToggle) setShortlistConfirmOpen(true);
@@ -1257,9 +1259,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 <Heart
                   className={cn(
                     dense ? "h-5 w-5" : "h-7 w-7",
-                    !excludedFromRankedShortlist &&
-                      (includeInShortlist || (autoShortlistedByRank && !includeInShortlist)) &&
-                      "fill-current"
+                    !excludedFromRankedShortlist && (stock.quantity ?? 0) > 0 && "fill-current"
                   )}
                 />
                 {excludedFromRankedShortlist ? (

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Pin } from "lucide-react";
+import { Heart } from "lucide-react";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
@@ -147,7 +147,7 @@ export default function PortfolioPage() {
   const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.symbol);
   const [query, setQuery] = useState("");
   const [showActionable, setShowActionable] = useState(false);
-  const [showPinnedOnly, setShowPinnedOnly] = useState(false);
+  const [heartFilter, setHeartFilter] = useState<"" | "auto" | "pinned" | "outside">("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<string>("__all__");
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
@@ -254,7 +254,9 @@ export default function PortfolioPage() {
   const rows = useMemo(() => {
     let r = [...holdings].filter((s) => stockMatchesAccount(s.symbol));
     const q = query.trim().toUpperCase();
-    if (showPinnedOnly) r = r.filter((s) => s.includeInShortlist === true);
+    if (heartFilter === "pinned") r = r.filter((s) => s.includeInShortlist === true);
+    if (heartFilter === "auto") r = r.filter((s) => s.includeInShortlist !== true && shortlistedSymbols.has(s.symbol));
+    if (heartFilter === "outside") r = r.filter((s) => s.includeInShortlist !== true && !shortlistedSymbols.has(s.symbol));
     if (showActionable) r = r.filter((s) => isActionable(s.recommendation?.action));
     if (q) r = r.filter((s) => s.symbol.includes(q));
     r.sort((a, b) => {
@@ -334,7 +336,7 @@ export default function PortfolioPage() {
       return sortDirection === "asc" ? cmp : -cmp;
     });
     return r;
-  }, [holdings, lotsBySymbol, query, selectedAccount, showActionable, showPinnedOnly, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
+  }, [heartFilter, holdings, lotsBySymbol, query, selectedAccount, shortlistedSymbols, showActionable, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
@@ -376,13 +378,31 @@ export default function PortfolioPage() {
             </button>
             <button
               type="button"
-              onClick={() => setShowPinnedOnly((value) => !value)}
-              className={filterIconButtonClass(showPinnedOnly, "gold")}
-              aria-pressed={showPinnedOnly}
-              aria-label="Show manually pinned stocks"
-              title={showPinnedOnly ? "Showing manually pinned stocks" : "Show manually pinned stocks only"}
+              onClick={() =>
+                setHeartFilter((value) => (value === "" ? "auto" : value === "auto" ? "pinned" : value === "pinned" ? "outside" : ""))
+              }
+              className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
+                heartFilter === "auto"
+                  ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
+                  : heartFilter === "pinned"
+                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
+                    : heartFilter === "outside"
+                      ? "border-amber-500 text-amber-600 dark:text-yellow-300"
+                      : "border-border text-foreground"
+              }`}
+              aria-pressed={heartFilter !== ""}
+              aria-label="Filter holdings by shortlist heart"
+              title={
+                heartFilter === "auto"
+                  ? "Showing holdings shortlisted by risk and score"
+                  : heartFilter === "pinned"
+                    ? "Showing manually pinned holdings"
+                    : heartFilter === "outside"
+                      ? "Showing holdings outside the shortlist"
+                      : "Show all holdings. Tap to filter by heart color."
+              }
             >
-              <Pin className="h-3.5 w-3.5" />
+              <Heart className={`h-3.5 w-3.5 ${heartFilter ? "fill-current" : ""}`} />
             </button>
             <AddAssetButton idPrefix="portfolio-add" className={filterChipClass(false, "green")} />
             <button
@@ -436,7 +456,7 @@ export default function PortfolioPage() {
               </colgroup>
               <thead className="border-b border-zinc-400/70 bg-zinc-300 text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
                 <tr>
-                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" title="Green tickers are holdings shortlisted by risk and score. Blue tickers are holdings you pinned. Red tickers are holdings outside the shortlist that are not pinned." />
+                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" title="Green tickers are holdings shortlisted by risk and score. Blue tickers are holdings you pinned. Yellow tickers are holdings outside the shortlist that are not pinned." />
                   <SortableHeaderCell label="Last / Chg" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:hidden" />
                   <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 md:table-cell" />
                   <SortableHeaderCell label="Chg" column="today" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />
@@ -580,8 +600,8 @@ export default function PortfolioPage() {
               <p className="p-6 text-center text-subtle">
                 {holdings.length === 0
                   ? "You don’t have any holdings yet. Add a holding above or import positions from CSV."
-                  : showPinnedOnly && query.trim().length === 0
-                    ? "No manually pinned stocks. Pin a holding from the heart on its detail page to see it here."
+                  : heartFilter !== "" && query.trim().length === 0
+                    ? "No holdings match this heart filter."
                     : "No holdings match your search."}
               </p>
             )}

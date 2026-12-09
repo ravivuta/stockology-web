@@ -1254,7 +1254,7 @@ export function symbolsForSimulation(
   );
 }
 
-/** Green: auto-shortlisted holding. Blue: manual pin. Red: holding outside the shortlist and not pinned. White: not a holding. */
+/** Green: auto-shortlisted holding. Blue: manual pin. Yellow: holding outside the shortlist and not pinned. White: not a holding. */
 export function symbolShortlistTextClass(
   stock: { symbol: string; quantity: number; includeInShortlist?: boolean },
   preferred: Set<string>,
@@ -1263,14 +1263,14 @@ export function symbolShortlistTextClass(
   const white = "font-bold text-foreground dark:text-white";
   const green = "font-bold text-emerald-700 dark:text-emerald-400";
   const blue = "font-bold text-blue-700 dark:text-blue-400";
-  const red = "font-bold text-red-700 dark:text-red-400";
+  const yellow = "font-bold text-amber-600 dark:text-yellow-300";
   if (stock.includeInShortlist === true) return blue;
   if (stock.quantity <= 0) return white;
   const outside =
     options.mode === "portfolio"
       ? options.limitWatchlistSize && !preferred.has(stock.symbol)
       : !preferred.has(stock.symbol);
-  return outside ? red : green;
+  return outside ? yellow : green;
 }
 
 /** Non-ETF names that compete for top-N. Risk Low/Medium/High is applied first when enabled. Rank N of N is included. */

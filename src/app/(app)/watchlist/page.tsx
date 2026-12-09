@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Pin } from "lucide-react";
+import { Heart, Pin } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -547,7 +547,11 @@ export default function WatchlistPage() {
             <button
               type="button"
               onClick={() => setShowShortlisted((value) => !value)}
-              className={filterChipClass(showShortlisted, "gold")}
+              className={
+                showShortlisted
+                  ? "no-ui-hover inline-flex items-center rounded-full border border-zinc-300 bg-white px-2.5 py-0.5 text-xs font-semibold leading-tight text-zinc-900 dark:border-zinc-500 dark:bg-zinc-600 dark:text-white"
+                  : filterChipClass(false, "gold")
+              }
               aria-pressed={showShortlisted}
             >
               Shortlisted
@@ -681,7 +685,7 @@ export default function WatchlistPage() {
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
-              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green tickers are holdings shortlisted by risk and score. Blue tickers are names you pinned, whether or not you hold them. Red tickers are holdings outside the shortlist that are not pinned. White tickers are other names you do not hold." />
+              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green tickers are holdings shortlisted by risk and score. Blue tickers are names you pinned, whether or not you hold them. Yellow tickers are holdings outside the shortlist that are not pinned. White tickers are other names you do not hold. The heart uses the same colors: green when shortlisted, blue when pinned, yellow otherwise, filled when you hold the name and an outline when you do not." />
               <SortableHeaderCell
                 label="Last / Chg"
                 column="lastPrice"
@@ -746,8 +750,17 @@ export default function WatchlistPage() {
                           event.stopPropagation();
                           setDetailSymbol(s.symbol);
                         }}
-                        className={`ui-hover-text inline-flex max-w-full min-w-0 justify-center text-center hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "watchlist" })}`}
+                        className={`ui-hover-text inline-flex max-w-full min-w-0 items-center justify-center gap-1 text-center hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "watchlist" })}`}
                       >
+                        <Heart
+                          className={`h-3 w-3 shrink-0 ${
+                            s.includeInShortlist === true
+                              ? "text-blue-600 dark:text-blue-400"
+                              : shortlistedSymbols.has(s.symbol)
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-amber-600 dark:text-yellow-300"
+                          } ${s.quantity > 0 ? "fill-current" : ""}`}
+                        />
                         <span className="min-w-0 truncate">{s.symbol}</span>
                       </button>
                     </td>
