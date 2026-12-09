@@ -859,6 +859,25 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     return reasons;
   }, [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, isShortlistedForPortfolio, limitWatchlistSize, portfolioSize, riskAppetite, stock, stocks]);
   const scoreRows = useMemo(() => (stock ? scoreBreakdownRows(stock) : null), [stock]);
+
+  useEffect(() => {
+    if (!symbol || !stock || stock.isETF === true || stock.moatScore != null) return;
+    let cancelled = false;
+    const supabase = createClient();
+    void supabase
+      .from("ticker_data")
+      .select("moat_score")
+      .eq("symbol", symbol)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || data?.moat_score == null) return;
+        const moat = Number(data.moat_score);
+        if (Number.isFinite(moat)) updateStock(symbol, { moatScore: moat });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [stock, symbol, updateStock]);
   const dense = Boolean(embedded);
   const stockSymbol = stock?.symbol ?? null;
   const stockIsEtf = stock?.isETF === true;
@@ -1829,13 +1848,15 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                         <SnapshotRow compact={dense} label="Market cap" value={scoreRows.capLine} hint={scoreRows.capPoints} />
                         {scoreRows.qualityMetrics.length > 0 ? (
                           <>
-                            <SnapshotRow compact={dense} label="Quality" hint={scoreRows.qualityPoints} />
+                            {scoreRows.groupQualityMetrics ? (
+                              <SnapshotRow compact={dense} label="Quality" hint={scoreRows.qualityPoints} />
+                            ) : null}
                             {scoreRows.qualityMetrics.map((metric) => (
                               <SnapshotRow
                                 key={metric.label}
                                 compact={dense}
-                                indent
-                                nested
+                                indent={scoreRows.groupQualityMetrics}
+                                nested={scoreRows.groupQualityMetrics}
                                 label={metric.label}
                                 value={metric.value}
                                 hint={metric.points}

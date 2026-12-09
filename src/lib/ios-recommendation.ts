@@ -2625,6 +2625,7 @@ export function scoreBreakdownRows(stock: IosStockInput): {
   capLine: string;
   capPoints: string;
   qualityPoints: string;
+  groupQualityMetrics: boolean;
   qualityMetrics: Array<{ label: string; value: string; points: string }>;
   dividendBonusLine?: string;
   dividendBonusPoints?: string;
@@ -2653,6 +2654,7 @@ export function scoreBreakdownRows(stock: IosStockInput): {
       capLine: mc != null && mc > 0 ? `$${(mc / 1_000_000_000).toFixed(2)}B` : "—",
       capPoints: `${capScore.toFixed(1)}/${marketCapWeight}`,
       qualityPoints: `${qualityPoints.toFixed(1)}/80`,
+      groupQualityMetrics: false,
       qualityMetrics: [
         { label: "Moat", value: moat.toFixed(0), points: `${moatPoints.toFixed(1)}/25` },
         { label: "ROE", value: stock.returnOnEquity != null ? `${(stock.returnOnEquity > 2 ? stock.returnOnEquity : stock.returnOnEquity * 100).toFixed(1)}%` : "—", points: `${roePoints.toFixed(1)}/15` },
@@ -2743,6 +2745,7 @@ export function scoreBreakdownRows(stock: IosStockInput): {
     capLine: mc != null && mc > 0 ? `$${(mc / 1_000_000_000).toFixed(2)}B` : "—",
     capPoints: `${capScore.toFixed(1)}/${marketCapWeight}`,
     qualityPoints: `${qualityPoints.toFixed(1)}/${qualityWeight || 40}`,
+    groupQualityMetrics: true,
     qualityMetrics,
     dividendBonusLine:
       dividendBonus > 0 && stock.dividendYield != null
