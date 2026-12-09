@@ -770,8 +770,9 @@ export default function WatchlistPage() {
                         }}
                         className={`ui-hover-text inline-flex max-w-full min-w-0 items-center justify-center gap-1 text-center hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "watchlist" })}`}
                       >
+                        <span className="min-w-0 truncate">{s.symbol}</span>
                         <Heart
-                          className={`h-3 w-3 shrink-0 ${
+                          className={`h-2 w-2 shrink-0 ${
                             s.includeInShortlist === true
                               ? "text-blue-600 dark:text-blue-400"
                               : shortlistedSymbols.has(s.symbol)
@@ -779,7 +780,6 @@ export default function WatchlistPage() {
                                 : "text-foreground dark:text-white"
                           } ${s.quantity > 0 ? "fill-current" : ""}`}
                         />
-                        <span className="min-w-0 truncate">{s.symbol}</span>
                       </button>
                     </td>
                     <td className="min-w-0 px-1.5 py-2.5 text-center tabular-nums md:hidden">
