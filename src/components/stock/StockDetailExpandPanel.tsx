@@ -1149,19 +1149,22 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const holdingBlocksShortlistRemoval =
     (stock?.quantity ?? 0) > 0 &&
     !excludeFromShortlist &&
-    (includeInShortlist || autoShortlistedByRank);
+    (includeInShortlist ? !autoShortlistedByRank : autoShortlistedByRank);
 
   const shortlistConfirmCopy = holdingBlocksShortlistRemoval
     ? {
         title: "Holding stays shortlisted",
         message: includeInShortlist
-          ? `${symbol} is a holding. Removing the pin is not allowed. Without that pin, a holding that risk and score would not shortlist leaves the list, and the heart becomes a white outline.`
+          ? `${symbol} is a holding. Removing the pin is not allowed because risk and score would not shortlist it. Without that pin it leaves the list, and the heart becomes a white outline.`
           : `${symbol} is a holding. Removing it from the shortlist would stop its recommendations, including SELL and REDUCE. This action is not allowed.`,
       }
     : includeInShortlist
       ? {
           title: "Remove shortlist pin?",
-          message: `${symbol} was pinned. Removing the pin lets risk and score decide. If it does not qualify, it leaves the shortlist.`,
+          message:
+            (stock?.quantity ?? 0) > 0
+              ? `${symbol} stays on the shortlist from risk and score. Removing the pin turns the heart red.`
+              : `${symbol} was pinned. Removing the pin lets risk and score decide. If it does not qualify, it leaves the shortlist.`,
         }
       : excludedFromRankedShortlist
         ? {
@@ -1245,7 +1248,11 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   excludedFromRankedShortlist
                     ? "Blue heart with a slash. You excluded a name that risk and score had shortlisted."
                     : includeInShortlist
-                      ? "Blue heart. Pinned on the shortlist. A holding pin cannot be removed."
+                      ? (stock.quantity ?? 0) > 0 && autoShortlistedByRank
+                        ? "Blue heart. Pinned on the shortlist. Risk and score would still shortlist this holding, so the pin can be removed."
+                        : (stock.quantity ?? 0) > 0
+                          ? "Blue heart. Pinned on the shortlist. This holding pin cannot be removed because risk and score would not shortlist it."
+                          : "Blue heart. Pinned on the shortlist."
                       : autoShortlistedByRank
                         ? "Red filled heart. Shortlisted by risk and score."
                         : (stock.quantity ?? 0) > 0
@@ -1256,7 +1263,11 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   excludedFromRankedShortlist
                     ? "Blue heart with a slash. You excluded a name that risk and score had shortlisted."
                     : includeInShortlist
-                      ? "Blue heart. Pinned on the shortlist. A holding pin cannot be removed."
+                      ? (stock.quantity ?? 0) > 0 && autoShortlistedByRank
+                        ? "Blue heart. Pinned on the shortlist. Risk and score would still shortlist this holding, so the pin can be removed."
+                        : (stock.quantity ?? 0) > 0
+                          ? "Blue heart. Pinned on the shortlist. This holding pin cannot be removed because risk and score would not shortlist it."
+                          : "Blue heart. Pinned on the shortlist."
                       : autoShortlistedByRank
                         ? "Red filled heart. Shortlisted by risk and score."
                         : (stock.quantity ?? 0) > 0
