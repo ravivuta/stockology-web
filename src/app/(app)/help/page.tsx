@@ -142,7 +142,7 @@ const SECTIONS: Section[] = [
   {
     category: "stock-detail",
     title: "Trade Recording",
-    body: "Record buy/sell transactions from each stock's detail view. Enter quantity, price, and account fields there to update positions, tax lots, and recommendations.",
+    body: "Record a buy or sell from each stock's detail view. A sell asks for the account when the stock is held in more than one account, then sells the oldest open lots in that account first and adds the proceeds to that account's cash.",
   },
   {
     category: "stock-detail",

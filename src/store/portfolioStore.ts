@@ -570,9 +570,9 @@ function reduceOpenLotsFifoForAccount(
   qtyToSell: number,
   account: string,
   options?: { saleDate?: string }
-): { openLots: TradeLot[]; soldQty: number } {
+): { openLots: TradeLot[]; sold: Array<{ quantity: number; costBasis: number; account?: string; isRetirementAccount?: boolean | null }> } {
   let remaining = Math.max(0, qtyToSell);
-  let soldQty = 0;
+  const sold: Array<{ quantity: number; costBasis: number; account?: string; isRetirementAccount?: boolean | null }> = [];
   const targetKey = normalizeAccountKey(account);
   const saleDateCutoff = parseCsvIsoDateToEpoch(options?.saleDate);
   const next = [...openLots]
@@ -593,14 +593,19 @@ function reduceOpenLotsFifoForAccount(
     lot.quantity -= soldFromLot;
     lot.status = lot.quantity <= 1e-6 ? "fullySold" : "partiallySold";
     remaining -= soldFromLot;
-    soldQty += soldFromLot;
+    sold.push({
+      quantity: soldFromLot,
+      costBasis: lot.costBasis,
+      account: lot.account,
+      isRetirementAccount: lot.isRetirementAccount ?? null,
+    });
   }
 
   return {
     openLots: next
       .filter((lot) => lot.quantity > 1e-6)
       .sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate)),
-    soldQty,
+    sold,
   };
 }
 
@@ -1870,25 +1875,30 @@ export const usePortfolioStore = create<State>()(
 
           /* SELL */
           if (!existing || existing.quantity <= 0) return {};
-          const sellQty = Math.min(qty, existing.quantity);
-          const avgBefore = existing.averageCost;
-          const realizedGainLoss = (price - avgBefore) * sellQty;
-          const proceeds = sellQty * price;
           let lots = migrateCashLots({ ...st.lotsBySymbol }, st.cashBalance);
-          const creditAccount = options?.account || lots[sym]?.open?.[0]?.account;
+          const creditAccount = displayAccount(options?.account);
+          const cur = { ...(lots[sym] || { open: [], sold: [] }) };
+          const reduced = reduceOpenLotsFifoForAccount(cur.open, qty, creditAccount);
+          const sellQty = reduced.sold.reduce((sum, lot) => sum + lot.quantity, 0);
+          if (sellQty <= 0) return {};
+          const proceeds = sellQty * price;
           lots = applyCashDelta(lots, creditAccount, proceeds);
           const newCash = cashLotQuantity(lots[CASH_SYMBOL]);
-          const cur = { ...(lots[sym] || { open: [], sold: [] }) };
-          cur.open = reduceOpenLotsFifo(cur.open, sellQty);
-          cur.sold.unshift({
-            saleDate: date,
-            quantity: sellQty,
-            salePrice: price,
-            realizedGainLoss,
-            account: displayAccount(creditAccount),
-            isRetirementAccount: null,
-          });
+          cur.open = reduced.openLots;
+          cur.sold = [
+            ...reduced.sold.map((lot) => ({
+              saleDate: date,
+              quantity: lot.quantity,
+              salePrice: price,
+              realizedGainLoss: (price - lot.costBasis) * lot.quantity,
+              account: displayAccount(lot.account ?? creditAccount),
+              isRetirementAccount: lot.isRetirementAccount ?? null,
+            })),
+            ...cur.sold,
+          ];
           lots[sym] = cur;
+          const remainingQty = cur.open.reduce((sum, lot) => sum + Math.max(0, lot.quantity), 0);
+          const remainingCost = openLotCostBasis(cur.open);
           const ctx: RecalcContext = {
             etfProfitTarget: st.etfProfitTarget,
             stockProfitTarget: st.stockProfitTarget,
@@ -1904,8 +1914,11 @@ export const usePortfolioStore = create<State>()(
           };
           const stocks = st.stocks.map((s) => {
             if (s.symbol !== sym) return s;
-            const q1 = Math.max(0, s.quantity - sellQty);
-            return { ...s, quantity: q1, averageCost: q1 > 0 ? s.averageCost : 0 };
+            return {
+              ...s,
+              quantity: remainingQty,
+              averageCost: remainingQty > 0 ? remainingCost / remainingQty : 0,
+            };
           });
           const entry: TradeJournalEntry = { ...journalBase, side: "SELL", quantity: sellQty };
           const journal = [...st.tradeJournal, entry].slice(-200);

@@ -328,7 +328,6 @@ function DetailFieldGrid({
 export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink }: Props) {
   const stocks = usePortfolioStore((s) => s.stocks);
   const recordTrade = usePortfolioStore((s) => s.recordTrade);
-  const recordSellFromLot = usePortfolioStore((s) => s.recordSellFromLot);
   const editOpenLot = usePortfolioStore((s) => s.editOpenLot);
   const updateStock = usePortfolioStore((s) => s.updateStock);
   const optimizeStock = usePortfolioStore((s) => s.optimizeStock);
@@ -380,6 +379,9 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const [shortlistConfirmOpen, setShortlistConfirmOpen] = useState(false);
   const [tradeModalOpen, setTradeModalOpen] = useState(false);
   const [editingLotId, setEditingLotId] = useState<string | null>(null);
+  const [tradeSide, setTradeSide] = useState<"BUY" | "SELL">("BUY");
+  const [sellAccount, setSellAccount] = useState("");
+  const [tradeError, setTradeError] = useState<string | null>(null);
   const [qty, setQty] = useState("");
   const [price, setPrice] = useState("");
   const [tradeDate, setTradeDate] = useState(new Date().toISOString().slice(0, 10));
@@ -392,11 +394,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const [lotPrice, setLotPrice] = useState("");
   const [lotAccount, setLotAccount] = useState("");
   const [lotAccountType, setLotAccountType] = useState<"unknown" | "retirement" | "taxable">("unknown");
-  const [sellingLotId, setSellingLotId] = useState<string | null>(null);
-  const [sellLotQty, setSellLotQty] = useState("");
-  const [sellLotPrice, setSellLotPrice] = useState("");
-  const [sellLotDate, setSellLotDate] = useState(new Date().toISOString().slice(0, 10));
-  const [sellLotError, setSellLotError] = useState<string | null>(null);
   const [aiNewsItems, setAiNewsItems] = useState<StockSentimentNewsItem[]>([]);
   const [aiNewsLoading, setAiNewsLoading] = useState(false);
   const [optimizationMessage, setOptimizationMessage] = useState<string | null>(null);
@@ -482,10 +479,16 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     () => lotSummary.openLots.find((lot) => lot.id === editingLotId) ?? null,
     [editingLotId, lotSummary.openLots]
   );
-  const sellingLot = useMemo(
-    () => lotSummary.openLots.find((lot) => lot.id === sellingLotId) ?? null,
-    [lotSummary.openLots, sellingLotId]
-  );
+  const sellAccounts = useMemo(() => {
+    const grouped = new Map<string, { name: string; quantity: number }>();
+    for (const lot of lotSummary.openLots) {
+      const name = lot.account?.trim() || "Default Account";
+      const key = name.toLowerCase();
+      const current = grouped.get(key);
+      grouped.set(key, { name: current?.name ?? name, quantity: (current?.quantity ?? 0) + lot.quantity });
+    }
+    return [...grouped.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [lotSummary.openLots]);
   const storedRec = stock?.recommendation;
   const fixedIncomeTotal = useMemo(
     () => Object.values(fixedIncomeByAccount ?? {}).reduce((sum, value) => sum + (Number.isFinite(value) ? Number(value) : 0), 0),
@@ -1019,51 +1022,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     setLotAccountType("unknown");
   }
 
-  function openLotSellDialog(lot: (typeof lotSummary.openLots)[number]) {
-    setSellingLotId(lot.id);
-    setSellLotQty("");
-    setSellLotPrice(last > 0 ? last.toFixed(2) : "");
-    setSellLotDate(new Date().toISOString().slice(0, 10));
-    setSellLotError(null);
-  }
-
-  function closeLotSellDialog() {
-    setSellingLotId(null);
-    setSellLotQty("");
-    setSellLotPrice("");
-    setSellLotDate(new Date().toISOString().slice(0, 10));
-    setSellLotError(null);
-  }
-
-  function saveLotSell() {
-    if (!sellingLot) return;
-
-    const enteredQty = Number.parseFloat(sellLotQty);
-    const enteredPrice = Number.parseFloat(sellLotPrice);
-
-    if (!Number.isFinite(enteredQty) || enteredQty <= 0) {
-      setSellLotError("Enter a valid sell quantity.");
-      return;
-    }
-    if (!Number.isFinite(enteredPrice) || enteredPrice <= 0) {
-      setSellLotError("Enter a valid sell price.");
-      return;
-    }
-    if (!sellLotDate) {
-      setSellLotError("Choose a sell date.");
-      return;
-    }
-    if (enteredQty - sellingLot.quantity > SHARE_FRACTION_TOLERANCE) {
-      setSellLotError(`Sell quantity cannot exceed available lot quantity (${formatNumberMax2(sellingLot.quantity)}).`);
-      return;
-    }
-
-    recordSellFromLot(symbol, sellingLot.id, enteredQty, enteredPrice, sellLotDate);
-    void flushCurrentPortfolioSnapshotNow(true);
-    closeLotSellDialog();
-    closeLotEditor();
-  }
-
   function saveLotEdit() {
     if (!editingLot) return;
     const nextQty = Number.parseFloat(lotQuantity);
@@ -1085,26 +1043,50 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
 
   function applyTrade() {
     if (!stock) return;
+    setTradeError(null);
 
     const enteredQty = Number.parseFloat(qty);
     const enteredPrice = Number.parseFloat(price);
     if (!Number.isFinite(enteredQty) || enteredQty <= 0 || !Number.isFinite(enteredPrice) || enteredPrice <= 0 || !tradeDate) {
+      setTradeError("Enter a valid quantity, price, and date.");
       return;
     }
 
     const normalizedQty = Math.abs(enteredQty);
-
     if (normalizedQty <= 0) return;
 
-    recordTrade(symbol, "BUY", normalizedQty, enteredPrice, tradeDate, {
-      account: tradeAccountName.trim() || undefined,
-      isRetirementAccount:
-        tradeAccountType === "unknown"
-          ? null
-          : tradeAccountType === "retirement",
-    });
+    if (tradeSide === "SELL") {
+      const account = sellAccounts.find((item) => item.name === sellAccount) ?? (sellAccounts.length === 1 ? sellAccounts[0] : undefined);
+      if (!account) {
+        setTradeError(sellAccounts.length === 0 ? "No open lots to sell." : "Select the account to sell from.");
+        return;
+      }
+      if (normalizedQty - account.quantity > SHARE_FRACTION_TOLERANCE) {
+        setTradeError(`Sell quantity cannot exceed ${formatNumberMax2(account.quantity)} shares in ${account.name}.`);
+        return;
+      }
+      recordTrade(symbol, "SELL", normalizedQty, enteredPrice, tradeDate, {
+        account: account.name,
+      });
+    } else {
+      if (selectedTradeProfile === NEW_PROFILE_VALUE && !tradeAccountName.trim()) {
+        setTradeError("Account/Profile is required.");
+        return;
+      }
+      if (tradeAccountType === "unknown") {
+        setTradeError("Select account type: Retirement or Taxable.");
+        return;
+      }
+      recordTrade(symbol, "BUY", normalizedQty, enteredPrice, tradeDate, {
+        account: tradeAccountName.trim() || undefined,
+        isRetirementAccount: tradeAccountType === "retirement",
+      });
+    }
     void flushCurrentPortfolioSnapshotNow(true);
     setTradeModalOpen(false);
+    setTradeSide("BUY");
+    setSellAccount("");
+    setTradeError(null);
     setQty("");
     setPrice("");
     setTradeDate(new Date().toISOString().slice(0, 10));
@@ -1328,7 +1310,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                     )}
                   >
                     <PlusCircle className={dense ? "h-3.5 w-3.5" : "h-4 w-4"} />
-                    Record Buy Trade
+                    Record Trade
                   </button>
                 </div>
               </div>
@@ -1354,7 +1336,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                             <th className="sticky top-0 z-10 bg-background/95 pb-2 pr-3 text-right font-semibold backdrop-blur">Qty</th>
                             <th className="sticky top-0 z-10 bg-background/95 pb-2 pr-3 text-right font-semibold backdrop-blur">Price</th>
                             <th className="sticky top-0 z-10 bg-background/95 pb-2 pr-3 font-semibold backdrop-blur">Account</th>
-                            <th className="sticky top-0 z-10 bg-background/95 pb-2 pr-3 text-right font-semibold backdrop-blur">Action</th>
                             <th className="sticky top-0 z-10 bg-background/95 pb-2 text-right font-semibold backdrop-blur">Edit</th>
                           </tr>
                         </thead>
@@ -1366,15 +1347,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                               <td className="py-2 pr-3 text-right text-sm tabular-nums">{formatNumberMax2(row.lot.quantity)}</td>
                               <td className="py-2 pr-3 text-right text-sm tabular-nums">{formatCurrency(row.lot.costBasis)}</td>
                               <td className="py-2 pr-3 text-sm text-subtle">{row.lot.account?.trim() || "—"}</td>
-                              <td className="py-2 pr-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => openLotSellDialog(row.lot)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-red-300/70 px-2.5 py-1 text-xs text-red-700 hover:bg-red-50 dark:border-red-300/30 dark:text-red-200 dark:hover:bg-red-500/10"
-                                >
-                                  Sell
-                                </button>
-                              </td>
                               <td className="py-2 text-right">
                                 <button
                                   type="button"
@@ -1392,13 +1364,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                               <td className="py-2 pr-3 text-right text-sm tabular-nums">{formatNumberMax2(row.lot.quantity)}</td>
                               <td className="py-2 pr-3 text-right text-sm tabular-nums">{formatCurrency(row.lot.salePrice)}</td>
                               <td className="py-2 pr-3 text-sm">{row.lot.account?.trim() || "—"}</td>
-                              <td className="py-2 pr-3 text-right">
-                                <span className="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-subtle">
-                                  Sold
-                                </span>
-                              </td>
                               <td className={cn("py-2 text-right text-sm tabular-nums", valueTone(row.lot.realizedGainLoss))}>
-                                {formatCurrency(row.lot.realizedGainLoss)}
+                                Sold {formatCurrency(row.lot.realizedGainLoss)}
                               </td>
                             </tr>
                             )
@@ -1872,10 +1839,10 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         <ModalSection className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-elevated px-4 py-3 dark:border-foreground/10">
           <div>
             <h3 id="trade-modal-title" className="text-base font-semibold tracking-tight text-foreground">
-              Record Buy
+              Record Trade
             </h3>
             <p className="mt-0.5 text-xs text-subtle">
-              Add a buy transaction for {stock.symbol}. Sell transactions are recorded from open lots.
+              Buy or sell {stock.symbol}. A sell uses the oldest open lots in the chosen account.
             </p>
           </div>
           <button
@@ -1888,9 +1855,39 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
           </button>
         </ModalSection>
         <ModalSection className="min-h-0 flex-1 space-y-4 px-4 py-4">
+          <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
+            Type
+            <select
+              value={tradeSide}
+              onChange={(e) => {
+                const next = e.target.value === "SELL" ? "SELL" : "BUY";
+                setTradeSide(next);
+                setTradeError(null);
+                if (next === "SELL" && sellAccounts.length === 1) setSellAccount(sellAccounts[0].name);
+              }}
+              className="rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground dark:border-white/10"
+            >
+              <option value="BUY">Buy</option>
+              <option value="SELL">Sell</option>
+            </select>
+          </label>
           <div className="grid gap-2.5 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
-              Quantity
+              <span className="flex items-center justify-between gap-2">
+                Quantity
+                {tradeSide === "SELL" && (sellAccounts.find((account) => account.name === sellAccount) ?? (sellAccounts.length === 1 ? sellAccounts[0] : undefined)) ? (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-foreground underline-offset-2 hover:underline"
+                    onClick={() => {
+                      const account = sellAccounts.find((item) => item.name === sellAccount) ?? sellAccounts[0];
+                      if (account) setQty(String(account.quantity));
+                    }}
+                  >
+                    Sell all
+                  </button>
+                ) : null}
+              </span>
               <input
                 value={qty}
                 onChange={(e) => setQty(e.target.value)}
@@ -1928,6 +1925,45 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
             </label>
           </div>
 
+          {tradeSide === "SELL" ? (
+            <section className="rounded-2xl border border-border/80 bg-background/45 p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
+              <h4 className="text-sm font-semibold text-foreground">Account</h4>
+              {sellAccounts.length === 0 ? (
+                <p className="mt-2 text-sm text-subtle">No open lots to sell.</p>
+              ) : sellAccounts.length === 1 ? (
+                <p className="mt-2 text-sm text-foreground">
+                  {sellAccounts[0].name}
+                  <span className="mt-1 block text-xs text-subtle">
+                    Available: {formatNumberMax2(sellAccounts[0].quantity)} shares. Oldest lots in this account are sold first.
+                  </span>
+                </p>
+              ) : (
+                <label className="mt-3 flex flex-col gap-1.5 text-sm font-medium text-foreground">
+                  Account
+                  <select
+                    value={sellAccount}
+                    onChange={(e) => {
+                      setSellAccount(e.target.value);
+                      setTradeError(null);
+                    }}
+                    className="rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground dark:border-white/10"
+                  >
+                    <option value="">Select Account</option>
+                    {sellAccounts.map((account) => (
+                      <option key={account.name} value={account.name}>
+                        {account.name} ({formatNumberMax2(account.quantity)})
+                      </option>
+                    ))}
+                  </select>
+                  {sellAccounts.find((account) => account.name === sellAccount) ? (
+                    <span className="text-xs font-normal text-subtle">
+                      Available: {formatNumberMax2(sellAccounts.find((account) => account.name === sellAccount)?.quantity ?? 0)} shares. Oldest lots in this account are sold first.
+                    </span>
+                  ) : null}
+                </label>
+              )}
+            </section>
+          ) : (
           <section className="rounded-2xl border border-border/80 bg-background/45 p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
             <h4 className="text-sm font-semibold text-foreground">Lot Details</h4>
             <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
@@ -1949,7 +1985,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               {selectedTradeProfile === NEW_PROFILE_VALUE ? (
                 <>
                   <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground sm:col-span-2">
-                    Account/Profile (optional)
+                    Account/Profile (required)
                     <input
                       value={tradeAccountName}
                       onChange={(e) => setTradeAccountName(e.target.value)}
@@ -1988,6 +2024,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               )}
             </div>
           </section>
+          )}
+          {tradeError ? <p className="text-xs text-red-600">{tradeError}</p> : null}
         </ModalSection>
         <ModalSection className="flex justify-end gap-2 border-t border-border px-4 py-4 dark:border-foreground/10">
           <button
@@ -2065,19 +2103,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               Total cost {formatCurrency((Number.parseFloat(lotQuantity) || 0) * (Number.parseFloat(lotPrice) || 0))}
             </div>
           ) : null}
-          <div className="rounded-lg border border-red-300/50 bg-red-50/60 px-3 py-3 dark:border-red-400/20 dark:bg-red-500/10">
-            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-red-700 dark:text-red-200">Lot sell action</p>
-            <p className="mt-1 text-xs text-red-700/90 dark:text-red-200/90">
-              Record a SELL from this lot only. Quantity is validated against this lot&apos;s available shares.
-            </p>
-            <button
-              type="button"
-              onClick={() => editingLot && openLotSellDialog(editingLot)}
-              className="mt-3 inline-flex items-center rounded-lg border border-red-300/70 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-300/30 dark:text-red-200 dark:hover:bg-red-500/20"
-            >
-              Sell from this lot
-            </button>
-          </div>
         </ModalSection>
         <ModalSection className="flex items-center justify-end gap-2 border-t border-border bg-elevated px-4 py-3 dark:border-foreground/10">
           <button
@@ -2094,99 +2119,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
             className={cn(appCtaButton("ui-hover-spotlight rounded-lg px-3 py-2 text-sm"), "disabled:opacity-50")}
           >
             Save
-          </button>
-        </ModalSection>
-      </AppModal>
-
-      <AppModal open={sellingLot != null} onClose={closeLotSellDialog} size="md" titleId="sell-lot-modal-title">
-        <ModalSection className="border-b border-border bg-elevated px-4 py-3 dark:border-foreground/10">
-          <h3 id="sell-lot-modal-title" className="text-base font-semibold tracking-tight text-foreground">
-            Sell From Open Lot
-          </h3>
-          {sellingLot ? (
-            <p className="mt-1 text-xs text-subtle">
-              Available: {formatNumberMax2(sellingLot.quantity)} shares from {formatDateLabel(sellingLot.purchaseDate)} @ {formatCurrency(sellingLot.costBasis)}
-            </p>
-          ) : null}
-        </ModalSection>
-        <ModalSection className="space-y-4 px-4 py-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1 text-sm text-foreground">
-              <span className="flex items-center justify-between gap-2">
-                <span>Sell quantity</span>
-                {sellingLot ? (
-                  <button
-                    type="button"
-                    className="text-xs font-medium text-foreground underline-offset-2 hover:underline"
-                    onClick={() => {
-                      setSellLotQty(String(sellingLot.quantity));
-                      setSellLotError(null);
-                    }}
-                  >
-                    Sell All
-                  </button>
-                ) : null}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={sellLotQty}
-                onChange={(e) => {
-                  setSellLotQty(e.target.value);
-                  setSellLotError(null);
-                }}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
-              />
-            </label>
-            <label className="space-y-1 text-sm text-foreground">
-              <span>Sell price</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={sellLotPrice}
-                onChange={(e) => {
-                  setSellLotPrice(e.target.value);
-                  setSellLotError(null);
-                }}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
-              />
-            </label>
-          </div>
-          <label className="space-y-1 text-sm text-foreground">
-            <span>Sell date</span>
-            <input
-              type="date"
-              value={sellLotDate}
-              onChange={(e) => {
-                setSellLotDate(e.target.value);
-                setSellLotError(null);
-              }}
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
-            />
-          </label>
-          {sellLotError ? (
-            <div className="rounded-lg border border-red-300/60 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-300/25 dark:bg-red-500/10 dark:text-red-200">
-              {sellLotError}
-            </div>
-          ) : null}
-        </ModalSection>
-        <ModalSection className="flex items-center justify-end gap-2 border-t border-border bg-elevated px-4 py-3 dark:border-foreground/10">
-          <button
-            type="button"
-            onClick={closeLotSellDialog}
-            className="rounded-lg border border-border px-3 py-2 text-sm text-foreground hover:bg-background/70"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={saveLotSell}
-            className={cn(appCtaButton("ui-hover-spotlight rounded-lg px-3 py-2 text-sm"), "disabled:opacity-50")}
-            disabled={(Number.parseFloat(sellLotQty) || 0) <= 0 || (Number.parseFloat(sellLotPrice) || 0) <= 0}
-          >
-            Save Sell
           </button>
         </ModalSection>
       </AppModal>
