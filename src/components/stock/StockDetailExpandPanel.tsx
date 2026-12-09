@@ -1131,7 +1131,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     ? {
         title: "Holding stays shortlisted",
         message: includeInShortlist
-          ? `${symbol} is a holding. Removing the pin is not allowed because risk and score would not shortlist it. Without that pin it leaves the list, and the heart becomes a white outline.`
+          ? `${symbol} is a holding. Removing the pin is not allowed because risk and score would not shortlist it. Without that pin it leaves the list, and the heart stays filled in the normal text color.`
           : `${symbol} is a holding. Removing it from the shortlist would stop its recommendations, including SELL and REDUCE. This action is not allowed.`,
       }
     : includeInShortlist
@@ -1139,22 +1139,22 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
           title: "Remove shortlist pin?",
           message:
             (stock?.quantity ?? 0) > 0
-              ? `${symbol} stays on the shortlist from risk and score. Removing the pin turns the heart red.`
-              : `${symbol} was pinned. Removing the pin lets risk and score decide. If it does not qualify, it leaves the shortlist.`,
+              ? `${symbol} stays on the shortlist from risk and score. Removing the pin turns the heart green.`
+              : `${symbol} was pinned. Removing the pin lets risk and score decide. If it still qualifies, the heart stays green. If it does not, the heart uses the normal text color.`,
         }
       : excludedFromRankedShortlist
         ? {
             title: "Allow shortlisting again?",
-            message: `${symbol} was shortlisted by risk and score, then excluded. Allowing it again puts it back through that shortlist.`,
+            message: `${symbol} was shortlisted by risk and score, then excluded. Allowing it again puts it back on that shortlist, and the heart turns green.`,
           }
         : autoShortlistedByRank
           ? {
               title: "Remove from shortlist?",
-              message: `${symbol} is on the shortlist from risk and score. Excluding it keeps it out until you allow it again. This is saved with your portfolio.`,
+              message: `${symbol} is on the shortlist from risk and score. Excluding it keeps it out until you allow it again, and the heart becomes a blue outline with a slash. This is saved with your portfolio.`,
             }
           : {
               title: "Pin into shortlist?",
-              message: `${symbol} is outside the current shortlist. Pinning it uses one stock slot when the shortlist limit is on.`,
+              message: `${symbol} is outside the current shortlist. Pinning it turns the heart blue and uses one stock slot when the shortlist limit is on.`,
             };
 
   function applyShortlistHeartToggle() {
