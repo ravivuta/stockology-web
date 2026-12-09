@@ -1670,11 +1670,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   {rec ? (
                     <>
                       <p className={cn("leading-snug", recommendationTextTone(rec.action), dense ? "text-sm" : "text-sm")}>
-                        {excludeFromShortlist
-                          ? "Excluded from the shortlist by your manual override, so no recommendation is generated."
-                          : includeInShortlist
-                            ? `Pinned on the shortlist by your manual override. ${rec.comments}`
-                            : rec.comments}
+                        {rec.comments}
                       </p>
                       <div className="flex flex-wrap items-center gap-3">
                         <button

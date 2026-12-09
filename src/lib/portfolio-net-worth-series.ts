@@ -376,14 +376,7 @@ export async function fetchCloudNetWorthHistory(
   });
   const chartPts = rowsToNetWorthPoints(coerceRpcArray(chart.data));
   if (chartPts.length > 0) {
-    // Enrich chart-history rows with daily cash balances from snapshots so external-flow
-    // adjustment can reliably detect real deposits/withdrawals vs market moves.
-    const snapshotsForCash = await supabase.rpc("get_portfolio_snapshots", {
-      p_user_id: dataUserId,
-      p_start_et_date: sinceStr,
-    });
-    const cashPts = rowsToNetWorthPoints(coerceRpcArray(snapshotsForCash.data));
-    return enrichNetWorthCashCoverage(chartPts, cashPts);
+    return chartPts;
   }
 
   // Holdings are AES-256-CBC encrypted at rest; must read via RPC which decrypts server-side.
