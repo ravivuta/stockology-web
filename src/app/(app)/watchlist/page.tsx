@@ -685,7 +685,7 @@ export default function WatchlistPage() {
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
-              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green tickers are holdings shortlisted by risk and score. Blue tickers are names you pinned, whether or not you hold them. Yellow tickers are holdings outside the shortlist that are not pinned. White tickers are other names you do not hold. The heart uses the same colors: green when shortlisted, blue when pinned, yellow otherwise, filled when you hold the name and an outline when you do not." />
+              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green tickers are holdings shortlisted by risk and score. Yellow tickers are shortlisted names you do not hold. Blue tickers are names you pinned. Other tickers use the normal text color. The heart is green when shortlisted, blue when pinned, and the normal text color otherwise. It is filled when you hold the name and an outline when you do not." />
               <SortableHeaderCell
                 label="Last / Chg"
                 column="lastPrice"
@@ -758,7 +758,7 @@ export default function WatchlistPage() {
                               ? "text-blue-600 dark:text-blue-400"
                               : shortlistedSymbols.has(s.symbol)
                                 ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-amber-600 dark:text-yellow-300"
+                                : "text-foreground dark:text-white"
                           } ${s.quantity > 0 ? "fill-current" : ""}`}
                         />
                         <span className="min-w-0 truncate">{s.symbol}</span>

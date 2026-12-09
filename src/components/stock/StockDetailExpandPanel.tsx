@@ -1215,7 +1215,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                     ? "text-blue-600"
                     : autoShortlistedByRank && !includeInShortlist
                       ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-amber-600 dark:text-yellow-300",
+                      : "text-foreground dark:text-white",
                   shortlistHeartCanToggle ? "cursor-pointer" : "cursor-default"
                 )}
                 title={
@@ -1232,8 +1232,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                           ? "Green filled heart. Shortlisted by risk and score."
                           : "Green outline. Shortlisted by risk and score."
                         : (stock.quantity ?? 0) > 0
-                          ? "Yellow filled heart. This holding is outside the shortlist and is not pinned."
-                          : "Yellow outline. Not shortlisted."
+                          ? "Filled heart in the normal text color. This holding is outside the shortlist and is not pinned."
+                          : "Outline heart in the normal text color. Not shortlisted."
                 }
                 aria-label={
                   excludedFromRankedShortlist
@@ -1249,8 +1249,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                           ? "Green filled heart. Shortlisted by risk and score."
                           : "Green outline. Shortlisted by risk and score."
                         : (stock.quantity ?? 0) > 0
-                          ? "Yellow filled heart. This holding is outside the shortlist and is not pinned."
-                          : "Yellow outline. Not shortlisted."
+                          ? "Filled heart in the normal text color. This holding is outside the shortlist and is not pinned."
+                          : "Outline heart in the normal text color. Not shortlisted."
                 }
                 onClick={() => {
                   if (shortlistHeartCanToggle) setShortlistConfirmOpen(true);
