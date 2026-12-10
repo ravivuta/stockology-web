@@ -361,6 +361,10 @@ export default function PortfolioPage() {
     return () => window.clearTimeout(timer);
   }, [heartFilter]);
 
+  useEffect(() => {
+    if (!limitWatchlistSize && heartFilter === "outside") setHeartFilter("");
+  }, [heartFilter, limitWatchlistSize]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -408,7 +412,12 @@ export default function PortfolioPage() {
             <button
               type="button"
               onClick={() =>
-                setHeartFilter((value) => (value === "" ? "auto" : value === "auto" ? "pinned" : value === "pinned" ? "outside" : ""))
+                setHeartFilter((value) => {
+                  if (value === "") return "auto";
+                  if (value === "auto") return "pinned";
+                  if (value === "pinned") return limitWatchlistSize ? "outside" : "";
+                  return "";
+                })
               }
               className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
                 heartFilter === "auto"

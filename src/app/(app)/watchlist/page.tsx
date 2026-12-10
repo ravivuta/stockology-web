@@ -223,6 +223,12 @@ export default function WatchlistPage() {
     const timer = window.setTimeout(() => setPinNotice(null), 2000);
     return () => window.clearTimeout(timer);
   }, [heartFilter]);
+
+  useEffect(() => {
+    if (!limitWatchlistSize && (heartFilter === "plainOutline" || heartFilter === "plainFill")) {
+      setHeartFilter("");
+    }
+  }, [heartFilter, limitWatchlistSize]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortKey>("symbol");
   const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.symbol);
@@ -474,7 +480,7 @@ export default function WatchlistPage() {
     const q = query.trim().toUpperCase();
     const filtered = watchlistStocks
       .filter((s) => {
-        if (showShortlisted && !shortlistedSymbols.has(s.symbol)) return false;
+        if (showShortlisted && heartFilter !== "plainFill" && heartFilter !== "plainOutline" && !shortlistedSymbols.has(s.symbol)) return false;
         if (heartFilter !== "") {
           const pinned = s.includeInShortlist === true;
           const held = s.quantity > 0;
@@ -610,21 +616,16 @@ export default function WatchlistPage() {
             <button
               type="button"
               onClick={() =>
-                setHeartFilter((value) =>
-                  value === ""
-                    ? "blueFill"
-                    : value === "blueFill"
-                      ? "greenFill"
-                      : value === "greenFill"
-                        ? "greenOutline"
-                        : value === "greenOutline"
-                          ? "blueOutline"
-                          : value === "blueOutline"
-                            ? "plainOutline"
-                            : value === "plainOutline"
-                              ? "plainFill"
-                              : ""
-                )
+                setHeartFilter((value) => {
+                  if (!limitWatchlistSize && (value === "blueOutline" || value === "plainOutline" || value === "plainFill")) return "";
+                  if (value === "") return "blueFill";
+                  if (value === "blueFill") return "greenFill";
+                  if (value === "greenFill") return "greenOutline";
+                  if (value === "greenOutline") return "blueOutline";
+                  if (value === "blueOutline") return "plainOutline";
+                  if (value === "plainOutline") return "plainFill";
+                  return "";
+                })
               }
               className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
                 heartFilter === "blueFill" || heartFilter === "blueOutline"
