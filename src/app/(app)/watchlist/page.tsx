@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
-import { Heart, Pin } from "lucide-react";
+import { Heart } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -197,7 +197,7 @@ export default function WatchlistPage() {
     else setShowShortlisted(false);
   }, [limitWatchlistSize]);
   const [showActionable, setShowActionable] = useState(false);
-  const [showPinnedOnly, setShowPinnedOnly] = useState(false);
+  const [heartFilter, setHeartFilter] = useState<"" | "blueFill" | "greenFill" | "greenOutline" | "blueOutline" | "plainOutline" | "plainFill">("");
   const [pinNotice, setPinNotice] = useState<string | null>(null);
   const pinNoticeReady = useRef(false);
   useEffect(() => {
@@ -205,10 +205,24 @@ export default function WatchlistPage() {
       pinNoticeReady.current = true;
       return;
     }
-    setPinNotice(showPinnedOnly ? "Showing manually pinned stocks" : "Showing all watchlist stocks");
+    const message =
+      heartFilter === "blueFill"
+        ? "Showing pinned holdings"
+        : heartFilter === "greenFill"
+          ? "Showing shortlisted holdings"
+          : heartFilter === "greenOutline"
+            ? "Showing shortlisted names you do not hold"
+            : heartFilter === "blueOutline"
+              ? "Showing pinned names you do not hold"
+              : heartFilter === "plainOutline"
+                ? "Showing names you do not hold that are not shortlisted"
+                : heartFilter === "plainFill"
+                  ? "Showing holdings that are not shortlisted"
+                  : "Showing all watchlist names";
+    setPinNotice(message);
     const timer = window.setTimeout(() => setPinNotice(null), 2000);
     return () => window.clearTimeout(timer);
-  }, [showPinnedOnly]);
+  }, [heartFilter]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortKey>("symbol");
   const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.symbol);
@@ -461,7 +475,18 @@ export default function WatchlistPage() {
     const filtered = watchlistStocks
       .filter((s) => {
         if (showShortlisted && !shortlistedSymbols.has(s.symbol)) return false;
-        if (showPinnedOnly && s.includeInShortlist !== true) return false;
+        if (heartFilter !== "") {
+          const pinned = s.includeInShortlist === true;
+          const held = s.quantity > 0;
+          const auto = !pinned && shortlistedSymbols.has(s.symbol);
+          const outside = !pinned && !shortlistedSymbols.has(s.symbol);
+          if (heartFilter === "blueFill" && !(pinned && held)) return false;
+          if (heartFilter === "greenFill" && !(auto && held)) return false;
+          if (heartFilter === "greenOutline" && !(auto && !held)) return false;
+          if (heartFilter === "blueOutline" && !(pinned && !held)) return false;
+          if (heartFilter === "plainOutline" && !(outside && !held)) return false;
+          if (heartFilter === "plainFill" && !(outside && held)) return false;
+        }
         if (showActionable && !isActionable(s.recommendation?.action)) return false;
         if (!q) return true;
         return (
@@ -521,7 +546,7 @@ export default function WatchlistPage() {
     });
 
     return filtered;
-  }, [query, shortlistedSymbols, showActionable, showPinnedOnly, showShortlisted, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
+  }, [heartFilter, query, shortlistedSymbols, showActionable, showShortlisted, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
 
   async function persistWatchlistRemoval(symbol: string) {
     setRemoveError(null);
@@ -536,7 +561,7 @@ export default function WatchlistPage() {
     );
   }
 
-  const hasActiveFilters = showShortlisted || showActionable || showPinnedOnly || query.trim().length > 0;
+  const hasActiveFilters = showShortlisted || showActionable || heartFilter !== "" || query.trim().length > 0;
   const watchlistCountText = hasActiveFilters ? `Showing ${rows.length} of ${totalTrackedCount}` : `Total: ${totalTrackedCount}`;
 
   return (
@@ -584,13 +609,36 @@ export default function WatchlistPage() {
             ) : null}
             <button
               type="button"
-              onClick={() => setShowPinnedOnly((value) => !value)}
-              className={filterIconButtonClass(showPinnedOnly, "gold")}
-              aria-pressed={showPinnedOnly}
-              aria-label="Show manually pinned stocks"
-              title={showPinnedOnly ? "Showing manually pinned stocks" : "Show manually pinned stocks only"}
+              onClick={() =>
+                setHeartFilter((value) =>
+                  value === ""
+                    ? "blueFill"
+                    : value === "blueFill"
+                      ? "greenFill"
+                      : value === "greenFill"
+                        ? "greenOutline"
+                        : value === "greenOutline"
+                          ? "blueOutline"
+                          : value === "blueOutline"
+                            ? "plainOutline"
+                            : value === "plainOutline"
+                              ? "plainFill"
+                              : ""
+                )
+              }
+              className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
+                heartFilter === "blueFill" || heartFilter === "blueOutline"
+                  ? "border-blue-500 text-blue-600 dark:text-blue-400"
+                  : heartFilter === "greenFill" || heartFilter === "greenOutline"
+                    ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
+                    : heartFilter === "plainFill" || heartFilter === "plainOutline"
+                      ? "border-zinc-400 text-foreground dark:text-white"
+                      : "border-border text-subtle"
+              }`}
+              aria-pressed={heartFilter !== ""}
+              aria-label="Filter watchlist by shortlist heart"
             >
-              <Pin className="h-3.5 w-3.5" />
+              <Heart className={`h-3.5 w-3.5 ${heartFilter === "blueFill" || heartFilter === "greenFill" || heartFilter === "plainFill" ? "fill-current" : ""}`} />
             </button>
           </div>
           <AddAssetButton
@@ -703,7 +751,7 @@ export default function WatchlistPage() {
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
-              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Ticker color matches the heart. Green is shortlisted by risk and score. Blue is a name you pinned. Other names use the normal text color. The heart is filled when you hold the name and an outline when you do not." />
+              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green is shortlisted by risk and score. Blue is a name you pinned. Other names use the normal text color. The heart is filled when you hold the name and an outline when you do not." />
               <SortableHeaderCell
                 label="Last / Chg"
                 column="lastPrice"
@@ -736,15 +784,15 @@ export default function WatchlistPage() {
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-8 text-center text-subtle md:hidden">
-                  {showPinnedOnly && !showShortlisted && !showActionable && query.trim().length === 0
-                    ? "No manually pinned stocks. Pin a name from the heart on its detail page to see it here."
+                  {heartFilter !== "" && !showShortlisted && !showActionable && query.trim().length === 0
+                    ? "Nothing matches this heart filter."
                     : hasActiveFilters
                     ? "No symbols match the current filters. Turn off Shortlisted, Actionable, or the pin to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
                 </td>
                 <td colSpan={14} className="hidden px-4 py-8 text-center text-subtle md:table-cell sm:px-5">
-                  {showPinnedOnly && !showShortlisted && !showActionable && query.trim().length === 0
-                    ? "No manually pinned stocks. Pin a name from the heart on its detail page to see it here."
+                  {heartFilter !== "" && !showShortlisted && !showActionable && query.trim().length === 0
+                    ? "Nothing matches this heart filter."
                     : hasActiveFilters
                     ? "No symbols match the current filters. Turn off Shortlisted, Actionable, or the pin to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}

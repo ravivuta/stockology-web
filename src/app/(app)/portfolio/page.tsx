@@ -374,8 +374,8 @@ export default function PortfolioPage() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-        <div className="ui-hover-lift shrink-0 rounded-2xl border border-border bg-elevated px-3 py-1">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className={`ui-hover-lift shrink-0 overflow-visible rounded-2xl border border-border bg-elevated px-3 ${heartNotice ? "pb-1 pt-8" : "py-1"}`}>
+          <div className="flex flex-wrap items-center gap-1.5 overflow-visible">
             <select
               value={selectedAccount}
               onChange={(event) => setSelectedAccount(event.target.value)}
@@ -417,7 +417,7 @@ export default function PortfolioPage() {
                     ? "border-blue-500 text-blue-600 dark:text-blue-400"
                     : heartFilter === "outside"
                       ? "border-zinc-400 text-zinc-900 dark:border-zinc-500 dark:text-white"
-                      : "border-border text-foreground"
+                      : "border-border text-subtle"
               }`}
               aria-pressed={heartFilter !== ""}
               aria-label="Filter holdings by shortlist heart"
@@ -486,7 +486,7 @@ export default function PortfolioPage() {
               </colgroup>
               <thead className="border-b border-zinc-400/70 bg-zinc-300 text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
                 <tr>
-                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" title="Ticker color matches the heart. Green is shortlisted by risk and score. Blue is a name you pinned. Other holdings use the normal text color." />
+                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" title="Green is shortlisted by risk and score. Blue is a name you pinned. Other holdings use the normal text color." />
                   <SortableHeaderCell label="Last / Chg" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:hidden" />
                   <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 md:table-cell" />
                   <SortableHeaderCell label="Chg" column="today" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />
