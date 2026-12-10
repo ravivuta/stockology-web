@@ -577,7 +577,7 @@ export default function WatchlistPage() {
         </Link>
       </div>
 
-      <div className="ui-hover-lift shrink-0 rounded-2xl border border-border bg-elevated px-3 py-1">
+      <div className="ui-hover-lift relative z-20 shrink-0 overflow-visible rounded-2xl border border-border bg-elevated px-3 py-1">
         <div className="flex flex-wrap items-center gap-1.5">
           {limitWatchlistSize ? (
             <button
@@ -603,7 +603,7 @@ export default function WatchlistPage() {
           </button>
           <div className="relative">
             {pinNotice ? (
-              <p className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
+              <p className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
                 {pinNotice}
               </p>
             ) : null}
