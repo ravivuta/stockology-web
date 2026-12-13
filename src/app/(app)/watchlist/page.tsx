@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
-import { Heart } from "lucide-react";
+import { Heart, Star } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -589,13 +589,10 @@ export default function WatchlistPage() {
             <button
               type="button"
               onClick={() => setShowShortlisted((value) => !value)}
-              className={
-                showShortlisted
-                  ? "no-ui-hover inline-flex items-center rounded-full border border-zinc-300 bg-white px-2.5 py-0.5 text-xs font-semibold leading-tight text-zinc-900 dark:border-zinc-500 dark:bg-zinc-600 dark:text-white"
-                  : filterChipClass(false, "gold")
-              }
+              className={filterChipClass(showShortlisted, "green")}
               aria-pressed={showShortlisted}
             >
+              <Star className={`mr-1 h-3 w-3 ${showShortlisted ? "fill-current" : ""}`} />
               Shortlisted
             </button>
           ) : null}
@@ -617,14 +614,24 @@ export default function WatchlistPage() {
               type="button"
               onClick={() =>
                 setHeartFilter((value) => {
-                  if (!limitWatchlistSize && (value === "blueOutline" || value === "plainOutline" || value === "plainFill")) return "";
-                  if (value === "") return "blueFill";
-                  if (value === "blueFill") return "greenFill";
-                  if (value === "greenFill") return "greenOutline";
-                  if (value === "greenOutline") return "blueOutline";
-                  if (value === "blueOutline") return "plainOutline";
-                  if (value === "plainOutline") return "plainFill";
-                  return "";
+                  const next =
+                    !limitWatchlistSize && (value === "blueOutline" || value === "plainOutline" || value === "plainFill")
+                      ? ""
+                      : value === ""
+                        ? "blueFill"
+                        : value === "blueFill"
+                          ? "greenFill"
+                          : value === "greenFill"
+                            ? "greenOutline"
+                            : value === "greenOutline"
+                              ? "blueOutline"
+                              : value === "blueOutline"
+                                ? "plainOutline"
+                                : value === "plainOutline"
+                                  ? "plainFill"
+                                  : "";
+                  if (next !== "") setShowShortlisted(false);
+                  return next;
                 })
               }
               className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
@@ -647,6 +654,7 @@ export default function WatchlistPage() {
             className={filterChipClass(false, "gold")}
             mode="stockOnly"
             onAdded={(symbol) => {
+              setHeartFilter("");
               setShowShortlisted(false);
               setShowActionable(false);
               setQuery(symbol);

@@ -7,6 +7,8 @@ import {
   portfolioOptimizationFingerprint,
   loadGlobalSettingsForUser,
   patchFromCloudGlobalSettings,
+  saveGlobalSettingsForUser,
+  globalSettingsFromStore,
 } from "@/lib/portfolio-cloud-sync";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -334,9 +336,22 @@ export function PortfolioCloudBridge({
         },
         settings
       );
-      if (Object.keys(patch).length === 0) return;
-      usePortfolioStore.setState(patch);
-      usePortfolioStore.getState().recalcMetrics();
+      if (Object.keys(patch).length === 0 && localStorage.getItem("investorModeDefaultAppliedV1") === "1") return;
+      const applyInvestorDefault = localStorage.getItem("investorModeDefaultAppliedV1") !== "1";
+      if (applyInvestorDefault) {
+        patch.traderModeEnabled = false;
+        patch.useAISentimentForRecommendations = false;
+        patch.useRSIGatingForRecommendations = false;
+      }
+      if (Object.keys(patch).length > 0) {
+        usePortfolioStore.setState(patch);
+        usePortfolioStore.getState().recalcMetrics();
+      }
+      if (applyInvestorDefault) {
+        localStorage.setItem("investorModeDefaultAppliedV1", "1");
+        const saved = usePortfolioStore.getState();
+        void saveGlobalSettingsForUser(supabase, dataUserId, globalSettingsFromStore(saved));
+      }
     });
   }, [syncReady, dataUserId]);
 
