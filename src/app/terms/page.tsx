@@ -29,7 +29,7 @@ export default function TermsPage() {
 
         <div className="space-y-6 text-base leading-relaxed text-zinc-300">
           <p>
-            Stocks PM is provided for educational, analytical, and simulated portfolio management purposes only. Nothing on this site or in the app is investment, tax, legal, or brokerage advice.
+            Stocks PM is provided for educational, analytical, and simulated portfolio management purposes only. Nothing on this site or in the app is investment, tax, legal, or brokerage advice. You can lose money. Consult a qualified financial advisor before making investment decisions.
           </p>
           <p>
             You are responsible for the accuracy of any holdings, cash balances, watchlists, manual cash adjustments, or imported CSV data that you provide.

@@ -8,6 +8,7 @@ import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { AuthBrandMark } from "@/components/auth/AuthBrandMark";
 import { AuthPanel } from "@/components/auth/AuthPanel";
 import { GoogleOAuthButton } from "@/components/auth/GoogleOAuthButton";
+import { TermsConsent, useTermsAccepted } from "@/components/auth/TermsConsent";
 import { Sparkles } from "lucide-react";
 import { AuthSignupPageSkeleton } from "@/components/route-loading/skeletons";
 import { useShellRouteTransition } from "@/components/LandingViewTransition";
@@ -19,6 +20,7 @@ function SignupInner() {
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [acceptedTerms, setAcceptedTerms] = useTermsAccepted();
   const cloudAuthReady = hasSupabaseConfig();
 
   useEffect(() => {
@@ -44,6 +46,10 @@ function SignupInner() {
     setError(null);
     if (!cloudAuthReady) {
       setError("Google sign-up is disabled until a valid Supabase URL and anon key are set in .env.local.");
+      return;
+    }
+    if (!acceptedTerms) {
+      setError("Accept the Terms & Conditions before creating an account.");
       return;
     }
     setLoading(true);
@@ -89,10 +95,12 @@ function SignupInner() {
           </p>
         )}
 
+        <TermsConsent accepted={acceptedTerms} onChange={setAcceptedTerms} />
+
         <div className="mt-8">
           <GoogleOAuthButton
             loading={loading}
-            disabled={!cloudAuthReady}
+            disabled={!cloudAuthReady || !acceptedTerms}
             onClick={onGoogle}
             label={cloudAuthReady ? "Continue with Google" : "Google sign-up unavailable"}
           />
