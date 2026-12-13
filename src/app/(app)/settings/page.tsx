@@ -1005,7 +1005,7 @@ function SettingsInner() {
                         {!premiumFeatures ? <span className="ml-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Premium</span> : null}
                       </span>
                       <span className="mt-px block text-[10px] leading-snug text-subtle">
-                        A weak outlook can pause new buys and suggest cash-equivalent-building steps. This does not turn on company AI news scores.
+                        Mildly bearish and Strongly bearish can pause new buys and raise cash. Neutral and stronger outlooks keep the cash target as a guide. This does not turn on company AI news scores.
                       </span>
                     </span>
                   </label>
@@ -1066,7 +1066,7 @@ function SettingsInner() {
                       </label>
                       {aiGateNotice && !premiumFeatures ? (
                         <p className="mt-1 text-[10px] leading-snug text-subtle">
-                          Premium — AI can slow new buys and guide cash-equivalent-building steps when the outlook is weak.{" "}
+                          Premium — a bearish market outlook can pause new buys and raise cash. Neutral keeps the cash target as a guide.{" "}
                           <Link href={withAppBasePath("/billing/start?next=/settings")} className="font-semibold text-primary underline-offset-2 hover:underline">
                             Subscribe
                           </Link>

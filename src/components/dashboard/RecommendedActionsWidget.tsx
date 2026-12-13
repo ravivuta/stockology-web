@@ -177,9 +177,13 @@ export function RecommendedActionsWidget({ stocks }: { stocks: StockHolding[] })
                 holdingsCost
               );
               const belowTarget = cashShare + 0.5 < outlook.cashTargetPct;
-              return belowTarget
-                ? `Cash-equivalent target: ${Math.round(outlook.cashTargetPct)}%. You currently have ${Math.round(cashShare)}% of invested amount (cash + bonds/CDs). New buys are paused until this is rebuilt.`
-                : `Cash-equivalent target: ${Math.round(outlook.cashTargetPct)}%. You currently have ${Math.round(cashShare)}% of invested amount (cash + bonds/CDs).`;
+              const target = Math.round(outlook.cashTargetPct);
+              const have = Math.round(cashShare);
+              const base = `Cash-equivalent target: ${target}%. You currently have ${have}% of invested amount (cash + bonds/CDs).`;
+              if (!belowTarget) return base;
+              return outlook.preferCash
+                ? `${base} New buys are paused until this is rebuilt.`
+                : `${base} This target is a guide only, so buys and adds continue.`;
             })()}
           </p>
           {outlook.influences.length > 0 ? (
@@ -195,7 +199,7 @@ export function RecommendedActionsWidget({ stocks }: { stocks: StockHolding[] })
             </div>
           ) : null}
           <p className="mt-3 text-[10px] text-subtle">
-            Outlook computed {new Date(outlook.computedAt).toLocaleString()} · Source: OpenAI
+            Outlook computed {new Date(outlook.computedAt).toLocaleString()}
           </p>
               </>
             );
