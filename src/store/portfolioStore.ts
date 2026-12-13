@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { setLocalStorageItem } from "@/lib/local-storage-quota";
-import { calculateTradingLimits, cappedEtfPenaltySlots, computeRiskReturnScore, concentratedEtfSlotMultiplier, etfConcentrationFactorFromGuidance, etfShareRangeForRisk, etfSlotCapRatioForRisk, localCalendarDay, rankedStockSlotsForTopN, rankedTopWatchlistCandidates, recommendedWatchlistSize, selectedAnalystTarget, stockPassesRiskFilter, applyLossRotationTowardShortlist, offloadHoldingOutsideShortlistIfNeeded, preferredSymbolsForShortlistIndicator, raiseCashForMarketOutlookIfNeeded } from "@/lib/ios-recommendation";
+import { calculateTradingLimits, cappedEtfPenaltySlots, computeRiskReturnScore, concentratedEtfSlotMultiplier, etfConcentrationFactorFromGuidance, etfShareRangeForRisk, etfSlotCapRatioForRisk, localCalendarDay, rankedStockSlotsForTopN, rankedTopWatchlistCandidates, recommendedWatchlistSize, selectedAnalystTarget, stockPassesRiskFilter, applyLossRotationTowardShortlist, offloadHoldingOutsideShortlistIfNeeded, preferredSymbolsForShortlistIndicator, applyOutlookCashRaise } from "@/lib/ios-recommendation";
 import { getRecommendationHistoryCloses } from "@/lib/recommendation-history-cache";
 import { buildRecommendation } from "@/lib/recommendation";
 import type { CsvImportRow, CsvImportTrade } from "@/lib/csvPortfolio";
@@ -430,6 +430,7 @@ type RecalcContext = {
   rsiMinRisingDaysForRecommendations: number;
   sellOnlyLongTermQualified: boolean;
   useMarketRegimeCashTilt?: boolean;
+  marketOutlookPrefersCash?: boolean;
   marketOutlookCashTargetPct?: number;
   marketOutlookLabel?: string;
   cashSharePct?: number;
@@ -845,6 +846,7 @@ function recalcHolding(
       useTraderMode: ctx.traderModeEnabled === true,
       useAISentiment: ctx.traderModeEnabled === true ? ctx.useAISentimentForRecommendations : false,
       useMarketRegimeCashTilt: ctx.useMarketRegimeCashTilt === true,
+      pauseBuysForOutlook: ctx.marketOutlookPrefersCash === true,
       marketOutlookCashTargetPct: ctx.marketOutlookCashTargetPct,
       marketOutlookLabel: ctx.marketOutlookLabel,
       cashSharePct: ctx.cashSharePct,
@@ -900,6 +902,7 @@ function applyCashAwareBuyPrioritization(
     cashEquivalentBalance: number;
     investedAmount: number;
     useMarketRegimeCashTilt: boolean;
+    marketOutlookPrefersCash?: boolean;
     marketOutlookCashTargetPct?: number;
     rotationFundedSymbols?: Set<string>;
   }
@@ -919,7 +922,7 @@ function applyCashAwareBuyPrioritization(
   if (candidates.length === 0) return stocks;
 
   const cashEquivalentBalance = Math.max(0, options.cashEquivalentBalance);
-  const reserveCash = options.useMarketRegimeCashTilt && options.marketOutlookCashTargetPct != null
+  const reserveCash = options.useMarketRegimeCashTilt && options.marketOutlookPrefersCash === true && options.marketOutlookCashTargetPct != null
     ? Math.max(
         0,
         Math.min(
@@ -1047,13 +1050,14 @@ function derivePortfolioState(
     ...recalcCtx,
     traderModeEnabled: shortlistCtx.traderModeEnabled === true,
     useMarketRegimeCashTilt: shortlistCtx.useMarketRegimeCashTilt === true,
+    marketOutlookPrefersCash: shortlistCtx.marketOutlook?.preferCash === true,
     marketOutlookCashTargetPct: shortlistCtx.marketOutlook
       ? effectiveOutlookCashTargetPct(shortlistCtx.marketOutlook, {
           riskOn: shortlistCtx.marketOutlookCashTargetRiskOn ?? 10,
           neutral: shortlistCtx.marketOutlookCashTargetNeutral ?? 30,
-          elevated: shortlistCtx.marketOutlookCashTargetElevated ?? 50,
-          riskOff: shortlistCtx.marketOutlookCashTargetRiskOff ?? 70,
-          severe: shortlistCtx.marketOutlookCashTargetSevere ?? 90,
+          elevated: shortlistCtx.marketOutlookCashTargetElevated ?? 25,
+          riskOff: shortlistCtx.marketOutlookCashTargetRiskOff ?? 35,
+          severe: shortlistCtx.marketOutlookCashTargetSevere ?? 50,
         })
       : undefined,
     marketOutlookLabel: shortlistCtx.marketOutlook?.label,
@@ -1155,8 +1159,7 @@ function derivePortfolioState(
       ? preferredShortlistSymbols.has(stock.symbol)
       : true;
     const gatedRec = isShortlisted
-      ? raiseCashForMarketOutlookIfNeeded(
-          offloadHoldingOutsideShortlistIfNeeded(stock.recommendation, stock, {
+      ? offloadHoldingOutsideShortlistIfNeeded(stock.recommendation, stock, {
             enableRiskFilter: shortlistCtx.enableRiskFilter,
             limitWatchlistSize: shortlistCtx.limitWatchlistSize,
             diversifyShortlistBySector: shortlistCtx.diversifyShortlistBySector !== false,
@@ -1176,31 +1179,7 @@ function derivePortfolioState(
             marketOutlookCashTargetPct: outlookCtx.marketOutlookCashTargetPct,
             marketOutlookLabel: outlookCtx.marketOutlookLabel,
             allStocks: stocksWithRisk,
-          }, { sellOnlyLongTermQualified: recalcCtx.sellOnlyLongTermQualified }),
-          stock,
-          {
-            enableRiskFilter: shortlistCtx.enableRiskFilter,
-            limitWatchlistSize: shortlistCtx.limitWatchlistSize,
-            diversifyShortlistBySector: shortlistCtx.diversifyShortlistBySector !== false,
-            guideEtfShareByRisk: shortlistCtx.guideEtfShareByRisk,
-            etfShareMinPctLow: shortlistCtx.etfShareMinPctLow,
-            etfShareMaxPctLow: shortlistCtx.etfShareMaxPctLow,
-            etfShareMinPctMedium: shortlistCtx.etfShareMinPctMedium,
-            etfShareMaxPctMedium: shortlistCtx.etfShareMaxPctMedium,
-            etfShareMinPctHigh: shortlistCtx.etfShareMinPctHigh,
-            etfShareMaxPctHigh: shortlistCtx.etfShareMaxPctHigh,
-            riskAppetite: shortlistCtx.riskAppetite,
-            portfolioSize,
-            cashBalance: cashEquivalent,
-            cashSharePct: outlookCtx.cashSharePct,
-            useMarketRegimeCashTilt: outlookCtx.useMarketRegimeCashTilt,
-            marketOutlookPrefersCash: shortlistCtx.marketOutlook?.preferCash === true,
-            marketOutlookCashTargetPct: outlookCtx.marketOutlookCashTargetPct,
-            marketOutlookLabel: outlookCtx.marketOutlookLabel,
-            allStocks: stocksWithRisk,
-          },
-          { sellOnlyLongTermQualified: recalcCtx.sellOnlyLongTermQualified }
-        )
+          }, { sellOnlyLongTermQualified: recalcCtx.sellOnlyLongTermQualified })
       : undefined;
     return {
       ...stock,
@@ -1210,7 +1189,28 @@ function derivePortfolioState(
     };
   });
 
-  const rotated = applyLossRotationTowardShortlist(stocks, {
+  const cashRaised = applyOutlookCashRaise(stocks, {
+    enableRiskFilter: shortlistCtx.enableRiskFilter,
+    limitWatchlistSize: shortlistCtx.limitWatchlistSize,
+    diversifyShortlistBySector: shortlistCtx.diversifyShortlistBySector !== false,
+    guideEtfShareByRisk: shortlistCtx.guideEtfShareByRisk,
+    etfShareMinPctLow: shortlistCtx.etfShareMinPctLow,
+    etfShareMaxPctLow: shortlistCtx.etfShareMaxPctLow,
+    etfShareMinPctMedium: shortlistCtx.etfShareMinPctMedium,
+    etfShareMaxPctMedium: shortlistCtx.etfShareMaxPctMedium,
+    etfShareMinPctHigh: shortlistCtx.etfShareMinPctHigh,
+    etfShareMaxPctHigh: shortlistCtx.etfShareMaxPctHigh,
+    riskAppetite: shortlistCtx.riskAppetite,
+    portfolioSize,
+    cashBalance: cashEquivalent,
+    cashSharePct: outlookCtx.cashSharePct,
+    useMarketRegimeCashTilt: outlookCtx.useMarketRegimeCashTilt,
+    marketOutlookPrefersCash: shortlistCtx.marketOutlook?.preferCash === true,
+    marketOutlookCashTargetPct: outlookCtx.marketOutlookCashTargetPct,
+    marketOutlookLabel: outlookCtx.marketOutlookLabel,
+    allStocks: stocks,
+  }, { sellOnlyLongTermQualified: recalcCtx.sellOnlyLongTermQualified });
+  const rotated = applyLossRotationTowardShortlist(cashRaised, {
     limitWatchlistSize: shortlistCtx.limitWatchlistSize,
     enableRiskFilter: shortlistCtx.enableRiskFilter,
     riskAppetite: shortlistCtx.riskAppetite,
@@ -1244,6 +1244,7 @@ function derivePortfolioState(
     cashEquivalentBalance: cashEquivalent,
     investedAmount,
     useMarketRegimeCashTilt: outlookCtx.useMarketRegimeCashTilt === true,
+    marketOutlookPrefersCash: shortlistCtx.marketOutlook?.preferCash === true,
     marketOutlookCashTargetPct: outlookCtx.marketOutlookCashTargetPct,
     rotationFundedSymbols: rotated.rotationFundedSymbols,
   });
@@ -1336,9 +1337,9 @@ export const usePortfolioStore = create<State>()(
       useMarketRegimeCashTilt: false,
       marketOutlookCashTargetRiskOn: 10,
       marketOutlookCashTargetNeutral: 30,
-      marketOutlookCashTargetElevated: 50,
-      marketOutlookCashTargetRiskOff: 70,
-      marketOutlookCashTargetSevere: 90,
+      marketOutlookCashTargetElevated: 25,
+      marketOutlookCashTargetRiskOff: 35,
+      marketOutlookCashTargetSevere: 50,
       marketOutlook: null,
       traderModeEnabled: false,
       homeShowsAmountValues: true,

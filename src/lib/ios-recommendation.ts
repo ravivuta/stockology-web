@@ -255,6 +255,7 @@ export type IosRecOptions = {
   sellOnlyLongTermQualified?: boolean;
   useTraderMode?: boolean;
   useMarketRegimeCashTilt?: boolean;
+  pauseBuysForOutlook?: boolean;
   marketOutlookCashTargetPct?: number;
   marketOutlookLabel?: string;
   cashSharePct?: number;
@@ -2022,93 +2023,109 @@ function profitableOpenQuantityForCashRaise(stock: IosStockInput, currentPrice: 
  * prioritize (1) outside-shortlist sells, (2) low-upside sells, then (3) oversized trims.
  * For oversized shortlisted trims, use oldest profitable lots first.
  */
+export function applyOutlookCashRaise<T extends IosStockInput & { recommendation?: IosRecOut }>(
+  stocks: T[],
+  ctx: AddGateContext,
+  options?: { sellOnlyLongTermQualified?: boolean; nowMs?: number }
+): T[] {
+  if (ctx.useMarketRegimeCashTilt !== true || ctx.marketOutlookPrefersCash !== true) return stocks;
+  const targetPct = Number(ctx.marketOutlookCashTargetPct ?? 0);
+  const cashSharePct = Number(ctx.cashSharePct ?? 0);
+  if (!Number.isFinite(targetPct) || cashSharePct + 0.5 >= targetPct) return stocks;
+  const cash = Math.max(0, ctx.cashBalance ?? 0);
+  const invested = cashSharePct > 0.5 ? cash / (cashSharePct / 100) : Math.max(ctx.portfolioSize, cash);
+  let gap = Math.max(0, invested * (targetPct / 100) - cash);
+  if (gap <= 1) return stocks;
+
+  const next = stocks.map((stock) => ({ ...stock }));
+  const regimeLabel = ctx.marketOutlookLabel?.trim() || "current outlook";
+  const cashText = cashSharePct.toFixed(0);
+  const targetText = targetPct.toFixed(0);
+
+  const outside: number[] = [];
+  const oversized: number[] = [];
+  next.forEach((stock, index) => {
+    const rec = stock.recommendation;
+    if (!rec || stock.quantity <= 0 || stock.isETF === true) return;
+    if (rec.action === "SELL" || rec.action === "REDUCE") return;
+    const price = stock.lastPrice ?? 0;
+    const avg = stock.averageCost ?? 0;
+    if (price <= 0 || avg <= 0 || price <= avg) return;
+    if (options?.sellOnlyLongTermQualified) {
+      const oldest = getOldestTaxableGainLotDate(stock, price);
+      const now = options.nowMs ?? Date.now();
+      if (oldest && !isUnknownPurchaseDate(oldest) && now - oldest.getTime() <= 365 * DAY_MS) return;
+    }
+    const priceAbove = rec.movingAvg > 0 && price > rec.movingAvg;
+    if (holdingIsOutsideEnabledShortlistAndRisk(stock, ctx) && priceAbove) {
+      outside.push(index);
+      return;
+    }
+    const costBasis = stock.quantity * avg;
+    const positionShare = ctx.portfolioSize > 0 ? (stock.quantity * price) / ctx.portfolioSize : 0;
+    if (positionShare >= 0.12 || (stock.stockLimit > 0 && costBasis > stock.stockLimit)) oversized.push(index);
+  });
+  outside.sort((a, b) => (next[b].quantity * (next[b].lastPrice ?? 0)) - (next[a].quantity * (next[a].lastPrice ?? 0)));
+
+  for (const index of outside) {
+    if (gap <= 1) break;
+    const stock = next[index];
+    const rec = stock.recommendation;
+    if (!rec) continue;
+    next[index] = {
+      ...stock,
+      recommendation: {
+        ...rec,
+        action: "SELL",
+        comments: `Market outlook is ${regimeLabel}. Cash equivalents are ${cashText}% and the target is ${targetText}%. This holding is outside your shortlist and in profit, so sell it to rebuild cash. Selling stops once the target is reached.`,
+      },
+    };
+    gap -= Math.max(0, stock.quantity * (stock.lastPrice ?? 0));
+  }
+
+  for (const index of oversized) {
+    if (gap <= 1) break;
+    const stock = next[index];
+    const rec = stock.recommendation;
+    const price = stock.lastPrice ?? 0;
+    const avg = stock.averageCost ?? 0;
+    if (!rec || price <= avg) continue;
+    const costBasis = stock.quantity * avg;
+    const unrealizedGain = (price - avg) * stock.quantity;
+    const reduceEstimate = estimateReduceQty(price, costBasis, stock.stockLimit > 0 ? stock.stockLimit : Math.max(costBasis * 0.75, 1), stock.transactionLimit, unrealizedGain);
+    const profitableQty = profitableOpenQuantityForCashRaise(stock, price);
+    const maxQtyToLimit = stock.stockLimit > 0 ? Math.max(0, costBasis - stock.stockLimit) / Math.max(price, 0.0001) : reduceEstimate;
+    const affordable = Math.floor(gap / Math.max(price, 0.0001));
+    const reduceQty = Math.min(reduceEstimate, profitableQty, maxQtyToLimit > 0 ? maxQtyToLimit : reduceEstimate, affordable);
+    if (reduceQty <= 0.1) continue;
+    const proceeds = reduceQty * price;
+    const oldest = profitableOpenLotsForCashRaise(stock, price)[0];
+    const positionShare = ctx.portfolioSize > 0 ? (stock.quantity * price) / ctx.portfolioSize : 0;
+    const gainText = (((price - avg) / avg) * 100).toFixed(1);
+    next[index] = {
+      ...stock,
+      recommendation: {
+        ...rec,
+        action: "REDUCE",
+        comments: `Market outlook is ${regimeLabel}. Cash equivalents are ${cashText}% and the target is ${targetText}%. This is a larger position (~${(positionShare * 100).toFixed(0)}% of portfolio) with +${gainText}% gain, so trim ${formatShareCount(reduceQty)} shares to rebuild cash while keeping exposure. Sell oldest profitable lots first (starting ${oldest ? formatLotDate(oldest) : "missing date"}).`,
+      },
+    };
+    gap -= proceeds;
+  }
+  return next;
+}
+
 export function raiseCashForMarketOutlookIfNeeded<T extends IosRecOut>(
   rec: T | undefined,
   stock: IosStockInput,
   ctx: AddGateContext,
   options?: { sellOnlyLongTermQualified?: boolean; nowMs?: number }
 ): T | undefined {
-  if (!rec || stock.quantity <= 0 || stock.isETF === true) return rec;
-  if (rec.action === "SELL" || rec.action === "REDUCE") return rec;
-  if (stock.averageCost <= 0 || (stock.lastPrice ?? 0) <= 0) return rec;
-
-  const marketTiltOn = ctx.useMarketRegimeCashTilt === true && ctx.marketOutlookPrefersCash === true;
-  const targetPct = Number(ctx.marketOutlookCashTargetPct ?? 0);
-  const hasTarget = Number.isFinite(targetPct) && targetPct > 0;
-  if (!marketTiltOn || !hasTarget) return rec;
-
-  const currentPrice = stock.lastPrice ?? 0;
-  const avgCost = stock.averageCost;
-  const unrealizedGain = (currentPrice - avgCost) * stock.quantity;
-  if (unrealizedGain <= 0) return rec;
-
-  if (options?.sellOnlyLongTermQualified) {
-    const oldest = getOldestTaxableGainLotDate(stock, currentPrice);
-    const now = options.nowMs ?? Date.now();
-    if (oldest && !isUnknownPurchaseDate(oldest) && now - oldest.getTime() <= 365 * DAY_MS) {
-      return rec;
-    }
-  }
-
-  const cashSharePct =
-    Number.isFinite(ctx.cashSharePct ?? Number.NaN)
-      ? Math.max(0, Number(ctx.cashSharePct))
-      : (ctx.portfolioSize > 0 ? ((ctx.cashBalance ?? 0) / ctx.portfolioSize) * 100 : 100);
-  if (cashSharePct + 0.5 >= targetPct) return rec;
-
-  const regimeLabel = ctx.marketOutlookLabel?.trim() || "current outlook";
-  const targetText = targetPct.toFixed(0);
-  const cashText = cashSharePct.toFixed(0);
-  const upside = upsidePct(stock);
-  const outside = holdingIsOutsideEnabledShortlistAndRisk(stock, ctx);
-  const priceAboveBuySma = rec.movingAvg > 0 && currentPrice > rec.movingAvg;
-
-  if (outside && priceAboveBuySma) {
-    return {
-      ...rec,
-      action: "SELL",
-      comments: `Market outlook is ${regimeLabel}. Cash equivalents are ${cashText}% and the target is ${targetText}%. This holding is outside your shortlist and in profit, so it is a good candidate to sell and rebuild cash equivalents.`,
-    };
-  }
-
-  if (upside < 15 && priceAboveBuySma) {
-    return {
-      ...rec,
-      action: "SELL",
-      comments: `Market outlook is ${regimeLabel}. Cash equivalents are ${cashText}% and the target is ${targetText}%. Estimated upside is only ${upside.toFixed(1)}%, so selling can help rebuild cash equivalents with limited opportunity cost.`,
-    };
-  }
-
-  const costBasis = stock.quantity * avgCost;
-  const stockLimit = stock.stockLimit > 0 ? stock.stockLimit : 0;
-  const positionShare = ctx.portfolioSize > 0 ? (stock.quantity * currentPrice) / ctx.portfolioSize : 0;
-  const isLargeHolding = positionShare >= 0.12 || (stockLimit > 0 && costBasis > stockLimit);
-  if (!isLargeHolding || currentPrice <= avgCost) return rec;
-
-  const reduceEstimate = estimateReduceQty(
-    currentPrice,
-    costBasis,
-    stockLimit > 0 ? stockLimit : Math.max(costBasis * 0.75, 1),
-    stock.transactionLimit,
-    unrealizedGain
+  const book = (ctx.allStocks.length > 0 ? ctx.allStocks : [stock]).map((item) =>
+    item.symbol === stock.symbol ? { ...item, recommendation: rec } : { ...item, recommendation: undefined }
   );
-  if (reduceEstimate <= 0) return rec;
-
-  const profitableQty = profitableOpenQuantityForCashRaise(stock, currentPrice);
-  if (profitableQty <= 1e-6) return rec;
-  const maxQtyToLimit = stockLimit > 0 ? Math.max(0, costBasis - stockLimit) / Math.max(currentPrice, 0.0001) : reduceEstimate;
-  const reduceQty = Math.min(reduceEstimate, profitableQty, maxQtyToLimit > 0 ? maxQtyToLimit : reduceEstimate);
-  if (reduceQty <= 0.1) return rec;
-
-  const oldestProfitable = profitableOpenLotsForCashRaise(stock, currentPrice)[0];
-  const oldestText = oldestProfitable ? formatLotDate(oldestProfitable) : "missing date";
-  const shareText = (positionShare * 100).toFixed(0);
-  const gainText = avgCost > 0 ? (((currentPrice - avgCost) / avgCost) * 100).toFixed(1) : "0.0";
-  return {
-    ...rec,
-    action: "REDUCE",
-    comments: `Market outlook is ${regimeLabel}. Cash equivalents are ${cashText}% and the target is ${targetText}%. This is a larger position (~${shareText}% of portfolio) with +${gainText}% gain, so trim ${formatShareCount(reduceQty)} shares to rebuild cash while keeping exposure. Sell oldest profitable lots first (starting ${oldestText}).`,
-  };
+  const raised = applyOutlookCashRaise(book, ctx, options);
+  return (raised.find((item) => item.symbol === stock.symbol)?.recommendation as T | undefined) ?? rec;
 }
 
 /** Mirrors iOS `Stock.stockRiskAllocation`. */
@@ -2772,6 +2789,7 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
     sellOnlyLongTermQualified = false,
     useTraderMode = false,
     useMarketRegimeCashTilt = false,
+    pauseBuysForOutlook = false,
     marketOutlookCashTargetPct,
     marketOutlookLabel,
     cashSharePct,
@@ -3089,19 +3107,9 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
       }
     }
 
-    if (useMarketRegimeCashTilt && (marketOutlookCashTargetPct == null || !marketOutlookLabel)) {
-      return {
-        action: numStock === 0 ? "WAIT_BUY" : "WAIT_ADD",
-        comments:
-          "Market outlook is updating. New buys are paused until the current cash-equivalent target is available.",
-        nextBuyPrice,
-        movingAvg,
-        expectedReturnPct,
-      };
-    }
-
     if (
       useMarketRegimeCashTilt &&
+      pauseBuysForOutlook &&
       marketOutlookLabel &&
       marketOutlookCashTargetPct != null &&
       (cashSharePct ?? 100) + 0.5 < marketOutlookCashTargetPct

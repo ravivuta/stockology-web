@@ -65,23 +65,23 @@ function deriveMarketRegimeNowcast(
   const mildlyExtended = (spyVsSma200Pct ?? -100) >= 3 || (iwmVsSma200Pct ?? -100) >= 3;
   const easeDefensive = oversoldRecovery || thrustBounce;
 
-  if (macroScore <= 20) return { regime: "risk_off", cashTargetPct: 90 };
+  if (macroScore <= 20) return { regime: "risk_off", cashTargetPct: 50 };
   if (macroScore <= 35 || (macroScore <= 45 && overextended)) {
     return easeDefensive
-      ? { regime: "elevated", cashTargetPct: 50 }
-      : { regime: "risk_off", cashTargetPct: 70 };
+      ? { regime: "elevated", cashTargetPct: 25 }
+      : { regime: "risk_off", cashTargetPct: 35 };
   }
   if (deepDrawdown) {
     return easeDefensive
-      ? { regime: "elevated", cashTargetPct: 50 }
-      : { regime: "risk_off", cashTargetPct: 70 };
+      ? { regime: "elevated", cashTargetPct: 25 }
+      : { regime: "risk_off", cashTargetPct: 35 };
   }
   if (overextended) {
-    return { regime: "elevated", cashTargetPct: 50 };
+    return { regime: "elevated", cashTargetPct: 25 };
   }
   if (macroScore <= 50 || (macroScore < 55 && mildlyExtended)) {
     if (oversoldRecovery && macroScore >= 45) return { regime: "neutral", cashTargetPct: 30 };
-    return { regime: "elevated", cashTargetPct: 50 };
+    return { regime: "elevated", cashTargetPct: 25 };
   }
   if (macroScore >= 65 || (oversoldRecovery && macroScore >= 55)) {
     return { regime: "risk_on", cashTargetPct: 10 };
@@ -200,10 +200,10 @@ async function applyIntradayMarketOutlookNowcast(
     : nowcast.regime === "risk_on"
       ? "Macro news is supportive and indexes are not stretched vs the 200-day average — or a confirmed oversold RSI reversal has turned up."
       : nowcast.regime === "neutral"
-        ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
+        ? "Signals are mixed. Buys continue, and holdings are not sold to reach this cash target."
         : nowcast.regime === "elevated"
-          ? "Macro news is only mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. Prefer cash; a bounce while stretched does not flip this to buy."
-          : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply — prioritize cash over new buys.";
+          ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. The cash target is a guide only — buys continue and holdings are not sold to reach it."
+          : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
 
   return {
     ...snapshot,
@@ -211,7 +211,7 @@ async function applyIntradayMarketOutlookNowcast(
     cashTargetPct: nowcast.cashTargetPct,
     label,
     explanation,
-    preferCash: !snapshot.stale && (nowcast.regime === "elevated" || nowcast.regime === "risk_off"),
+    preferCash: !snapshot.stale && nowcast.regime === "risk_off",
     influences: [indexHighlight, rsiHighlight, ...retainedInfluences],
   };
 }
@@ -234,10 +234,10 @@ export function effectiveOutlookCashTargetPct(
       : outlook.regime === "neutral"
         ? 30
         : outlook.regime === "elevated"
-          ? 50
+          ? 25
           : severe
-            ? 90
-            : 70;
+            ? 50
+            : 35;
   return value;
 }
 
@@ -286,10 +286,10 @@ export function mapMarketOutlookRow(row: Record<string, unknown>): MarketOutlook
     : regimeRaw === "risk_on"
       ? "Macro news looks supportive, and/or index RSI shows an oversold bottom turning up — conditions favor buying again."
       : regimeRaw === "neutral"
-        ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
+        ? "Signals are mixed. Buys continue, and holdings are not sold to reach this cash target."
         : regimeRaw === "elevated"
-          ? "Macro news and/or a high S&P 500 or Russell 2000 vs its long-term average suggest holding more cash. An RSI recovery can ease this."
-          : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply — prioritize cash over new buys.";
+          ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. The cash target is a guide only — buys continue and holdings are not sold to reach it."
+          : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
   const highlights = highlightsOf(row.highlights);
   const news = highlights
     .filter((line) => line.startsWith("NewsScore:"))
@@ -310,7 +310,7 @@ export function mapMarketOutlookRow(row: Record<string, unknown>): MarketOutlook
     label,
     backdrop,
     explanation,
-    preferCash: !stale && (regimeRaw === "elevated" || regimeRaw === "risk_off"),
+    preferCash: !stale && regimeRaw === "risk_off",
     stale,
     influences: [...news, ...indexes, ...factors],
   };

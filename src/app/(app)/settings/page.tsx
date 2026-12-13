@@ -1011,7 +1011,7 @@ function SettingsInner() {
                   </label>
                   {useMarketRegimeCashTilt && premiumFeatures ? (
                     <p className="mt-1 text-[10px] leading-snug text-subtle">
-                      Bullish 10% · Mildly bullish 30% · Neutral 50% · Mildly bearish 70% · Strongly bearish 90%
+                      Bullish 10% · Mildly bullish 30% · Neutral 25% · Mildly bearish 35% · Strongly bearish 50%. Only the bearish outlooks pause buys or raise cash.
                     </p>
                   ) : null}
                 </div>

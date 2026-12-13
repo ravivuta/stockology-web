@@ -18,7 +18,7 @@ import {
   sentimentLabelForScore,
   applyLossRotationTowardShortlist,
   offloadHoldingOutsideShortlistIfNeeded,
-  raiseCashForMarketOutlookIfNeeded,
+  applyOutlookCashRaise,
 } from "@/lib/ios-recommendation";
 import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { effectiveOutlookCashTargetPct } from "@/lib/market-outlook";
@@ -547,6 +547,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       openLots: lotSummary.openLots,
       soldLots: lotSummary.soldLots,
       useMarketRegimeCashTilt: marketTiltOn,
+      pauseBuysForOutlook: marketOutlook?.preferCash === true,
       marketOutlookCashTargetPct,
       marketOutlookLabel: marketOutlook?.label,
       cashSharePct,
@@ -572,14 +573,14 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       gateCtx,
       { sellOnlyLongTermQualified }
     );
-    const gatedRec = raiseCashForMarketOutlookIfNeeded(
-      outsideShortlistAdjusted,
-      stock,
+    const raisedBook = applyOutlookCashRaise(
+      stocks.map((item) => (item.symbol === stock.symbol ? { ...item, recommendation: outsideShortlistAdjusted } : item)),
       gateCtx,
       { sellOnlyLongTermQualified }
     );
+    const gatedRec = raisedBook.find((item) => item.symbol === stock.symbol)?.recommendation ?? outsideShortlistAdjusted;
     const rotated = applyLossRotationTowardShortlist(
-      stocks.map((item) => (item.symbol === stock.symbol ? { ...item, recommendation: gatedRec } : item)),
+      raisedBook.map((item) => (item.symbol === stock.symbol ? { ...item, recommendation: gatedRec } : item)),
       {
         limitWatchlistSize,
         enableRiskFilter,

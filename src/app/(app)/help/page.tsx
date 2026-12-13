@@ -132,12 +132,12 @@ const SECTIONS: Section[] = [
   {
     category: "signals",
     title: "Market outlook (indexes + macro)",
-    body: "Premium, and available in both Investing modes. Built from the S&P 500 and Russell 2000 versus their 200-day averages, index RSI(14), and a macro news score. Labels are Bullish, Mildly bullish, Neutral, Mildly bearish, and Strongly bearish. Cash-equivalent targets are fixed at 10%, 30%, 50%, 70%, and 90%. Turning Use market outlook off hides it from recommendations and does not turn company AI news on or off.",
+    body: "Premium, and available in both Investing modes. Built from the S&P 500 and Russell 2000 versus their 200-day averages, index RSI(14), and a macro news score. Labels are Bullish, Mildly bullish, Neutral, Mildly bearish, and Strongly bearish. Cash-equivalent targets are fixed at 10%, 30%, 25%, 35%, and 50%. Turning Use market outlook off hides it from recommendations and does not turn company AI news on or off.",
   },
   {
     category: "signals",
     title: "How market outlook changes recommendations",
-    body: "When Use market outlook is on, new BUY/ADD can pause while cash equivalents (cash plus fixed income) are below that outlook’s cash target. Once cash equivalents are at the target, buys can proceed under the usual gates. While below the target, the app may suggest selective cash-equivalent-building SELL or REDUCE actions. It does not force sells on shortlisted core names just to hit the target. Off, outlook does not change actions.",
+    body: "When Use market outlook is on, new BUY/ADD pause only while the outlook is Mildly bearish or Strongly bearish and cash equivalents are below that target. Neutral does not pause buys or force sells. In a bearish outlook the app sells profitable holdings outside the shortlist until the cash gap is filled, then may trim an oversized holding. It does not sell a shortlisted name just because one-year upside is low.",
   },
   {
     category: "stock-detail",

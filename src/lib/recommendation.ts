@@ -20,6 +20,7 @@ export type BuildRecommendationOptions = Pick<IosRecOptions, "closes"> & {
   rsiMinRisingDays?: number;
   sellOnlyLongTermQualified?: boolean;
   useMarketRegimeCashTilt?: boolean;
+  pauseBuysForOutlook?: boolean;
   marketOutlookCashTargetPct?: number;
   marketOutlookLabel?: string;
   cashSharePct?: number;
@@ -56,6 +57,7 @@ export function buildRecommendation(stock: RecInput, options?: BuildRecommendati
       sellOnlyLongTermQualified: options?.sellOnlyLongTermQualified ?? false,
       useTraderMode: options?.useTraderMode ?? false,
       useMarketRegimeCashTilt: options?.useMarketRegimeCashTilt ?? false,
+      pauseBuysForOutlook: options?.pauseBuysForOutlook ?? false,
       marketOutlookCashTargetPct: options?.marketOutlookCashTargetPct,
       marketOutlookLabel: options?.marketOutlookLabel,
       cashSharePct: options?.cashSharePct,
