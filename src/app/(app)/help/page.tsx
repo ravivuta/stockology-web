@@ -77,7 +77,7 @@ const SECTIONS: Section[] = [
   {
     category: "portfolio",
     title: "Transaction Limit",
-    body: "Maximum dollars per individual buy/sell. ETFs use 10% of Stock Limit. Stocks use 25% of Stock Limit, or 18% when market cap is under $10B or beta is 1.5+, or 15% when cap is under $2B or beta is 2.0+.",
+    body: "Maximum dollars per individual buy/sell. ETFs use 25% of Stock Limit. Stocks use 25% of Stock Limit, or 18% when market cap is under $10B or beta is 1.5+, or 15% when cap is under $2B or beta is 2.0+.",
   },
   {
     category: "portfolio",

@@ -435,6 +435,7 @@ type RecalcContext = {
   cashSharePct?: number;
   retirementAvailableCash?: number;
   lotsBySymbol: Record<string, { open: TradeLot[]; sold: SoldLot[] }>;
+  escalatingSymbols?: Set<string>;
 };
 
 type ShortlistContext = Pick<State, "riskAppetite" | "enableRiskFilter" | "limitWatchlistSize" | "diversifyShortlistBySector" | "guideEtfShareByRisk" | "etfShareMinPctLow" | "etfShareMaxPctLow" | "etfShareMinPctMedium" | "etfShareMaxPctMedium" | "etfShareMinPctHigh" | "etfShareMaxPctHigh" | "marketOutlookCashTargetRiskOn" | "marketOutlookCashTargetNeutral" | "marketOutlookCashTargetElevated" | "marketOutlookCashTargetRiskOff" | "marketOutlookCashTargetSevere" | "traderModeEnabled"> & {
@@ -854,6 +855,10 @@ function recalcHolding(
       rsiHysteresisPoints: 5,
       rsiMinRisingDays: 2,
       sellOnlyLongTermQualified: ctx.sellOnlyLongTermQualified,
+      escalatingEntry:
+        next.isETF === true ||
+        next.includeInShortlist === true ||
+        ctx.escalatingSymbols?.has(next.symbol) === true,
       retirementAvailableCash: ctx.retirementAvailableCash,
       openLots: lots.open,
       soldLots: lots.sold,
@@ -1058,6 +1063,20 @@ function derivePortfolioState(
       holdingsCostBasis
     ),
     retirementAvailableCash: retirementCashAvailable(recalcCtx.lotsBySymbol),
+    escalatingSymbols: preferredSymbolsForShortlistIndicator(stocksWithLimits, {
+      limitWatchlistSize: shortlistCtx.limitWatchlistSize,
+      enableRiskFilter: shortlistCtx.enableRiskFilter,
+      riskAppetite: shortlistCtx.riskAppetite,
+      portfolioSize,
+      diversifyShortlistBySector: shortlistCtx.diversifyShortlistBySector !== false,
+      guideEtfShareByRisk: shortlistCtx.guideEtfShareByRisk,
+      etfShareMinPctLow: shortlistCtx.etfShareMinPctLow,
+      etfShareMaxPctLow: shortlistCtx.etfShareMaxPctLow,
+      etfShareMinPctMedium: shortlistCtx.etfShareMinPctMedium,
+      etfShareMaxPctMedium: shortlistCtx.etfShareMaxPctMedium,
+      etfShareMinPctHigh: shortlistCtx.etfShareMinPctHigh,
+      etfShareMaxPctHigh: shortlistCtx.etfShareMaxPctHigh,
+    }),
   };
   const recalcedStocks = stocksWithLimits.map((s) => recalcHolding(s, outlookCtx));
 
@@ -1218,7 +1237,7 @@ function derivePortfolioState(
           const stockSlotLimit = Math.max(0, portfolioSize) / Math.max(idealWatchlistSize, 1);
           const shareLimit = Math.max(0, portfolioSize) * etfMinRatio / etfCount;
           const stockLimit = Math.max(stockSlotLimit * slotsPerEtf, shareLimit);
-          return { ...stock, stockLimit, transactionLimit: stockLimit * 0.1 };
+          return { ...stock, stockLimit, transactionLimit: stockLimit * 0.25 };
         })
       : rotated.stocks;
   const budgetedStocks = applyCashAwareBuyPrioritization(minShareStocks, {

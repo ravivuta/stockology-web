@@ -259,6 +259,7 @@ export type IosRecOptions = {
   marketOutlookLabel?: string;
   cashSharePct?: number;
   retirementAvailableCash?: number;
+  escalatingEntry?: boolean;
 };
 
 export type WashSaleInfo = {
@@ -2156,14 +2157,14 @@ export function calculateTradingLimits(
     const reservedSlots = concentratedEtfSlotMultiplier(etfConcentrationFactor);
     const shareLimit = Math.max(0, portfolioSize) * etfMinPortfolioRatio / etfCount;
     const stockLimit = Math.max(baseStockLimit * reservedSlots, shareLimit);
-    return { stockLimit, transactionLimit: stockLimit * 0.1 };
+    return { stockLimit, transactionLimit: stockLimit * 0.25 };
   }
 
   let riskMultiplier = 1;
   let transactionFraction = 0.25;
   if (isETF === true) {
     riskMultiplier = 10 * Math.max(1, etfConcentrationFactor);
-    transactionFraction = 0.1;
+    transactionFraction = 0.25;
   } else {
     const allocation = stockRiskAllocation(marketCap, beta);
     riskMultiplier = allocation.multiplier;
@@ -2740,6 +2741,20 @@ export function scoreBreakdownRows(stock: IosStockInput): {
   };
 }
 
+function scaledEntryShares(
+  transactionLimit: number,
+  priorPurchases: number,
+  costBasis: number,
+  stockLimit: number,
+  price: number,
+  escalating: boolean
+): number {
+  const factor = !escalating ? 1 : priorPurchases <= 0 ? 0.75 : priorPurchases === 1 ? 1 : 1.25;
+  const room = Math.max(0, 2 * stockLimit - costBasis);
+  const budget = Math.min(transactionLimit * factor, room);
+  return Math.round(budget / Math.max(price, 0.0001));
+}
+
 export function computeIosRecommendation(stock: IosStockInput, options: IosRecOptions = {}): IosRecOut {
   const {
     closes = [],
@@ -2761,6 +2776,7 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
     marketOutlookLabel,
     cashSharePct,
     retirementAvailableCash = 0,
+    escalatingEntry = false,
   } = options;
 
   const currentPrice = stock.lastPrice ?? 0;
@@ -3103,7 +3119,7 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
       washSaleRetirementNote ? `${comment} ${washSaleRetirementNote}` : comment;
 
     if (numStock === 0) {
-      const suggestedShares = washSaleSuggestedShares ?? Math.round(transactionLimit / currentPrice);
+      const suggestedShares = washSaleSuggestedShares ?? scaledEntryShares(transactionLimit, numberPurchases, costBasis, stockLimit, currentPrice, escalatingEntry || stock.isETF === true || stock.includeInShortlist === true);
       return {
         action: "BUY",
           comments: withWashSaleNote(`Buy ${suggestedShares.toFixed(0)} stocks. Current price is below ${actualSmaPeriod.toFixed(0)} day moving avg ${formatCurrency(movingAvg)}`),
@@ -3123,7 +3139,7 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
       };
     }
 
-    const addQty = washSaleSuggestedShares ?? Math.round(transactionLimit / currentPrice);
+    const addQty = washSaleSuggestedShares ?? scaledEntryShares(transactionLimit, numberPurchases, costBasis, stockLimit, currentPrice, escalatingEntry || stock.isETF === true || stock.includeInShortlist === true);
     return {
       action: "ADD",
       comments: withWashSaleNote(`Add ${addQty.toFixed(0)} stocks. Current price is below next target buy price ${formatCurrency(nextBuyPrice)}`),
