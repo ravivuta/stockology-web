@@ -1673,7 +1673,7 @@ export function shortlistCapacityDiagnostics(
   );
   const etfPenaltySlots = effectiveETFCount * etfPenaltyMultiplier;
   const etfMinTargetRatio = rangeForFactor.min / 100;
-  const crowdingCapRatio = Math.max(ETF_SHARE_HARD_CAP_RATIO, etfMaxTargetRatio);
+  const crowdingCapRatio = etfMaxTargetRatio;
   const targetStockSlots = Math.max(
     0,
     idealWatchlistSize - cappedEtfPenaltySlots(etfPenaltySlots, idealWatchlistSize, crowdingCapRatio)
