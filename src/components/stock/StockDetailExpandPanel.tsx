@@ -1304,6 +1304,29 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   {stock.name}
                 </span>
               ) : null}
+              {shortlistHeartCanToggle ? (
+                <button
+                  type="button"
+                  className={cn(
+                    "ml-auto flex max-w-[14rem] flex-col items-end self-center text-right font-medium text-blue-600 hover:underline dark:text-blue-400",
+                    dense ? "text-[11px]" : "text-xs"
+                  )}
+                  onClick={() => setShortlistConfirmOpen(true)}
+                >
+                  <span>
+                    {includeInShortlist || (autoShortlistedByRank && !excludedFromRankedShortlist)
+                      ? "Unpin this stock"
+                      : "Pin this stock"}
+                  </span>
+                  <span className={cn("font-normal", dense ? "text-[10px]" : "text-[11px]")}>
+                    {includeInShortlist && autoShortlistedByRank
+                      ? "Removes the manual pin. Risk and score still keep it shortlisted."
+                      : includeInShortlist || (autoShortlistedByRank && !excludedFromRankedShortlist)
+                        ? "Takes it off the shortlist."
+                        : "Pinning adds it to the shortlist."}
+                  </span>
+                </button>
+              ) : null}
             </div>
             <div className={cn("mt-2 flex items-start gap-3", dense ? "mt-2 flex-col" : "sm:gap-4")}>
               <div className="space-y-2">
