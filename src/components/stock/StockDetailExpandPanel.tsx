@@ -1314,8 +1314,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   onClick={() => setShortlistConfirmOpen(true)}
                 >
                   {includeInShortlist || (autoShortlistedByRank && !excludedFromRankedShortlist)
-                    ? "Remove from shortlist"
-                    : "Shortlist this stock"}
+                    ? "Remove"
+                    : "Shortlist"}
                 </button>
               ) : null}
             </div>
