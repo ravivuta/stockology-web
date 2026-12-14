@@ -573,12 +573,12 @@ export function globalSettingsFromStore(store: {
     diversifyShortlistBySector: store.diversifyShortlistBySector,
     guideEtfShareByRisk: store.guideEtfShareByRisk,
     etfShareMinPctLow: store.etfShareMinPctLow,
-    etfShareMaxPctLow: etfShareCeilingPct("Low"),
+    etfShareMaxPctLow: store.etfShareMaxPctLow,
     etfShareMinPct: store.etfShareMinPctMedium,
     etfShareMinPctMedium: store.etfShareMinPctMedium,
-    etfShareMaxPctMedium: etfShareCeilingPct("Medium"),
+    etfShareMaxPctMedium: store.etfShareMaxPctMedium,
     etfShareMinPctHigh: store.etfShareMinPctHigh,
-    etfShareMaxPctHigh: etfShareCeilingPct("High"),
+    etfShareMaxPctHigh: store.etfShareMaxPctHigh,
     timezone: store.timezone,
     region: store.region,
   };
@@ -777,20 +777,23 @@ export function patchFromCloudGlobalSettings(
   if (cloud.guideEtfShareByRisk != null && cloud.guideEtfShareByRisk !== current.guideEtfShareByRisk) {
     patch.guideEtfShareByRisk = cloud.guideEtfShareByRisk;
   }
-  const targetedEtfMin = cloud.etfShareMinPct ?? cloud.etfShareMinPctMedium;
-  if (targetedEtfMin != null && numbersDiffer(current.etfShareMinPctMedium, targetedEtfMin)) {
-    patch.etfShareMinPctLow = targetedEtfMin;
-    patch.etfShareMinPctMedium = targetedEtfMin;
-    patch.etfShareMinPctHigh = targetedEtfMin;
-  }
-  if (cloud.etfShareMinPct == null && cloud.etfShareMinPctLow != null && numbersDiffer(current.etfShareMinPctLow, cloud.etfShareMinPctLow)) {
+  if (cloud.etfShareMinPctLow != null && numbersDiffer(current.etfShareMinPctLow, cloud.etfShareMinPctLow)) {
     patch.etfShareMinPctLow = cloud.etfShareMinPctLow;
+  }
+  if (cloud.etfShareMaxPctLow != null && numbersDiffer(current.etfShareMaxPctLow, cloud.etfShareMaxPctLow)) {
+    patch.etfShareMaxPctLow = cloud.etfShareMaxPctLow;
   }
   if (cloud.etfShareMinPctMedium != null && numbersDiffer(current.etfShareMinPctMedium, cloud.etfShareMinPctMedium)) {
     patch.etfShareMinPctMedium = cloud.etfShareMinPctMedium;
   }
+  if (cloud.etfShareMaxPctMedium != null && numbersDiffer(current.etfShareMaxPctMedium, cloud.etfShareMaxPctMedium)) {
+    patch.etfShareMaxPctMedium = cloud.etfShareMaxPctMedium;
+  }
   if (cloud.etfShareMinPctHigh != null && numbersDiffer(current.etfShareMinPctHigh, cloud.etfShareMinPctHigh)) {
     patch.etfShareMinPctHigh = cloud.etfShareMinPctHigh;
+  }
+  if (cloud.etfShareMaxPctHigh != null && numbersDiffer(current.etfShareMaxPctHigh, cloud.etfShareMaxPctHigh)) {
+    patch.etfShareMaxPctHigh = cloud.etfShareMaxPctHigh;
   }
   if (cloud.timezone && cloud.timezone !== current.timezone) {
     patch.timezone = cloud.timezone;

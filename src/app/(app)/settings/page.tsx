@@ -21,6 +21,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { appCtaButton } from "@/lib/appCtaClasses";
 import {
+  ETF_SHARE_GUIDANCE_DEFAULTS,
   recommendedWatchlistSize,
 } from "@/lib/ios-recommendation";
 import { formatCurrency } from "@/lib/numberFormat";
@@ -152,6 +153,47 @@ function SettingSlider({
   );
 }
 
+function EtfRangeSlider({
+  minValue,
+  maxValue,
+  onChange,
+}: {
+  minValue: number;
+  maxValue: number;
+  onChange: (min: number, max: number) => void;
+}) {
+  const setMin = (next: number) => onChange(Math.min(next, maxValue), maxValue);
+  const setMax = (next: number) => onChange(minValue, Math.max(next, minValue));
+  return (
+    <div>
+      <span className="flex items-center justify-between gap-3">
+        <FieldLabel>Range</FieldLabel>
+        <span className="text-xs font-semibold tabular-nums text-foreground">
+          {minValue}–{maxValue}%
+        </span>
+      </span>
+      <div className="relative mt-2 h-6">
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={minValue}
+          onChange={(event) => setMin(Number(event.target.value))}
+          className="pointer-events-none absolute inset-x-0 top-1 w-full accent-primary [&::-webkit-slider-thumb]:pointer-events-auto"
+        />
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={maxValue}
+          onChange={(event) => setMax(Number(event.target.value))}
+          className="pointer-events-none absolute inset-x-0 top-1 w-full accent-primary [&::-webkit-slider-thumb]:pointer-events-auto"
+        />
+      </div>
+    </div>
+  );
+}
+
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return <span className="mb-0.5 block text-xs font-medium text-foreground">{children}</span>;
 }
@@ -169,7 +211,12 @@ function SettingsInner() {
   const limitWatchlistSize = usePortfolioStore((s) => s.limitWatchlistSize);
   const diversifyShortlistBySector = usePortfolioStore((s) => s.diversifyShortlistBySector);
   const guideEtfShareByRisk = usePortfolioStore((s) => s.guideEtfShareByRisk);
+  const etfShareMinPctLow = usePortfolioStore((s) => s.etfShareMinPctLow);
+  const etfShareMaxPctLow = usePortfolioStore((s) => s.etfShareMaxPctLow);
   const etfShareMinPctMedium = usePortfolioStore((s) => s.etfShareMinPctMedium);
+  const etfShareMaxPctMedium = usePortfolioStore((s) => s.etfShareMaxPctMedium);
+  const etfShareMinPctHigh = usePortfolioStore((s) => s.etfShareMinPctHigh);
+  const etfShareMaxPctHigh = usePortfolioStore((s) => s.etfShareMaxPctHigh);
   const etfProfitTarget = usePortfolioStore((s) => s.etfProfitTarget);
   const stockProfitTarget = usePortfolioStore((s) => s.stockProfitTarget);
   const useAISentimentForRecommendations = usePortfolioStore((s) => s.useAISentimentForRecommendations);
@@ -888,7 +935,18 @@ function SettingsInner() {
                       <FieldLabel>Investment Risk Appetite</FieldLabel>
                       <select
                         value={riskAppetite}
-                        onChange={(e) => persistSettingsPatch({ riskAppetite: e.target.value as "Low" | "Medium" | "High" })}
+                        onChange={(e) => {
+                          const risk = e.target.value as "Low" | "Medium" | "High";
+                          const range = ETF_SHARE_GUIDANCE_DEFAULTS[risk];
+                          persistSettingsPatch({
+                            riskAppetite: risk,
+                            ...(risk === "Low"
+                              ? { etfShareMinPctLow: range.min, etfShareMaxPctLow: range.max }
+                              : risk === "High"
+                                ? { etfShareMinPctHigh: range.min, etfShareMaxPctHigh: range.max }
+                                : { etfShareMinPctMedium: range.min, etfShareMaxPctMedium: range.max }),
+                          });
+                        }}
                         className={cn(inputClass, "cursor-pointer")}
                       >
                         <option value="Low">Low</option>
@@ -912,25 +970,35 @@ function SettingsInner() {
                   <span>
                     <span className="block text-[12px] font-medium leading-snug text-foreground">Targeted ETF share</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      One ETF percent for every risk level. When shortlist limiting is on, ETFs take the slots that percent needs (at least 3 each). Only the remaining slots go to stocks that pass the risk filter and rank by score.
+                      Min is the ETF share to build toward. Max is how much of the shortlist ETFs can take. Changing risk resets this range: Low 50–75%, Medium 25–50%, High 0–25%.
                     </span>
                   </span>
                 </label>
                 {guideEtfShareByRisk ? (
                   <div className="mt-2 border-t border-border/70 pt-2 dark:border-white/[0.08]">
-                    <SettingSlider
-                      label="Target"
-                      min={0}
-                      max={100}
-                      value={etfShareMinPctMedium}
-                      suffix="%"
-                      onChange={(next) => {
-                        const value = Math.round(Math.min(100, Math.max(0, next)));
-                        persistSettingsPatch({
-                          etfShareMinPctLow: value,
-                          etfShareMinPctMedium: value,
-                          etfShareMinPctHigh: value,
-                        });
+                    <EtfRangeSlider
+                      minValue={
+                        riskAppetite === "Low"
+                          ? etfShareMinPctLow
+                          : riskAppetite === "High"
+                            ? etfShareMinPctHigh
+                            : etfShareMinPctMedium
+                      }
+                      maxValue={
+                        riskAppetite === "Low"
+                          ? etfShareMaxPctLow
+                          : riskAppetite === "High"
+                            ? etfShareMaxPctHigh
+                            : etfShareMaxPctMedium
+                      }
+                      onChange={(min, max) => {
+                        persistSettingsPatch(
+                          riskAppetite === "Low"
+                            ? { etfShareMinPctLow: min, etfShareMaxPctLow: max }
+                            : riskAppetite === "High"
+                              ? { etfShareMinPctHigh: min, etfShareMaxPctHigh: max }
+                              : { etfShareMinPctMedium: min, etfShareMaxPctMedium: max }
+                        );
                       }}
                     />
                   </div>

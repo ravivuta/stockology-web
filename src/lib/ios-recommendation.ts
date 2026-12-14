@@ -1442,9 +1442,9 @@ export function etfShareCeilingPct(risk: "Low" | "Medium" | "High"): number {
 }
 
 export const ETF_SHARE_GUIDANCE_DEFAULTS = {
-  Low: { min: 40, max: ETF_SHARE_LOW_RISK_CEILING_PCT },
-  Medium: { min: 20, max: ETF_SHARE_HARD_CAP_PCT },
-  High: { min: 0, max: ETF_SHARE_HARD_CAP_PCT },
+  Low: { min: 50, max: 75 },
+  Medium: { min: 25, max: 50 },
+  High: { min: 0, max: 25 },
 } as const;
 
 export type EtfShareGuidancePercents = {
@@ -1477,12 +1477,22 @@ export function etfShareRangeForRisk(
   risk: "Low" | "Medium" | "High",
   settings?: EtfShareGuidancePercents
 ): { min: number; max: number } {
-  const raw = settings?.etfShareMinPct ?? settings?.etfShareMinPctMedium ?? 20;
-  const min = Math.round(Math.min(100, Math.max(0, raw)));
-  return {
-    min,
-    max: Math.max(etfShareCeilingPct(risk), min),
-  };
+  const defaults = ETF_SHARE_GUIDANCE_DEFAULTS[risk];
+  const rawMin =
+    risk === "Low"
+      ? settings?.etfShareMinPctLow
+      : risk === "High"
+        ? settings?.etfShareMinPctHigh
+        : settings?.etfShareMinPctMedium ?? settings?.etfShareMinPct;
+  const rawMax =
+    risk === "Low"
+      ? settings?.etfShareMaxPctLow
+      : risk === "High"
+        ? settings?.etfShareMaxPctHigh
+        : settings?.etfShareMaxPctMedium;
+  const min = Math.round(Math.min(100, Math.max(0, rawMin ?? defaults.min)));
+  const max = Math.round(Math.min(100, Math.max(min, rawMax ?? defaults.max)));
+  return { min, max };
 }
 
 export function etfSlotCapRatioForRisk(
@@ -1490,14 +1500,14 @@ export function etfSlotCapRatioForRisk(
   settings?: EtfShareGuidancePercents & { guideEtfShareByRisk?: boolean }
 ): number {
   if (settings?.guideEtfShareByRisk === false) return ETF_SHARE_HARD_CAP_RATIO;
-  return etfShareCeilingPct(risk) / 100;
+  return etfShareRangeForRisk(risk, settings).max / 100;
 }
 
 export function etfCrowdingCapRatio(
   risk: "Low" | "Medium" | "High",
   settings?: EtfShareGuidancePercents & { guideEtfShareByRisk?: boolean }
 ): number {
-  return Math.max(ETF_SHARE_HARD_CAP_RATIO, etfSlotCapRatioForRisk(risk, settings));
+  return etfSlotCapRatioForRisk(risk, settings);
 }
 
 export function etfsNeededForMinimumShare(
