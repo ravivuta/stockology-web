@@ -1316,7 +1316,7 @@ export const usePortfolioStore = create<State>()(
       riskAppetite: "Medium",
       enableRiskFilter: true,
       limitWatchlistSize: true,
-      diversifyShortlistBySector: true,
+      diversifyShortlistBySector: false,
       guideEtfShareByRisk: true,
       etfShareMinPctLow: 50,
       etfShareMaxPctLow: 75,
