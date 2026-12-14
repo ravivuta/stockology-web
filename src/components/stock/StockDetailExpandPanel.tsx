@@ -1171,7 +1171,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
             }
           : {
               title: "Pin into shortlist?",
-              message: `${symbol} is outside the current shortlist. Pinning it turns the heart blue and uses one stock slot when the shortlist limit is on.`,
+              message: `Pinning adds ${symbol} to the shortlist. The heart turns blue, and the pin uses one stock slot when the shortlist limit is on.`,
             };
 
   function applyShortlistHeartToggle() {
@@ -1308,23 +1308,14 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 <button
                   type="button"
                   className={cn(
-                    "ml-auto flex max-w-[14rem] flex-col items-end self-center text-right font-medium text-blue-600 hover:underline dark:text-blue-400",
+                    "ml-auto self-center font-medium text-blue-600 hover:underline dark:text-blue-400",
                     dense ? "text-[11px]" : "text-xs"
                   )}
                   onClick={() => setShortlistConfirmOpen(true)}
                 >
-                  <span>
-                    {includeInShortlist || (autoShortlistedByRank && !excludedFromRankedShortlist)
-                      ? "Unpin this stock"
-                      : "Pin this stock"}
-                  </span>
-                  <span className={cn("font-normal", dense ? "text-[10px]" : "text-[11px]")}>
-                    {includeInShortlist && autoShortlistedByRank
-                      ? "Removes the manual pin. Risk and score still keep it shortlisted."
-                      : includeInShortlist || (autoShortlistedByRank && !excludedFromRankedShortlist)
-                        ? "Takes it off the shortlist."
-                        : "Pinning adds it to the shortlist."}
-                  </span>
+                  {includeInShortlist || (autoShortlistedByRank && !excludedFromRankedShortlist)
+                    ? "Remove from shortlist"
+                    : "Shortlist this stock"}
                 </button>
               ) : null}
             </div>
