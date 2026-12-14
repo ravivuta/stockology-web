@@ -887,6 +887,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const stockIsEtf = stock?.isETF === true;
   const aiSentimentScore = stock?.aiSentimentScore;
   const hasAiSentiment = stockIsEtf !== true && aiSentimentScore != null && Number.isFinite(aiSentimentScore) && aiSentimentScore > 0;
+  const showAiScore = traderModeEnabled === true && useAISentimentForRecommendations === true;
   const excludeFromShortlist = stock?.excludeFromShortlist ?? false;
   const excludedFromRankedShortlist = excludeFromShortlist && autoShortlistedByRank;
   const includeInShortlist = stock?.includeInShortlist ?? false;
@@ -1504,8 +1505,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 compact={dense}
                 title={
                   <span className="flex items-center justify-between gap-3">
-                    <span>AI Sentiment</span>
-                    {hasAiSentiment ? (
+                    <span>News</span>
+                    {showAiScore && hasAiSentiment ? (
                       <span className={cn("tabular-nums", dense ? "text-sm" : "text-base", sentimentTone(aiSentimentScore))}>
                         {Math.round(aiSentimentScore)}/100
                       </span>
@@ -1514,9 +1515,10 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 }
               >
                 {stock.isETF === true ? (
-                  <p className={cn("text-subtle", dense ? "text-xs" : "text-sm")}>AI sentiment is not shown for ETFs.</p>
-                ) : hasAiSentiment ? (
+                  <p className={cn("text-subtle", dense ? "text-xs" : "text-sm")}>News is not shown for ETFs.</p>
+                ) : (
                   <div className={dense ? "space-y-3" : "space-y-3"}>
+                    {showAiScore && hasAiSentiment ? (
                     <div className="flex items-center justify-between gap-3">
                       <span className={cn("font-semibold", dense ? "text-sm" : "text-base", sentimentTone(aiSentimentScore))}>
                         {sentimentLabelForScore(aiSentimentScore)}
@@ -1531,6 +1533,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                         style={{ width: `${Math.max(0, Math.min(100, aiSentimentScore))}%` }}
                       />
                     </div>
+                    ) : null}
                     <div className={cn("border-t border-border/60 pt-3 dark:border-white/[0.06]", dense ? "space-y-2.5" : "space-y-3")}>
                       <div className="flex items-center justify-between gap-3">
                         <p className={cn("font-semibold text-foreground", dense ? "text-sm" : "text-base")}>Latest news</p>
@@ -1574,15 +1577,11 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                         </div>
                       ) : aiNewsLoading ? null : (
                         <p className={cn("text-subtle", dense ? "text-xs" : "text-sm")}>
-                          No stock-specific AI news items are available yet.
+                          No news yet. Stories appear after the next refresh.
                         </p>
                       )}
                     </div>
                   </div>
-                ) : (
-                  <p className={cn("text-subtle", dense ? "text-xs" : "text-sm")}>
-                    No AI sentiment score is available for this stock yet.
-                  </p>
                 )}
               </SectionCard>
             </div>

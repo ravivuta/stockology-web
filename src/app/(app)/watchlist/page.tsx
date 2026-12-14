@@ -243,7 +243,7 @@ export default function WatchlistPage() {
   const [qualifiedCandidates, setQualifiedCandidates] = useState<QualifiedStockCandidate[]>([]);
   const [addingQualifiedSymbols, setAddingQualifiedSymbols] = useState<Record<string, boolean>>({});
   const watchlistStocks = useMemo(
-    () => stocks.filter((s) => s.symbol !== "$CASH"),
+    () => stocks.filter((s) => s.symbol !== "$CASH" && s.symbol !== "$SETTINGS"),
     [stocks]
   );
   const yearChangeBySymbol = useOneYearChangePercents(watchlistStocks);
