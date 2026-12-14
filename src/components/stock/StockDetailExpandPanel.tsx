@@ -908,7 +908,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const includeInShortlist = stock?.includeInShortlist ?? false;
 
   useEffect(() => {
-    if (!stockSymbol || stockIsEtf) {
+    if (!stockSymbol) {
       setAiNewsItems([]);
       setAiNewsLoading(false);
       return;
@@ -1573,10 +1573,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   </span>
                 }
               >
-                {stock.isETF === true ? (
-                  <p className={cn("text-subtle", dense ? "text-xs" : "text-sm")}>News is not shown for ETFs.</p>
-                ) : (
-                  <div className={dense ? "space-y-3" : "space-y-3"}>
+                <div className={dense ? "space-y-3" : "space-y-3"}>
                     {showAiScore && hasAiSentiment ? (
                       <>
                         <div className="flex items-center justify-between gap-3">
@@ -1643,7 +1640,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                       )}
                     </div>
                   </div>
-                )}
               </SectionCard>
             </div>
 
