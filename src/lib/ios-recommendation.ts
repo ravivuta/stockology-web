@@ -1448,10 +1448,26 @@ export function etfShareCeilingPct(risk: "Low" | "Medium" | "High"): number {
   return risk === "Low" ? ETF_SHARE_LOW_RISK_CEILING_PCT : ETF_SHARE_HARD_CAP_PCT;
 }
 
+export const ETF_SHARE_BAND_POINTS = 10;
+
+export const ETF_SHARE_TARGET_DEFAULTS = {
+  Low: 62,
+  Medium: 38,
+  High: 12,
+} as const;
+
+export function etfShareBand(target: number): { min: number; max: number } {
+  const center = Math.round(Math.min(100, Math.max(0, target)));
+  return {
+    min: Math.max(0, center - ETF_SHARE_BAND_POINTS),
+    max: Math.min(100, center + ETF_SHARE_BAND_POINTS),
+  };
+}
+
 export const ETF_SHARE_GUIDANCE_DEFAULTS = {
-  Low: { min: 50, max: 75 },
-  Medium: { min: 25, max: 50 },
-  High: { min: 0, max: 25 },
+  Low: etfShareBand(ETF_SHARE_TARGET_DEFAULTS.Low),
+  Medium: etfShareBand(ETF_SHARE_TARGET_DEFAULTS.Medium),
+  High: etfShareBand(ETF_SHARE_TARGET_DEFAULTS.High),
 } as const;
 
 export type EtfShareGuidancePercents = {
