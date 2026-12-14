@@ -74,6 +74,7 @@ function toIosStockInput(stock: StockHolding): IosStockInput {
     analystAvg: stock.analystAvg ?? undefined,
     marketCap: stock.marketCap ?? undefined,
     peg: stock.peg ?? undefined,
+    trailingPE: stock.trailingPE ?? undefined,
     returnOnEquity: stock.returnOnEquity ?? undefined,
     profitMargin: stock.profitMargin ?? undefined,
     debtToEquity: stock.debtToEquity ?? undefined,

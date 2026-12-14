@@ -67,7 +67,7 @@ const SECTIONS: Section[] = [
   {
     category: "portfolio",
     title: "Composite Score",
-    body: "Stocks are ranked using analyst rating, market cap, and a quality bucket. Leftover upside vs the analyst target is not part of the score; it is a separate BUY/ADD gate (stocks need more than 25% expected return). When at least one quality metric is available (ROE, debt/equity, profit margin, PEG), weighting is Analyst 25, Market Cap 15, Quality 60. Inside quality, legs are ROE 35, debt/equity 30, margin 20, PEG 15, renormalized if a metric is missing. ROE of about 15% is treated as a pass. A small dividend bonus can apply when payout is under 51% and ROE is not already high, capped at 4 points. If none of those quality metrics are available or the symbol is an ETF, scoring falls back to Analyst 60, Market Cap 40.",
+    body: "Stocks are ranked using analyst rating, market cap, and a quality bucket. Leftover upside vs the analyst target is not part of the score; it is a separate BUY/ADD gate (stocks need more than 25% expected return). When at least one quality metric is available (ROE, debt/equity, profit margin, PEG), weighting is Analyst 25, Market Cap 15, Quality 60. Inside quality, legs are ROE 35, debt/equity 30, margin 20, and PEG or PEGY 15, renormalized if a metric is missing. PEGY replaces PEG when the payout is under 51%: price divided by earnings growth plus dividend yield. A higher payout keeps plain PEG. ROE of about 15% is treated as a pass. If none of those quality metrics are available or the symbol is an ETF, scoring falls back to Analyst 60, Market Cap 40.",
   },
   {
     category: "portfolio",

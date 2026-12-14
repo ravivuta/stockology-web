@@ -1519,20 +1519,22 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 ) : (
                   <div className={dense ? "space-y-3" : "space-y-3"}>
                     {showAiScore && hasAiSentiment ? (
-                    <div className="flex items-center justify-between gap-3">
-                      <span className={cn("font-semibold", dense ? "text-sm" : "text-base", sentimentTone(aiSentimentScore))}>
-                        {sentimentLabelForScore(aiSentimentScore)}
-                      </span>
-                      <span className={cn("tabular-nums text-subtle", dense ? "text-[11px]" : "text-xs")}>
-                        {Math.round(aiSentimentScore)}/100
-                      </span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-border/80 dark:bg-white/[0.08]">
-                      <div
-                        className={cn("h-full rounded-full transition-[width]", sentimentFill(aiSentimentScore))}
-                        style={{ width: `${Math.max(0, Math.min(100, aiSentimentScore))}%` }}
-                      />
-                    </div>
+                      <>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className={cn("font-semibold", dense ? "text-sm" : "text-base", sentimentTone(aiSentimentScore))}>
+                            {sentimentLabelForScore(aiSentimentScore)}
+                          </span>
+                          <span className={cn("tabular-nums text-subtle", dense ? "text-[11px]" : "text-xs")}>
+                            {Math.round(aiSentimentScore)}/100
+                          </span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-border/80 dark:bg-white/[0.08]">
+                          <div
+                            className={cn("h-full rounded-full transition-[width]", sentimentFill(aiSentimentScore))}
+                            style={{ width: `${Math.max(0, Math.min(100, aiSentimentScore))}%` }}
+                          />
+                        </div>
+                      </>
                     ) : null}
                     <div className={cn("border-t border-border/60 pt-3 dark:border-white/[0.06]", dense ? "space-y-2.5" : "space-y-3")}>
                       <div className="flex items-center justify-between gap-3">
@@ -1824,14 +1826,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                               />
                             ))}
                           </>
-                        ) : null}
-                        {scoreRows.dividendBonusLine && scoreRows.dividendBonusPoints ? (
-                          <SnapshotRow
-                            compact={dense}
-                            label="Dividend bonus"
-                            value={scoreRows.dividendBonusLine}
-                            hint={scoreRows.dividendBonusPoints}
-                          />
                         ) : null}
                       </div>
                     ) : null}
