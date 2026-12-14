@@ -29,6 +29,7 @@ import { formatCompactCurrency, formatCurrency, formatDecimal, formatNumberMax2,
 import { safeHttpUrlForHref } from "@/lib/safe-external-url";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
 import { createClient } from "@/lib/supabase/client";
+import { isWebsiteAdminEmail } from "@/lib/subscription-limits";
 import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
 import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
 import { useSupabaseStockHistory } from "@/hooks/useSupabaseStockHistory";
@@ -327,6 +328,20 @@ function DetailFieldGrid({
 
 export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink }: Props) {
   const stocks = usePortfolioStore((s) => s.stocks);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [etfSaving, setEtfSaving] = useState(false);
+  const [etfError, setEtfError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void createClient()
+      .auth.getUser()
+      .then(({ data }) => {
+        if (!cancelled) setIsAdmin(isWebsiteAdminEmail(data.user?.email));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const recordTrade = usePortfolioStore((s) => s.recordTrade);
   const editOpenLot = usePortfolioStore((s) => s.editOpenLot);
   const updateStock = usePortfolioStore((s) => s.updateStock);
@@ -1488,16 +1503,60 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                         label: `SMA(${stock.shortSMA})`,
                         value: smaForSnapshot != null ? formatCurrency(smaForSnapshot) : "—",
                       },
-                      {
-                        label: "ETF",
-                        value: stock.isETF === true ? "Yes" : stock.isETF === false ? "No" : "Unknown",
-                      },
+                      ...(isAdmin
+                        ? []
+                        : [
+                            {
+                              label: "ETF",
+                              value: stock.isETF === true ? "Yes" : stock.isETF === false ? "No" : "Unknown",
+                            },
+                          ]),
                       {
                         label: "Sector",
                         value: snapshotSectorDisplay(stock),
                       },
                     ]}
                   />
+                  {isAdmin ? (
+                    <label className="mt-3 flex items-center justify-between gap-3 border-t border-border/50 pt-3 text-sm dark:border-white/[0.06]">
+                      <span>
+                        <span className="font-medium text-foreground">ETF</span>
+                        <span className="mt-0.5 block text-[11px] text-subtle">Saves to Supabase for every account.</span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={stock.isETF === true}
+                        disabled={etfSaving}
+                        onChange={(event) => {
+                          const next = event.target.checked;
+                          const symbolToSave = stock.symbol;
+                          setEtfSaving(true);
+                          setEtfError(null);
+                          void (async () => {
+                            const supabase = createClient();
+                            const { data: authData } = await supabase.auth.getUser();
+                            if (!isWebsiteAdminEmail(authData.user?.email)) {
+                              setEtfError("Only an admin account can change this.");
+                              setEtfSaving(false);
+                              return;
+                            }
+                            const { error } = await supabase.functions.invoke("set-ticker-etf", {
+                              body: { symbol: symbolToSave, is_etf: next },
+                            });
+                            if (error) {
+                              setEtfError(error.message || "Supabase rejected the ETF update.");
+                              setEtfSaving(false);
+                              return;
+                            }
+                            updateStock(symbolToSave, { isETF: next });
+                            setEtfSaving(false);
+                          })();
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                  {etfError ? <p className="mt-2 text-xs text-red-600 dark:text-red-400">{etfError}</p> : null}
                 </div>
               </SectionCard>
 
