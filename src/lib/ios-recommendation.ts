@@ -675,12 +675,26 @@ export function computeRiskReturnScore(stock: IosStockInput): number | undefined
   return Math.min(100, total);
 }
 
-function upsidePoints(stock: IosStockInput): number {
+/** Moat-path weights (total 100). */
+const MOAT_WEIGHT = 20;
+const MOAT_ROE_WEIGHT = 15;
+const MOAT_DEBT_WEIGHT = 10;
+const MOAT_PEG_WEIGHT = 10;
+const MOAT_UPSIDE_WEIGHT = 25;
+const MOAT_ANALYST_WEIGHT = 15;
+const MOAT_CAP_WEIGHT = 5;
+
+function moatPathUpsidePercent(stock: IosStockInput): number | null {
   const price = stock.lastPrice ?? 0;
   const target = selectedAnalystTarget(stock).value;
-  if (target == null || price <= 0) return 0;
-  const upside = ((target - price) / price) * 100;
-  return Math.min(1, Math.max(0, upside / 40)) * 30;
+  if (target == null || price <= 0) return null;
+  return ((target - price) / price) * 100;
+}
+
+function upsidePoints(stock: IosStockInput, weight = MOAT_UPSIDE_WEIGHT): number {
+  const upside = moatPathUpsidePercent(stock);
+  if (upside == null) return 0;
+  return Math.min(1, Math.max(0, upside / 40)) * weight;
 }
 
 function marketCapPoints(marketCap: number | null | undefined, weight: number): number {
@@ -692,22 +706,27 @@ function marketCapPoints(marketCap: number | null | undefined, weight: number): 
   return 0;
 }
 
-/** Moat 25, ROE 15, debt 10, upside 30, analyst 15, market cap 5. */
+/** Moat 20, ROE 15, debt 10, PEG or PEGY 10, upside 25, analyst 15, market cap 5. */
 function moatAwareScore(stock: IosStockInput, moat: number): number {
-  let total = (moat / 100) * 25;
+  let total = (moat / 100) * MOAT_WEIGHT;
   if (stock.returnOnEquity != null && Number.isFinite(stock.returnOnEquity)) {
-    total += roeNormalized(stock.returnOnEquity) * 15;
+    total += roeNormalized(stock.returnOnEquity) * MOAT_ROE_WEIGHT;
   }
   if (stock.debtToEquity != null && Number.isFinite(stock.debtToEquity) && stock.debtToEquity >= 0) {
-    total += debtToEquityNormalized(stock.debtToEquity) * 10;
+    total += debtToEquityNormalized(stock.debtToEquity) * MOAT_DEBT_WEIGHT;
+  }
+  const peg = stock.peg ?? 0;
+  if (peg > 0) {
+    const valuation = valuationRatio(peg, stock.trailingPE, stock.dividendYield, stock.payoutRatio);
+    total += pegNormalized(valuation.ratio) * MOAT_PEG_WEIGHT;
   }
   total += upsidePoints(stock);
   const analystAvg = stock.analystAvg?.trim();
   if (analystAvg) {
     const rating = Number.parseFloat(analystAvg);
-    if (Number.isFinite(rating)) total += (rating / 5) * 15;
+    if (Number.isFinite(rating)) total += (rating / 5) * MOAT_ANALYST_WEIGHT;
   }
-  total += marketCapPoints(stock.marketCap, 5);
+  total += marketCapPoints(stock.marketCap, MOAT_CAP_WEIGHT);
   return total;
 }
 
@@ -2666,33 +2685,64 @@ export function scoreBreakdownRows(stock: IosStockInput): {
 } {
   if (stock.moatScore != null && Number.isFinite(stock.moatScore) && stock.isETF !== true) {
     const moat = Math.min(100, Math.max(0, stock.moatScore));
-    const analystWeight = 15;
-    const marketCapWeight = 5;
     let analystPoints = 0;
     const aa = stock.analystAvg?.trim();
     if (aa) {
       const rating = Number.parseFloat(aa);
-      if (Number.isFinite(rating)) analystPoints = (rating / 5) * analystWeight;
+      if (Number.isFinite(rating)) analystPoints = (rating / 5) * MOAT_ANALYST_WEIGHT;
     }
-    const capScore = marketCapPoints(stock.marketCap, marketCapWeight);
-    const moatPoints = (moat / 100) * 25;
-    const roePoints = stock.returnOnEquity != null && Number.isFinite(stock.returnOnEquity) ? roeNormalized(stock.returnOnEquity) * 15 : 0;
-    const debtPoints = stock.debtToEquity != null && Number.isFinite(stock.debtToEquity) && stock.debtToEquity >= 0 ? debtToEquityNormalized(stock.debtToEquity) * 10 : 0;
+    const capScore = marketCapPoints(stock.marketCap, MOAT_CAP_WEIGHT);
+    const moatPoints = (moat / 100) * MOAT_WEIGHT;
+    const roePoints =
+      stock.returnOnEquity != null && Number.isFinite(stock.returnOnEquity)
+        ? roeNormalized(stock.returnOnEquity) * MOAT_ROE_WEIGHT
+        : 0;
+    const debtPoints =
+      stock.debtToEquity != null && Number.isFinite(stock.debtToEquity) && stock.debtToEquity >= 0
+        ? debtToEquityNormalized(stock.debtToEquity) * MOAT_DEBT_WEIGHT
+        : 0;
+    const peg = stock.peg ?? 0;
+    const valuation = peg > 0 ? valuationRatio(peg, stock.trailingPE, stock.dividendYield, stock.payoutRatio) : null;
+    const pegPoints = valuation ? pegNormalized(valuation.ratio) * MOAT_PEG_WEIGHT : 0;
+    const upsidePct = moatPathUpsidePercent(stock);
     const upside = upsidePoints(stock);
-    const qualityPoints = moatPoints + roePoints + debtPoints + upside;
+    const qualityPoints = moatPoints + roePoints + debtPoints + pegPoints + upside;
     const mc = stock.marketCap;
     return {
       analystLine: aa ? `${aa}/5.0` : "—",
-      analystPoints: `${analystPoints.toFixed(1)}/${analystWeight}`,
+      analystPoints: `${analystPoints.toFixed(1)}/${MOAT_ANALYST_WEIGHT}`,
       capLine: mc != null && mc > 0 ? `$${(mc / 1_000_000_000).toFixed(2)}B` : "—",
-      capPoints: `${capScore.toFixed(1)}/${marketCapWeight}`,
+      capPoints: `${capScore.toFixed(1)}/${MOAT_CAP_WEIGHT}`,
       qualityPoints: `${qualityPoints.toFixed(1)}/80`,
       groupQualityMetrics: false,
       qualityMetrics: [
-        { label: "Moat", value: moat.toFixed(0), points: `${moatPoints.toFixed(1)}/25` },
-        { label: "ROE", value: stock.returnOnEquity != null ? `${(stock.returnOnEquity > 2 ? stock.returnOnEquity : stock.returnOnEquity * 100).toFixed(1)}%` : "—", points: `${roePoints.toFixed(1)}/15` },
-        { label: "Debt/Equity", value: stock.debtToEquity != null ? `${((stock.debtToEquity > 1 ? stock.debtToEquity / 100 : stock.debtToEquity) * 100).toFixed(1)}%` : "—", points: `${debtPoints.toFixed(1)}/10` },
-        { label: "Upside", value: `${((upside / 30) * 40).toFixed(0)}%`, points: `${upside.toFixed(1)}/30` },
+        { label: "Moat", value: moat.toFixed(0), points: `${moatPoints.toFixed(1)}/${MOAT_WEIGHT}` },
+        {
+          label: "ROE",
+          value:
+            stock.returnOnEquity != null
+              ? `${(stock.returnOnEquity > 2 ? stock.returnOnEquity : stock.returnOnEquity * 100).toFixed(1)}%`
+              : "—",
+          points: `${roePoints.toFixed(1)}/${MOAT_ROE_WEIGHT}`,
+        },
+        {
+          label: "Debt/Equity",
+          value:
+            stock.debtToEquity != null
+              ? `${((stock.debtToEquity > 1 ? stock.debtToEquity / 100 : stock.debtToEquity) * 100).toFixed(1)}%`
+              : "—",
+          points: `${debtPoints.toFixed(1)}/${MOAT_DEBT_WEIGHT}`,
+        },
+        {
+          label: valuation?.label ?? "PEG",
+          value: valuation ? valuation.ratio.toFixed(2) : "—",
+          points: `${pegPoints.toFixed(1)}/${MOAT_PEG_WEIGHT}`,
+        },
+        {
+          label: "Upside",
+          value: `${(upsidePct ?? 0).toFixed(0)}%`,
+          points: `${upside.toFixed(1)}/${MOAT_UPSIDE_WEIGHT}`,
+        },
       ],
     };
   }
