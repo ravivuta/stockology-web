@@ -955,7 +955,7 @@ function SettingsInner() {
                   <span>
                     <span className="block text-[12px] font-medium leading-snug text-foreground">Desired split of ETFs and individual stocks</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      One share for ETFs and mutual funds. The rest of the shortlist stays individual stocks. The app stays within about 10 points of this number. Changing risk resets it: Low 62%, Medium 38%, High 12%.
+                      That percent of the shortlist is the ETF budget, split across every ETF you hold. The rest stays individual stocks. Adding ETFs makes each ETF limit smaller. Changing risk resets it: Low 62%, Medium 38%, High 12%.
                     </span>
                   </span>
                 </label>

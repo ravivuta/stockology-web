@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { setLocalStorageItem } from "@/lib/local-storage-quota";
-import { calculateTradingLimits, cappedEtfPenaltySlots, computeRiskReturnScore, concentratedEtfSlotMultiplier, etfConcentrationFactorFromGuidance, etfShareRangeForRisk, etfSlotCapRatioForRisk, localCalendarDay, rankedStockSlotsForTopN, rankedTopWatchlistCandidates, recommendedWatchlistSize, selectedAnalystTarget, stockPassesRiskFilter, applyLossRotationTowardShortlist, offloadHoldingOutsideShortlistIfNeeded, preferredSymbolsForShortlistIndicator, applyOutlookCashRaise } from "@/lib/ios-recommendation";
+import { calculateTradingLimits, computeRiskReturnScore, etfConcentrationFactorFromGuidance, etfShareRangeForRisk, localCalendarDay, rankedStockSlotsForTopN, rankedTopWatchlistCandidates, recommendedWatchlistSize, selectedAnalystTarget, stockPassesRiskFilter, applyLossRotationTowardShortlist, offloadHoldingOutsideShortlistIfNeeded, preferredSymbolsForShortlistIndicator, applyOutlookCashRaise } from "@/lib/ios-recommendation";
 import { getRecommendationHistoryCloses } from "@/lib/recommendation-history-cache";
 import { buildRecommendation } from "@/lib/recommendation";
 import type { CsvImportRow, CsvImportTrade } from "@/lib/csvPortfolio";
@@ -515,7 +515,11 @@ async function requestOptimizedStrategy(
           : 1,
       etfMinPortfolioRatio:
         stock.isETF === true && state.guideEtfShareByRisk !== false
-          ? etfShareRangeForRisk(state.riskAppetite, state).min / 100
+          ? Math.round(
+              (etfShareRangeForRisk(state.riskAppetite, state).min +
+                etfShareRangeForRisk(state.riskAppetite, state).max) /
+                2
+            ) / 100
           : 0,
       etfCount:
         stock.isETF === true
@@ -1004,7 +1008,8 @@ function derivePortfolioState(
     (stock) => stock.isETF === true && stock.excludeFromShortlist !== true && stock.symbol !== "$CASH"
   ).length;
   const etfRange = etfShareRangeForRisk(shortlistCtx.riskAppetite, shortlistCtx);
-  const etfMinRatio = shortlistCtx.guideEtfShareByRisk === false ? 0 : etfRange.min / 100;
+  const etfMinRatio =
+    shortlistCtx.guideEtfShareByRisk === false ? 0 : Math.round((etfRange.min + etfRange.max) / 2) / 100;
   const etfFactor = etfConcentrationFactorFromGuidance(etfCount, portfolioSize, {
     riskAppetite: shortlistCtx.riskAppetite,
     guideEtfShareByRisk: shortlistCtx.guideEtfShareByRisk,
@@ -1228,15 +1233,7 @@ function derivePortfolioState(
     etfMinRatio > 0 && etfCount > 0
       ? rotated.stocks.map((stock) => {
           if (stock.isETF !== true) return stock;
-          const reserved = cappedEtfPenaltySlots(
-            etfCount * concentratedEtfSlotMultiplier(etfFactor),
-            idealWatchlistSize,
-            etfSlotCapRatioForRisk(shortlistCtx.riskAppetite, shortlistCtx)
-          );
-          const slotsPerEtf = etfCount > 0 ? reserved / etfCount : concentratedEtfSlotMultiplier(etfFactor);
-          const stockSlotLimit = Math.max(0, portfolioSize) / Math.max(idealWatchlistSize, 1);
-          const shareLimit = Math.max(0, portfolioSize) * etfMinRatio / etfCount;
-          const stockLimit = Math.max(stockSlotLimit * slotsPerEtf, shareLimit);
+          const stockLimit = (Math.max(0, portfolioSize) * etfMinRatio) / etfCount;
           return { ...stock, stockLimit, transactionLimit: stockLimit * 0.25 };
         })
       : rotated.stocks;

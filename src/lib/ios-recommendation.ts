@@ -1538,6 +1538,20 @@ export function etfShareRangeForRisk(
   return { min, max };
 }
 
+export function desiredEtfSharePercent(
+  risk: "Low" | "Medium" | "High",
+  settings?: EtfShareGuidancePercents
+): number {
+  const range = etfShareRangeForRisk(risk, settings);
+  return Math.round((range.min + range.max) / 2);
+}
+
+export function reservedEtfSlots(idealWatchlistSize: number, etfCount: number, sharePercent: number): number {
+  if (etfCount <= 0 || idealWatchlistSize <= 0 || sharePercent <= 0) return 0;
+  const slots = Math.round((sharePercent / 100) * idealWatchlistSize);
+  return Math.min(idealWatchlistSize, Math.max(0, slots));
+}
+
 export function etfSlotCapRatioForRisk(
   risk: "Low" | "Medium" | "High",
   settings?: EtfShareGuidancePercents & { guideEtfShareByRisk?: boolean }
@@ -1647,6 +1661,14 @@ export function rankedStockSlotsForTopN(
       stock.excludeFromShortlist !== true &&
       stock.symbol !== "$CASH"
   ).length;
+  if (guidance?.guideEtfShareByRisk !== false && guidance?.riskAppetite) {
+    const reserved = reservedEtfSlots(
+      totalSlots,
+      etfSlots,
+      desiredEtfSharePercent(guidance.riskAppetite, guidance)
+    );
+    return Math.max(totalSlots - reserved, 0);
+  }
   const crowding = guidance?.riskAppetite
     ? etfCrowdingCapRatio(guidance.riskAppetite, guidance)
     : ETF_SHARE_HARD_CAP_RATIO;
@@ -1675,29 +1697,16 @@ export function shortlistCapacityDiagnostics(
   const currentETFCount = eligible.filter((stock) => stock.isETF === true).length;
   const effectiveETFCount = currentETFCount + additionalETFCount;
   const idealWatchlistSize = recommendedWatchlistSize(settings.portfolioSize);
-  const rangeForFactor = etfShareRangeForRisk(settings.riskAppetite, settings);
   const guideEtfShare = settings.guideEtfShareByRisk !== false;
-  const etfMaxTargetRatio = etfSlotCapRatioForRisk(settings.riskAppetite, settings);
-  const etfPenaltyMultiplier = Math.max(
-    1,
-    options?.etfPenaltyMultiplier ??
-      concentratedEtfSlotMultiplier(
-        etfConcentrationFactor({
-          etfCount: effectiveETFCount,
-          idealWatchlistSize,
-          minRatio: rangeForFactor.min / 100,
-          maxRatio: etfMaxTargetRatio,
-          guideByRisk: guideEtfShare,
-        })
-      )
-  );
-  const etfPenaltySlots = effectiveETFCount * etfPenaltyMultiplier;
-  const etfMinTargetRatio = rangeForFactor.min / 100;
-  const crowdingCapRatio = etfMaxTargetRatio;
-  const targetStockSlots = Math.max(
-    0,
-    idealWatchlistSize - cappedEtfPenaltySlots(etfPenaltySlots, idealWatchlistSize, crowdingCapRatio)
-  );
+  const desiredPercent = desiredEtfSharePercent(settings.riskAppetite, settings);
+  const desiredRatio = desiredPercent / 100;
+  const etfPenaltyMultiplier = guideEtfShare ? 1 : Math.max(1, options?.etfPenaltyMultiplier ?? ETF_SLOT_BASE_MULTIPLIER);
+  const etfPenaltySlots = guideEtfShare
+    ? reservedEtfSlots(idealWatchlistSize, effectiveETFCount, desiredPercent)
+    : cappedEtfPenaltySlots(effectiveETFCount * etfPenaltyMultiplier, idealWatchlistSize, ETF_SHARE_HARD_CAP_RATIO);
+  const etfMinTargetRatio = guideEtfShare ? desiredRatio : 0;
+  const etfMaxTargetRatio = guideEtfShare ? desiredRatio : ETF_SHARE_HARD_CAP_RATIO;
+  const targetStockSlots = Math.max(0, idealWatchlistSize - etfPenaltySlots);
   const qualifiedNonETFSlots = Math.min(
     targetStockSlots,
     rankedTopWatchlistCandidates(eligible, {
@@ -1717,13 +1726,10 @@ export function shortlistCapacityDiagnostics(
   const stockSlotShortfall = Math.max(0, targetStockSlots - qualifiedNonETFSlots);
   const shortlistFillRate = targetStockSlots > 0 ? qualifiedNonETFSlots / targetStockSlots : 1;
   const etfPressureRatio = idealWatchlistSize > 0 ? etfPenaltySlots / idealWatchlistSize : 1;
-  const baseEtfPenaltySlots = effectiveETFCount * ETF_SLOT_BASE_MULTIPLIER;
-  const basePressureRatio = idealWatchlistSize > 0 ? baseEtfPenaltySlots / idealWatchlistSize : 1;
-  const etfsNeededForMinimum = guideEtfShare
-    ? etfsNeededForMinimumShare(idealWatchlistSize, etfMinTargetRatio)
-    : 0;
+  const etfsNeededForMinimum = guideEtfShare && desiredRatio > 0 ? 1 : 0;
   const isBelowETFMinimumRange = guideEtfShare && effectiveETFCount === 0 && etfsNeededForMinimum > 0;
-  const isAboveETFMaximumRange = basePressureRatio > etfMaxTargetRatio;
+  const unscaledPressure = idealWatchlistSize > 0 ? (effectiveETFCount * ETF_SLOT_BASE_MULTIPLIER) / idealWatchlistSize : 1;
+  const isAboveETFMaximumRange = !guideEtfShare && unscaledPressure > etfMaxTargetRatio;
 
   let alertLevel: ShortlistCapacityAlertLevel = "none";
   if (isBelowETFMinimumRange) {
@@ -2224,9 +2230,7 @@ export function calculateTradingLimits(
   const safeWatchlistSize = Math.max(1, Math.round(watchlistSize) || 1);
   const baseStockLimit = Math.max(0, portfolioSize) / safeWatchlistSize;
   if (isETF === true && etfMinPortfolioRatio > 0 && etfCount > 0) {
-    const reservedSlots = concentratedEtfSlotMultiplier(etfConcentrationFactor);
-    const shareLimit = Math.max(0, portfolioSize) * etfMinPortfolioRatio / etfCount;
-    const stockLimit = Math.max(baseStockLimit * reservedSlots, shareLimit);
+    const stockLimit = (Math.max(0, portfolioSize) * etfMinPortfolioRatio) / etfCount;
     return { stockLimit, transactionLimit: stockLimit * 0.25 };
   }
 
