@@ -19,6 +19,9 @@ import { cashByAccount, displayAccount, isCashSymbol, preferredAccountLabel } fr
 
 type SortKey = "symbol" | "analyst" | "averageCost" | "costBasis" | "lastPrice" | "value" | "gainLoss" | "yield" | "peg" | "debt" | "upside" | "score" | "today" | "year" | "signal";
 
+/** Matches iOS `PortfolioAssetFilter`: All / Stocks / ETFs via `isETF`. */
+type AssetFilter = "all" | "stocks" | "etfs";
+
 type OpenLotLike = { quantity: number; costBasis: number; account?: string };
 
 /** Account filter uses that account's open lots, matching iOS `displayMetrics`. */
@@ -147,6 +150,7 @@ export default function PortfolioPage() {
   const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.symbol);
   const [query, setQuery] = useState("");
   const [showActionable, setShowActionable] = useState(false);
+  const [assetFilter, setAssetFilter] = useState<AssetFilter>("all");
   const [heartFilter, setHeartFilter] = useState<"" | "auto" | "pinned" | "outside">("");
   const [heartNotice, setHeartNotice] = useState<string | null>(null);
   const heartNoticeReady = useRef(false);
@@ -208,11 +212,13 @@ export default function PortfolioPage() {
     return lots.open.some((lot) => (Number(lot.quantity) || 0) > 0.005 && displayAccount(lot.account).toLowerCase() === target);
   }, [selectedAccount, lotsBySymbol]);
   const portfolioCountText = useMemo(() => {
-    if (heartFilter !== "" || selectedAccount !== "__all__") {
+    if (heartFilter !== "" || selectedAccount !== "__all__" || assetFilter !== "all") {
       let invested = 0;
       let currentValue = 0;
       for (const stock of holdings) {
         if (!stockMatchesAccount(stock.symbol)) continue;
+        if (assetFilter === "stocks" && stock.isETF === true) continue;
+        if (assetFilter === "etfs" && stock.isETF !== true) continue;
         const pinned = stock.includeInShortlist === true;
         const auto = !pinned && shortlistedSymbols.has(stock.symbol);
         if (heartFilter === "pinned" && !pinned) continue;
@@ -239,7 +245,7 @@ export default function PortfolioPage() {
     }
 
     return "";
-  }, [heartFilter, holdings, lotsBySymbol, portfolioSize, query, selectedAccount, shortlistedSymbols, showActionable, stockMatchesAccount, stocks]);
+  }, [assetFilter, heartFilter, holdings, lotsBySymbol, portfolioSize, query, selectedAccount, shortlistedSymbols, showActionable, stockMatchesAccount, stocks]);
 
   function isActionable(action: string | undefined): boolean {
     if (!action) return false;
@@ -259,6 +265,8 @@ export default function PortfolioPage() {
   const rows = useMemo(() => {
     let r = [...holdings].filter((s) => stockMatchesAccount(s.symbol));
     const q = query.trim().toUpperCase();
+    if (assetFilter === "stocks") r = r.filter((s) => s.isETF !== true);
+    if (assetFilter === "etfs") r = r.filter((s) => s.isETF === true);
     if (heartFilter === "pinned") r = r.filter((s) => s.includeInShortlist === true);
     if (heartFilter === "auto") r = r.filter((s) => s.includeInShortlist !== true && shortlistedSymbols.has(s.symbol));
     if (heartFilter === "outside") r = r.filter((s) => s.includeInShortlist !== true && !shortlistedSymbols.has(s.symbol));
@@ -341,7 +349,7 @@ export default function PortfolioPage() {
       return sortDirection === "asc" ? cmp : -cmp;
     });
     return r;
-  }, [heartFilter, holdings, lotsBySymbol, query, selectedAccount, shortlistedSymbols, showActionable, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
+  }, [assetFilter, heartFilter, holdings, lotsBySymbol, query, selectedAccount, shortlistedSymbols, showActionable, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
 
   useEffect(() => {
     if (!heartNoticeReady.current) {
@@ -395,6 +403,24 @@ export default function PortfolioPage() {
                 <option key={account} value={account}>{account}</option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={() => setAssetFilter((value) => (value === "stocks" ? "all" : "stocks"))}
+              className={filterChipClass(assetFilter === "stocks", "green")}
+              aria-pressed={assetFilter === "stocks"}
+              title={assetFilter === "stocks" ? "Showing stocks only. Tap to show all holdings." : "Show stocks only"}
+            >
+              Stocks
+            </button>
+            <button
+              type="button"
+              onClick={() => setAssetFilter((value) => (value === "etfs" ? "all" : "etfs"))}
+              className={filterChipClass(assetFilter === "etfs", "green")}
+              aria-pressed={assetFilter === "etfs"}
+              title={assetFilter === "etfs" ? "Showing ETFs only. Tap to show all holdings." : "Show ETFs only"}
+            >
+              ETFs
+            </button>
             <button
               type="button"
               onClick={() => setShowActionable((value) => !value)}
@@ -639,9 +665,13 @@ export default function PortfolioPage() {
               <p className="p-6 text-center text-subtle">
                 {holdings.length === 0
                   ? "You don’t have any holdings yet. Add a holding above or import positions from CSV."
-                  : heartFilter !== "" && query.trim().length === 0
-                    ? "No holdings match this heart filter."
-                    : "No holdings match your search."}
+                  : assetFilter !== "all" && query.trim().length === 0 && heartFilter === ""
+                    ? assetFilter === "etfs"
+                      ? "No ETF holdings match this filter."
+                      : "No stock holdings match this filter."
+                    : heartFilter !== "" && query.trim().length === 0
+                      ? "No holdings match this heart filter."
+                      : "No holdings match your search."}
               </p>
             )}
         </div>
