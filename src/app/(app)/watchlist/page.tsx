@@ -278,10 +278,6 @@ export default function WatchlistPage() {
       }),
     [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, limitWatchlistSize, portfolioSize, riskAppetite, stocks]
   );
-  const sectorMixLine = useMemo(
-    () => shortlistSectorMixLine(stocks, shortlistedSymbols),
-    [shortlistedSymbols, stocks]
-  );
   const shouldShowShortlistCapacityAlert = limitWatchlistSize && (
     shortlistCapacity.alertLevel !== "none" ||
     shortlistCapacity.isUnderfilled ||
@@ -548,6 +544,12 @@ export default function WatchlistPage() {
 
     return filtered;
   }, [heartFilter, query, shortlistedSymbols, showActionable, showEtfs, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
+
+  /** Diversify-on only; % from actively filtered rows (heart / ETFs / actionable / search). */
+  const sectorMixLine = useMemo(() => {
+    if (!diversifyShortlistBySector) return "";
+    return shortlistSectorMixLine(stocks, new Set(rows.map((row) => row.symbol)));
+  }, [diversifyShortlistBySector, rows, stocks]);
 
   async function persistWatchlistRemoval(symbol: string) {
     setRemoveError(null);

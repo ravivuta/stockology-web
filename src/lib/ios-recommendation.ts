@@ -1046,6 +1046,7 @@ export function prioritizeStockPickerByOpenSectors<T>(
   return [...open, ...full];
 }
 
+/** Sector mix line for Watchlist. Caller should pass only in-scope symbols (active heart/filter set). */
 export function shortlistSectorMixLine(
   stocks: Array<{ symbol: string; sector?: string | null; isETF?: boolean }>,
   preferred: Set<string>
