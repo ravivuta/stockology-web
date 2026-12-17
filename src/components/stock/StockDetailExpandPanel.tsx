@@ -1637,7 +1637,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                               <div className={cn("mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-subtle", dense ? "text-[10px]" : "text-xs")}>
                                 <span>{item.source}</span>
                                 {item.publishedAtRaw ? <span>{formatNewsRelativeDate(item.publishedAt)}</span> : null}
-                                {item.sentiment ? (
+                                {showAiScore && item.sentiment ? (
                                   <span className="inline-flex items-center gap-1">
                                     <span className={cn("h-1.5 w-1.5 rounded-full", sentimentDotClass(item.sentiment))} />
                                     {item.sentiment}
