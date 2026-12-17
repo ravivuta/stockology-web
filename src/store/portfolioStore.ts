@@ -846,7 +846,9 @@ function recalcHolding(
       useTraderMode: ctx.traderModeEnabled === true,
       useAISentiment: ctx.traderModeEnabled === true ? ctx.useAISentimentForRecommendations : false,
       useMarketRegimeCashTilt: ctx.useMarketRegimeCashTilt === true,
-      pauseBuysForOutlook: ctx.marketOutlookPrefersCash === true,
+      // Pause BUY/ADD whenever cash is below the outlook target (tilt on).
+      // Cash-raise sells still use marketOutlookPrefersCash (bearish only).
+      pauseBuysForOutlook: ctx.useMarketRegimeCashTilt === true,
       marketOutlookCashTargetPct: ctx.marketOutlookCashTargetPct,
       marketOutlookLabel: ctx.marketOutlookLabel,
       cashSharePct: ctx.cashSharePct,

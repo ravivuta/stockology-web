@@ -137,7 +137,7 @@ const SECTIONS: Section[] = [
   {
     category: "signals",
     title: "How market outlook changes recommendations",
-    body: "When Use market outlook is on, new BUY/ADD pause only while the outlook is Mildly bearish or Strongly bearish and cash equivalents are below that target. Neutral does not pause buys or force sells. In a bearish outlook the app sells profitable holdings outside the shortlist until the cash gap is filled, then may trim an oversized holding. It does not sell a shortlisted name just because one-year upside is low.",
+    body: "When Use market outlook is on, new BUY/ADD pause while cash equivalents are below the current outlook target. Once cash is back at target, buys can resume. In a Mildly bearish or Strongly bearish outlook the app also sells profitable holdings outside the shortlist until the cash gap is filled, then may trim an oversized holding. It does not sell a shortlisted name just because one-year upside is low.",
   },
   {
     category: "stock-detail",
