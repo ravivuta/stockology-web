@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { usePortfolioStore } from "@/store/portfolioStore";
-import { cashByAccount, displayAccount, knownCashAccounts, CASH_SYMBOL } from "@/lib/cash-accounts";
+import { cashByAccount, displayAccount, knownCashAccounts, preferredAccountLabel, CASH_SYMBOL } from "@/lib/cash-accounts";
+import { loadSavedProfiles } from "@/lib/account-profiles";
 import { recordExternalCashFlow } from "@/lib/external-cash-flows";
 import { snapshotSaveBlockReason } from "@/lib/portfolio-cloud-sync";
 import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
@@ -22,10 +23,23 @@ export function CashAccountsEditor({
   const applyCashLotsEdit = usePortfolioStore((s) => s.applyCashLotsEdit);
   const recalc = usePortfolioStore((s) => s.recalcMetrics);
 
-  const accounts = useMemo(
-    () => knownCashAccounts(lotsBySymbol, stocks.map((stock) => stock.symbol)),
-    [lotsBySymbol, stocks]
-  );
+  const accounts = useMemo(() => {
+    const names = new Map<string, string>();
+    const remember = (account: string) => {
+      const key = displayAccount(account).toLowerCase();
+      if (!key) return;
+      names.set(key, preferredAccountLabel(names.get(key), account));
+    };
+    for (const account of knownCashAccounts(lotsBySymbol, stocks.map((stock) => stock.symbol))) {
+      remember(account);
+    }
+    for (const profile of loadSavedProfiles()) remember(profile.name);
+    return [...names.values()].sort((a, b) => {
+      if (a === "Default Account") return 1;
+      if (b === "Default Account") return -1;
+      return a.localeCompare(b);
+    });
+  }, [lotsBySymbol, stocks]);
   const startingCash = useMemo(() => cashByAccount(lotsBySymbol[CASH_SYMBOL]), [lotsBySymbol]);
   const [drafts, setDrafts] = useState<Record<string, string> | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);

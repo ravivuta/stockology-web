@@ -48,7 +48,8 @@ export function displayAccount(account: string | null | undefined): string {
   return normalized;
 }
 
-function accountKey(account: string | null | undefined): string {
+/** Case-insensitive account identity (after display normalization). */
+export function accountKey(account: string | null | undefined): string {
   return displayAccount(account).toLowerCase();
 }
 
@@ -160,7 +161,10 @@ export function cashByAccount(lots: CashLotBundle | undefined): Record<string, n
     const name = displayAccount(lot.account);
     const key = accountKey(name);
     const existing = totals.get(key);
-    totals.set(key, { name: existing?.name ?? name, amount: (existing?.amount ?? 0) + qty });
+    totals.set(key, {
+      name: preferredAccountLabel(existing?.name, name),
+      amount: (existing?.amount ?? 0) + qty,
+    });
   }
   const named: Record<string, number> = {};
   for (const { name, amount } of totals.values()) named[name] = amount;
@@ -249,7 +253,10 @@ export function replaceCashLots(
     const key = accountKey(name);
     const amount = Math.max(0, Number(rawAmount) || 0);
     const existing = merged.get(key);
-    merged.set(key, { name, amount: (existing?.amount ?? 0) + amount });
+    merged.set(key, {
+      name: preferredAccountLabel(existing?.name, name),
+      amount: (existing?.amount ?? 0) + amount,
+    });
   }
   const open = [...merged.values()]
     .filter((entry) => entry.amount > EPSILON)
@@ -308,7 +315,8 @@ export function applyCashDelta(
     },
   };
   const bundle = next[CASH_SYMBOL];
-  const preferred = displayAccount(account);
+  const knownCashNames = bundle.open.map((lot) => displayAccount(lot.account));
+  const preferred = canonicalAccount(account, knownCashNames);
 
   if (signedDollars > 0) {
     credit(bundle, preferred, signedDollars);

@@ -40,6 +40,8 @@ import { AppModal, ModalSection } from "@/components/ui/AppModal";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { parseStockPeg } from "@/lib/stock-metric-parse";
 import { formatCurrency, formatNumberMax2 } from "@/lib/numberFormat";
+import { activeHoldingAccountNames } from "@/lib/cash-accounts";
+import { upsertProfile } from "@/lib/account-profiles";
 
 const HIDDEN_MAPPING_FIELDS = new Set<CsvColumnStandard>(["name", "account", "retirementAccount"]);
 const FIELD_LABELS: Partial<Record<CsvColumnStandard, string>> = {
@@ -259,11 +261,27 @@ function upsertSavedMappingPreset(preset: Omit<SavedCsvMappingPreset, "id" | "up
   const match = preset.id
     ? existing.find((item) => item.id === preset.id)
     : existing.find((item) => item.name.trim().toLowerCase() === normalizedName);
+  const retirementFlag =
+    preset.defaultRetirementAccount === "yes" ? true : preset.defaultRetirementAccount === "no" ? false : null;
+  const knownAccounts = [
+    ...existing.map((item) => item.defaultAccountName),
+    ...existing.map((item) => item.name),
+    ...activeHoldingAccountNames(
+      usePortfolioStore.getState().lotsBySymbol,
+      usePortfolioStore.getState().fixedIncomeByAccount
+    ),
+  ];
+  const canonicalMappingName = upsertProfile(trimmedName, retirementFlag, knownAccounts) || trimmedName;
+  const canonicalDefaultAccount =
+    upsertProfile(preset.defaultAccountName.trim() || canonicalMappingName, retirementFlag, [
+      ...knownAccounts,
+      canonicalMappingName,
+    ]) || canonicalMappingName;
   const nextPreset: SavedCsvMappingPreset = {
     id: match?.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    name: trimmedName,
+    name: match?.name ?? canonicalMappingName,
     mapping: preset.mapping,
-    defaultAccountName: preset.defaultAccountName.trim(),
+    defaultAccountName: canonicalDefaultAccount,
     defaultRetirementAccount: preset.defaultRetirementAccount,
     updatedAt: new Date().toISOString(),
   };
@@ -561,7 +579,18 @@ export function CsvImportExportBar({
     }
 
     updateImportProgress("Applying import", 58);
-    const defaultAccountName = defaults?.defaultAccountName?.trim();
+    const knownForImport = activeHoldingAccountNames(
+      usePortfolioStore.getState().lotsBySymbol,
+      usePortfolioStore.getState().fixedIncomeByAccount
+    );
+    const defaultAccountRaw = defaults?.defaultAccountName?.trim();
+    const defaultAccountName = defaultAccountRaw
+      ? upsertProfile(
+          defaultAccountRaw,
+          defaults?.defaultRetirementAccount ?? null,
+          knownForImport
+        )
+      : undefined;
     const normalizedWithDefaults =
       defaults?.defaultRetirementAccount == null && !defaultAccountName
         ? rows
@@ -729,11 +758,18 @@ export function CsvImportExportBar({
               setFlash({ kind: "err", text: `Fix these rows before importing:\n${gate.issues.join("\n")}` });
             }
             setSavedPresets((current) => (current.length > 0 ? current : loadSavedMappingPresets()));
+            const knownForDetected = activeHoldingAccountNames(
+              usePortfolioStore.getState().lotsBySymbol,
+              usePortfolioStore.getState().fixedIncomeByAccount
+            );
             setPendingMappingImport({
               text,
               headers,
               mapping,
-              defaultAccountName: detectedAccounts.length === 1 ? detectedAccounts[0] : "",
+              defaultAccountName:
+                detectedAccounts.length === 1
+                  ? upsertProfile(detectedAccounts[0], null, knownForDetected)
+                  : "",
               defaultRetirementAccount: "",
               activePresetId: null,
               accountsPopulated: csvHasPopulatedAccountColumn(text),

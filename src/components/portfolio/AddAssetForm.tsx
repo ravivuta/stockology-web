@@ -7,6 +7,7 @@ import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { useSubscriptionGate } from "@/hooks/useSubscriptionGate";
 import { activeHoldingAccountNames, cashByAccount, displayAccount, isCashSymbol, CASH_SYMBOL } from "@/lib/cash-accounts";
+import { deduplicatedProfiles, loadSavedProfiles, upsertProfile } from "@/lib/account-profiles";
 import { isValidTicker } from "@/lib/csvPortfolio";
 import { recordExternalCashFlow } from "@/lib/external-cash-flows";
 import { isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
@@ -132,13 +133,17 @@ export function AddAssetForm({
     };
   }, []);
 
-  const accounts = useMemo(
-    () => activeHoldingAccountNames(lotsBySymbol, fixedIncomeByAccount),
-    [fixedIncomeByAccount, lotsBySymbol]
-  );
+  const accounts = useMemo(() => {
+    const holdingNames = activeHoldingAccountNames(lotsBySymbol, fixedIncomeByAccount);
+    return deduplicatedProfiles(loadSavedProfiles(), holdingNames).map((profile) => profile.name);
+  }, [fixedIncomeByAccount, lotsBySymbol]);
 
   const accountName = profileChoice === NEW_PROFILE ? newAccount.trim() : profileChoice === PROFILE_PROMPT ? "" : profileChoice;
   const retirementFlag = accountType === "retirement" ? true : accountType === "taxable" ? false : null;
+
+  function resolveAccountProfileName(rawName: string, retirement: boolean | null = retirementFlag): string {
+    return upsertProfile(rawName, retirement, accounts);
+  }
 
   function resetStockFields() {
     setSymbol("");
@@ -178,6 +183,7 @@ export function AddAssetForm({
     isETF?: boolean;
   }) {
     const { sym, exists, hasTrade, qty, price, tradeDate, accountName, retirementFlag, isETF } = args;
+    const canonicalAccountName = resolveAccountProfileName(accountName, retirementFlag);
     setSaving(true);
     if (!exists) {
       addStock({
@@ -191,7 +197,7 @@ export function AddAssetForm({
     }
     if (hasTrade) {
       recordTrade(sym, "BUY", qty, price, tradeDate, {
-        account: accountName,
+        account: canonicalAccountName,
         isRetirementAccount: retirementFlag,
       });
     }
@@ -336,9 +342,12 @@ export function AddAssetForm({
       setError("Select account type (Retirement or Taxable).");
       return;
     }
+    const canonicalAccountName = resolveAccountProfileName(accountName);
     const cash = cashByAccount(lotsBySymbol[CASH_SYMBOL]);
-    const matched = Object.entries(cash).find(([name]) => displayAccount(name).toLowerCase() === accountName.toLowerCase());
-    const cashKey = matched?.[0] ?? accountName;
+    const matched = Object.entries(cash).find(
+      ([name]) => displayAccount(name).toLowerCase() === canonicalAccountName.toLowerCase()
+    );
+    const cashKey = matched?.[0] ?? canonicalAccountName;
     const available = matched?.[1] ?? 0;
 
     if (kind === "fixedIncome") {
@@ -352,23 +361,25 @@ export function AddAssetForm({
         return;
       }
       if (deductFromCash && available + 0.0001 < amount) {
-        setError(`Insufficient cash in ${accountName}. Available: ${formatCurrency(available)}`);
+        setError(`Insufficient cash in ${canonicalAccountName}. Available: ${formatCurrency(available)}`);
         return;
       }
       const nextFixed = { ...fixedIncomeByAccount };
-      const existingFixed = Object.entries(nextFixed).find(([name]) => displayAccount(name).toLowerCase() === accountName.toLowerCase());
-      const fixedKey = existingFixed?.[0] ?? accountName;
+      const existingFixed = Object.entries(nextFixed).find(
+        ([name]) => displayAccount(name).toLowerCase() === canonicalAccountName.toLowerCase()
+      );
+      const fixedKey = existingFixed?.[0] ?? canonicalAccountName;
       nextFixed[fixedKey] = (existingFixed?.[1] ?? 0) + amount;
       setSaving(true);
       applyFixedIncomeLotsEdit(nextFixed, { adjustCash: deductFromCash });
-      rememberReturnRate(accountName, rate);
+      rememberReturnRate(canonicalAccountName, rate);
       recalc();
       await flushCurrentPortfolioSnapshotNow(true);
       setSaving(false);
       setStatus(
         deductFromCash
-          ? `Moved ${formatCurrency(amount)} from cash to fixed income in ${accountName}.`
-          : `Added ${formatCurrency(amount)} fixed income in ${accountName}.`
+          ? `Moved ${formatCurrency(amount)} from cash to fixed income in ${canonicalAccountName}.`
+          : `Added ${formatCurrency(amount)} fixed income in ${canonicalAccountName}.`
       );
       setAmountText("");
       setReturnRateText("");
@@ -391,7 +402,7 @@ export function AddAssetForm({
       });
     }
     setSaving(false);
-    setStatus(`Added ${formatCurrency(amount)} cash to ${accountName}.`);
+    setStatus(`Added ${formatCurrency(amount)} cash to ${canonicalAccountName}.`);
     setAmountText("");
   }
 

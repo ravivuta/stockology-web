@@ -1,4 +1,4 @@
-import { collapseAccountLabels, collapsedAccount, displayAccount } from "./cash-accounts";
+import { collapseAccountLabels, collapsedAccount, displayAccount, preferredAccountLabel } from "./cash-accounts";
 
 export type CsvExportStock = { symbol: string; quantity: number; averageCost: number };
 export type CsvColumnStandard =
@@ -983,8 +983,12 @@ export async function parsePortfolioCsv(
     const name = displayAccount(account);
     const key = name.toLowerCase();
     const existing = cashByAccount.get(key);
-    if (existing) existing.amount += signed;
-    else cashByAccount.set(key, { name, amount: signed });
+    if (existing) {
+      existing.name = preferredAccountLabel(existing.name, name);
+      existing.amount += signed;
+    } else {
+      cashByAccount.set(key, { name, amount: signed });
+    }
   };
   const cashAdjustments = () =>
     [...cashByAccount.values()]
