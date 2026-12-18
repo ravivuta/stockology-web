@@ -30,10 +30,10 @@ function sentimentShortLabel(sentiment: string | null): string | null {
   return "Neutral";
 }
 
-function NewsArticleCard({ item }: { item: NewsFeedItem }) {
+function NewsArticleCard({ item, showSentiment }: { item: NewsFeedItem; showSentiment: boolean }) {
   const isMacro = item.symbol === "MACRO";
   const rel = formatNewsRelativeDate(item.publishedAt);
-  const sentimentLabel = sentimentShortLabel(item.sentiment);
+  const sentimentLabel = showSentiment ? sentimentShortLabel(item.sentiment) : null;
 
   const inner = (
     <article className="flex h-full flex-col gap-2 rounded-2xl border border-border/80 bg-elevated p-3.5 shadow-sm transition-[border-color,box-shadow,background-color] duration-200 dark:border-white/[0.08] dark:bg-white/[0.03] sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:p-4">
@@ -96,6 +96,10 @@ function NewsArticleCard({ item }: { item: NewsFeedItem }) {
 
 export default function NewsPage() {
   const stocks = usePortfolioStore((s) => s.stocks);
+  const traderModeEnabled = usePortfolioStore((s) => s.traderModeEnabled);
+  const useAISentimentForRecommendations = usePortfolioStore((s) => s.useAISentimentForRecommendations);
+  // Investor mode / AI-score-off: still show headlines; only hide sentiment chrome.
+  const showSentiment = traderModeEnabled === true && useAISentimentForRecommendations === true;
   const portfolioSymbols = useMemo(() => new Set(stocks.map((s) => s.symbol.toUpperCase())), [stocks]);
   const symbolsKey = useMemo(
     () =>
@@ -298,7 +302,7 @@ export default function NewsPage() {
               <ul className="grid grid-cols-1 gap-4">
                 {filtered.map((item) => (
                   <li key={item.id} className="list-none">
-                    <NewsArticleCard item={item} />
+                    <NewsArticleCard item={item} showSentiment={showSentiment} />
                   </li>
                 ))}
               </ul>
