@@ -192,7 +192,7 @@ export default function WatchlistPage() {
   const [query, setQuery] = useState("");
   const [assetFilter, setAssetFilter] = useState<"all" | "etfs" | "companies">("all");
   const [showActionable, setShowActionable] = useState(false);
-  const [heartFilter, setHeartFilter] = useState<"" | "blueFill" | "greenFill" | "greenOutline" | "blueOutline" | "plainOutline" | "plainFill">("");
+  const [heartFilter, setHeartFilter] = useState<"" | "allShortlist" | "blueFill" | "greenFill" | "greenOutline" | "blueOutline" | "plainOutline" | "plainFill">("");
   const [pinNotice, setPinNotice] = useState<string | null>(null);
   const pinNoticeReady = useRef(false);
   useEffect(() => {
@@ -201,7 +201,9 @@ export default function WatchlistPage() {
       return;
     }
     const message =
-      heartFilter === "blueFill"
+      heartFilter === "allShortlist"
+        ? "Showing all names shortlisted for recommendations"
+        : heartFilter === "blueFill"
         ? "Showing pinned holdings"
         : heartFilter === "greenFill"
           ? "Showing shortlisted holdings"
@@ -478,6 +480,7 @@ export default function WatchlistPage() {
           const held = s.quantity > 0;
           const auto = !pinned && shortlistedSymbols.has(s.symbol);
           const outside = !pinned && !shortlistedSymbols.has(s.symbol);
+          if (heartFilter === "allShortlist" && (s.excludeFromShortlist === true || !(pinned || shortlistedSymbols.has(s.symbol)))) return false;
           if (heartFilter === "blueFill" && !(pinned && held)) return false;
           if (heartFilter === "greenFill" && !(auto && held)) return false;
           if (heartFilter === "greenOutline" && !(auto && !held)) return false;
@@ -623,8 +626,10 @@ export default function WatchlistPage() {
                     !limitWatchlistSize && (value === "blueOutline" || value === "plainOutline" || value === "plainFill")
                       ? ""
                       : value === ""
-                        ? "blueFill"
-                        : value === "blueFill"
+                        ? "allShortlist"
+                        : value === "allShortlist"
+                          ? "blueFill"
+                          : value === "blueFill"
                           ? "greenFill"
                           : value === "greenFill"
                             ? "greenOutline"
@@ -639,7 +644,9 @@ export default function WatchlistPage() {
                 })
               }
               className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
-                heartFilter === "blueFill" || heartFilter === "blueOutline"
+                heartFilter === "allShortlist"
+                  ? "border-amber-500 text-amber-600 dark:text-amber-400"
+                  : heartFilter === "blueFill" || heartFilter === "blueOutline"
                   ? "border-blue-500 text-blue-600 dark:text-blue-400"
                   : heartFilter === "greenFill" || heartFilter === "greenOutline"
                     ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
@@ -650,7 +657,7 @@ export default function WatchlistPage() {
               aria-pressed={heartFilter !== ""}
               aria-label="Filter watchlist by shortlist heart"
             >
-              <Heart className={`h-3.5 w-3.5 ${heartFilter === "blueFill" || heartFilter === "greenFill" || heartFilter === "plainFill" ? "fill-current" : ""}`} />
+              <Heart className={`h-3.5 w-3.5 ${heartFilter === "allShortlist" || heartFilter === "blueFill" || heartFilter === "greenFill" || heartFilter === "plainFill" ? "fill-current" : ""}`} />
             </button>
           </div>
           <AddAssetButton
