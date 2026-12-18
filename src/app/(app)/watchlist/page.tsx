@@ -190,7 +190,7 @@ export default function WatchlistPage() {
   const addStock = usePortfolioStore((s) => s.addStock);
   const recalc = usePortfolioStore((s) => s.recalcMetrics);
   const [query, setQuery] = useState("");
-  const [showEtfs, setShowEtfs] = useState(false);
+  const [assetFilter, setAssetFilter] = useState<"all" | "etfs" | "companies">("all");
   const [showActionable, setShowActionable] = useState(false);
   const [heartFilter, setHeartFilter] = useState<"" | "blueFill" | "greenFill" | "greenOutline" | "blueOutline" | "plainOutline" | "plainFill">("");
   const [pinNotice, setPinNotice] = useState<string | null>(null);
@@ -471,7 +471,8 @@ export default function WatchlistPage() {
     const q = query.trim().toUpperCase();
     const filtered = watchlistStocks
       .filter((s) => {
-        if (showEtfs && s.isETF !== true) return false;
+        if (assetFilter === "etfs" && s.isETF !== true) return false;
+        if (assetFilter === "companies" && s.isETF === true) return false;
         if (heartFilter !== "") {
           const pinned = s.includeInShortlist === true;
           const held = s.quantity > 0;
@@ -543,13 +544,12 @@ export default function WatchlistPage() {
     });
 
     return filtered;
-  }, [heartFilter, query, shortlistedSymbols, showActionable, showEtfs, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
+  }, [assetFilter, heartFilter, query, shortlistedSymbols, showActionable, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
 
-  /** Diversify-on only; % from actively filtered rows (heart / ETFs / actionable / search). */
+  /** Percentages from actively filtered rows (heart / ETFs / actionable / search). */
   const sectorMixLine = useMemo(() => {
-    if (!diversifyShortlistBySector) return "";
     return shortlistSectorMixLine(stocks, new Set(rows.map((row) => row.symbol)));
-  }, [diversifyShortlistBySector, rows, stocks]);
+  }, [rows, stocks]);
 
   async function persistWatchlistRemoval(symbol: string) {
     setRemoveError(null);
@@ -564,7 +564,7 @@ export default function WatchlistPage() {
     );
   }
 
-  const hasActiveFilters = showEtfs || showActionable || heartFilter !== "" || query.trim().length > 0;
+  const hasActiveFilters = assetFilter !== "all" || showActionable || heartFilter !== "" || query.trim().length > 0;
   const watchlistCountText = hasActiveFilters ? `Showing ${rows.length} of ${totalTrackedCount}` : `Total: ${totalTrackedCount}`;
 
   return (
@@ -584,12 +584,22 @@ export default function WatchlistPage() {
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setShowEtfs((value) => !value)}
-            className={filterChipClass(showEtfs, "green")}
-            aria-pressed={showEtfs}
-            title={showEtfs ? "Showing ETFs only. Tap to show all names." : "Show ETFs only"}
+            onClick={() =>
+              setAssetFilter((value) =>
+                value === "all" ? "etfs" : value === "etfs" ? "companies" : "all"
+              )
+            }
+            className={filterChipClass(assetFilter !== "all", "green")}
+            aria-pressed={assetFilter !== "all"}
+            title={
+              assetFilter === "all"
+                ? "Showing all names. Tap to show ETFs only."
+                : assetFilter === "etfs"
+                  ? "Showing ETFs only. Tap to show companies only."
+                  : "Showing companies only. Tap to show all names."
+            }
           >
-            ETFs
+            {assetFilter === "all" ? "All" : assetFilter === "etfs" ? "ETFs" : "Companies"}
           </button>
           <button
             type="button"
@@ -649,7 +659,7 @@ export default function WatchlistPage() {
             mode="stockOnly"
             onAdded={(symbol) => {
               setHeartFilter("");
-              setShowEtfs(false);
+              setAssetFilter("all");
               setShowActionable(false);
               setQuery(symbol);
               setSearchOpen(true);
@@ -787,21 +797,25 @@ export default function WatchlistPage() {
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-8 text-center text-subtle md:hidden">
-                  {heartFilter !== "" && !showEtfs && !showActionable && query.trim().length === 0
+                  {heartFilter !== "" && assetFilter === "all" && !showActionable && query.trim().length === 0
                     ? "Nothing matches this heart filter."
-                    : showEtfs && !showActionable && heartFilter === "" && query.trim().length === 0
-                      ? "No ETFs on your watchlist."
+                    : assetFilter !== "all" && !showActionable && heartFilter === "" && query.trim().length === 0
+                      ? assetFilter === "etfs"
+                        ? "No ETFs on your watchlist."
+                        : "No companies on your watchlist."
                     : hasActiveFilters
-                    ? "No symbols match the current filters. Turn off ETFs, Actionable, or the heart to see every tracked name."
+                    ? "No symbols match the current filters. Reset the asset, Actionable, or heart filter to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
                 </td>
                 <td colSpan={14} className="hidden px-4 py-8 text-center text-subtle md:table-cell sm:px-5">
-                  {heartFilter !== "" && !showEtfs && !showActionable && query.trim().length === 0
+                  {heartFilter !== "" && assetFilter === "all" && !showActionable && query.trim().length === 0
                     ? "Nothing matches this heart filter."
-                    : showEtfs && !showActionable && heartFilter === "" && query.trim().length === 0
-                      ? "No ETFs on your watchlist."
+                    : assetFilter !== "all" && !showActionable && heartFilter === "" && query.trim().length === 0
+                      ? assetFilter === "etfs"
+                        ? "No ETFs on your watchlist."
+                        : "No companies on your watchlist."
                     : hasActiveFilters
-                    ? "No symbols match the current filters. Turn off ETFs, Actionable, or the heart to see every tracked name."
+                    ? "No symbols match the current filters. Reset the asset, Actionable, or heart filter to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
                 </td>
               </tr>
