@@ -540,7 +540,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       openLots: lotSummary.openLots,
       soldLots: lotSummary.soldLots,
       useMarketRegimeCashTilt: marketTiltOn,
-      pauseBuysForOutlook: marketOutlook?.preferCash === true,
+      pauseBuysForOutlook: marketTiltOn,
       marketOutlookCashTargetPct,
       marketOutlookLabel: marketOutlook?.label,
       cashSharePct,

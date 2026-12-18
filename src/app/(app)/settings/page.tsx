@@ -1063,13 +1063,13 @@ function SettingsInner() {
                         {!premiumFeatures ? <span className="ml-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Premium</span> : null}
                       </span>
                       <span className="mt-px block text-[10px] leading-snug text-subtle">
-                        Mildly bearish and Strongly bearish can pause new buys and raise cash. Neutral and stronger outlooks keep the cash target as a guide. This does not turn on company AI news scores.
+                        When cash is below the outlook target, new buys pause. Mildly bearish and Strongly bearish can also raise cash by selling. This does not turn on company AI news scores.
                       </span>
                     </span>
                   </label>
                   {useMarketRegimeCashTilt && premiumFeatures ? (
                     <p className="mt-1 text-[10px] leading-snug text-subtle">
-                      Bullish 10% · Mildly bullish 30% · Neutral 25% · Mildly bearish 35% · Strongly bearish 50%. Only the bearish outlooks pause buys or raise cash.
+                      Bullish 10% · Mildly bullish 30% · Neutral 25% · Mildly bearish 35% · Strongly bearish 50%. Cash below target pauses buys; only bearish outlooks also raise cash.
                     </p>
                   ) : null}
                 </div>
@@ -1124,7 +1124,7 @@ function SettingsInner() {
                       </label>
                       {aiGateNotice && !premiumFeatures ? (
                         <p className="mt-1 text-[10px] leading-snug text-subtle">
-                          Premium — a bearish market outlook can pause new buys and raise cash. Neutral keeps the cash target as a guide.{" "}
+                          Premium — cash below the outlook target pauses new buys. A bearish outlook can also raise cash.{" "}
                           <Link href={withAppBasePath("/billing/start?next=/settings")} className="font-semibold text-primary underline-offset-2 hover:underline">
                             Subscribe
                           </Link>

@@ -181,9 +181,7 @@ export function RecommendedActionsWidget({ stocks }: { stocks: StockHolding[] })
               const have = Math.round(cashShare);
               const base = `Cash-equivalent target: ${target}%. You currently have ${have}% of invested amount (cash + bonds/CDs).`;
               if (!belowTarget) return base;
-              return outlook.preferCash
-                ? `${base} New buys are paused until this is rebuilt.`
-                : `${base} This target is a guide only, so buys and adds continue.`;
+              return `${base} New buys are paused until this is rebuilt.`;
             })()}
           </p>
           {outlook.influences.length > 0 ? (

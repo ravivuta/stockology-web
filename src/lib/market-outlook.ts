@@ -200,9 +200,9 @@ async function applyIntradayMarketOutlookNowcast(
     : nowcast.regime === "risk_on"
       ? "Macro news is supportive and indexes are not stretched vs the 200-day average — or a confirmed oversold RSI reversal has turned up."
       : nowcast.regime === "neutral"
-        ? "Signals are mixed. Buys continue, and holdings are not sold to reach this cash target."
+        ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
         : nowcast.regime === "elevated"
-          ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. The cash target is a guide only — buys continue and holdings are not sold to reach it."
+          ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. New buys pause until cash equivalents reach the Neutral target; the app does not force sells just to get there."
           : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
 
   return {
@@ -286,9 +286,9 @@ export function mapMarketOutlookRow(row: Record<string, unknown>): MarketOutlook
     : regimeRaw === "risk_on"
       ? "Macro news looks supportive, and/or index RSI shows an oversold bottom turning up — conditions favor buying again."
       : regimeRaw === "neutral"
-        ? "Signals are mixed. Buys continue, and holdings are not sold to reach this cash target."
+        ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
         : regimeRaw === "elevated"
-          ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. The cash target is a guide only — buys continue and holdings are not sold to reach it."
+          ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. New buys pause until cash equivalents reach the Neutral target; the app does not force sells just to get there."
           : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
   const highlights = highlightsOf(row.highlights);
   const news = highlights
