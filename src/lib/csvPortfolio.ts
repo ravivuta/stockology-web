@@ -41,7 +41,7 @@ const CSV_AUTO_DETECT_FIELDS = new Set<CsvColumnStandard>([
 
 const CSV_IMPORT_CANDIDATES: Record<CsvColumnStandard, string[]> = {
   symbol: ["symbol", "ticker", "code"],
-  qty: ["qty", "quantity", "shares", "share quantity"],
+  qty: ["qty", "quantity", "shares", "share quantity", "qty (quantity)", "qtyquantity"],
   price: [
     "cost/share",
     "cost per share",
@@ -226,6 +226,17 @@ function findPriceHeader(headers: string[]): string | null {
   return headers.find((header) => isMarketOrQuotePriceHeader(header)) ?? null;
 }
 
+function isQuantityHeader(header: string): boolean {
+  const key = compactHeaderKey(header);
+  if (!key) return false;
+  if (["qty", "quantity", "shares", "sharequantity", "qtyquantity", "qtyshares"].includes(key)) return true;
+  return key.includes("quantity") && !key.includes("percent");
+}
+
+function findQuantityHeader(headers: string[]): string | null {
+  return headers.find((header) => isQuantityHeader(header)) ?? null;
+}
+
 function findDateHeader(headers: string[]): string | null {
   for (const preferred of DATE_HEADER_PRIORITY) {
     const hit = headers.find((header) => compactHeaderKey(header) === preferred);
@@ -368,7 +379,7 @@ function getCell(row: Record<string, unknown>, headerKey: string | null): string
 /** All recognised import column name candidates (lowercased, no spaces). */
 const HEADER_CANDIDATES = new Set<string>([
   "symbol", "ticker", "code",
-  "qty", "quantity", "shares",
+  "qty", "quantity", "shares", "qtyquantity",
   "price", "averagecost", "avgcost", "costbasis", "costpershare", "costshare", "averagecostbasis",
   "transaction", "type", "side", "action",
   "purchasedate", "tradedate", "date", "openingdate", "dateacquired",
@@ -385,8 +396,8 @@ function findHeaderLineIndex(lines: string[]): number {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
     const delim = detectDelimiter(line);
-    const cols = splitCsvLine(line, delim).map((c) => compactHeaderKey(c.replace(/^"+|"+$/g, "")));
-    if (cols.some((c) => HEADER_CANDIDATES.has(c))) return i;
+    const cols = splitCsvLine(line, delim).map((c) => c.replace(/^"+|"+$/g, ""));
+    if (cols.some((c) => HEADER_CANDIDATES.has(compactHeaderKey(c)) || isQuantityHeader(c))) return i;
   }
   return 0;
 }
@@ -519,13 +530,15 @@ function resolveMappedHeaderKey(
     if (isBlankMappingValue(mapped)) {
       if (standard === "price") return findPriceHeader(headers) ?? findHeaderKey(headers, fallback);
       if (standard === "purchaseDate") return findDateHeader(headers) ?? findHeaderKey(headers, fallback);
-      if (standard === "symbol" || standard === "qty") return findHeaderKey(headers, fallback);
+      if (standard === "qty") return findQuantityHeader(headers) ?? findHeaderKey(headers, fallback);
+      if (standard === "symbol") return findHeaderKey(headers, fallback);
       return null;
     }
-    return matchHeader(headers, mapped) ?? (standard === "price" ? findPriceHeader(headers) : standard === "purchaseDate" ? findDateHeader(headers) : findHeaderKey(headers, fallback));
+    return matchHeader(headers, mapped) ?? (standard === "price" ? findPriceHeader(headers) : standard === "purchaseDate" ? findDateHeader(headers) : standard === "qty" ? findQuantityHeader(headers) : findHeaderKey(headers, fallback));
   }
   if (standard === "price") return findPriceHeader(headers) ?? findHeaderKey(headers, fallback);
   if (standard === "purchaseDate") return findDateHeader(headers) ?? findHeaderKey(headers, fallback);
+  if (standard === "qty") return findQuantityHeader(headers) ?? findHeaderKey(headers, fallback);
   return findHeaderKey(headers, fallback);
 }
 
@@ -534,6 +547,13 @@ function findHeaderKey(headers: string[], candidates: string[]): string | null {
   for (const c of candidates) {
     const k = normKey(c);
     const hit = map.get(k);
+    if (hit) return hit;
+  }
+  const compactMap = new Map(headers.map((h) => [compactHeaderKey(h), h] as const));
+  for (const c of candidates) {
+    const k = compactHeaderKey(c);
+    if (!k) continue;
+    const hit = compactMap.get(k);
     if (hit) return hit;
   }
   return null;
@@ -626,40 +646,40 @@ export function holdingsImportGate(text: string): HoldingsImportGate {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const headerIdx = findHeaderLineIndex(lines);
   const headerLine = lines[headerIdx];
-  if (!headerLine) return { kind: "review", issues: ["No header row found."] };
+  if (!headerLine) return { kind: "profile" };
   const delimiter = detectDelimiter(headerLine);
   const headers = splitCsvLine(headerLine, delimiter).map((header) => header.replace(/^"+|"+$/g, "").trim());
   const mapping = suggestCsvColumnMapping(headers);
   const indexFor = (field: CsvColumnStandard, fallback: string[]) => {
     const mapped = mapping[field];
     if (mapped) {
-      const idx = headers.findIndex((header) => normKey(header) === normKey(mapped));
+      const idx = headers.findIndex((header) => normKey(header) === normKey(mapped) || compactHeaderKey(header) === compactHeaderKey(mapped));
       if (idx >= 0) return idx;
     }
-    return headers.findIndex((header) => fallback.some((candidate) => normKey(header) === normKey(candidate)));
+    if (field === "qty") {
+      const qtyIdx = headers.findIndex((header) => isQuantityHeader(header));
+      if (qtyIdx >= 0) return qtyIdx;
+    }
+    return headers.findIndex((header) =>
+      fallback.some((candidate) => normKey(header) === normKey(candidate) || compactHeaderKey(header) === compactHeaderKey(candidate))
+    );
   };
   const symbolIdx = indexFor("symbol", ["symbol", "ticker"]);
-  const qtyIdx = indexFor("qty", ["qty", "quantity", "shares"]);
+  const qtyIdx = indexFor("qty", ["qty", "quantity", "shares", "qty (quantity)"]);
   const priceIdx = indexFor("price", ["price", "avg cost", "average cost"]);
-  const accountIdx = indexFor("account", ["account", "acct", "portfolio"]);
+  const accountIdx = indexFor("account", ["account", "acct", "portfolio", "account name"]);
   const dateIdx = indexFor("purchaseDate", ["purchaseDate", "date"]);
   const txnIdx = indexFor("transaction", ["transaction", "type", "side", "action"]);
-  const missing = [
-    symbolIdx < 0 ? "symbol" : "",
-    qtyIdx < 0 ? "quantity" : "",
-    priceIdx < 0 ? "price" : "",
-    accountIdx < 0 ? "account" : "",
-    dateIdx < 0 ? "date" : "",
-    txnIdx < 0 ? "transaction type" : "",
-  ].filter(Boolean);
-  if (missing.length > 0) {
-    return { kind: "review", issues: [`Could not find columns for ${missing.join(", ")}. Map them before importing.`] };
-  }
+  const impliedAccount = csvImpliedAccountName(text);
+  // Mapping/profile is the next step whenever auto-map cannot skip it. Do not block load.
+  if (symbolIdx < 0 || qtyIdx < 0 || priceIdx < 0) return { kind: "profile" };
+  const accountImplied = accountIdx < 0 && !!impliedAccount;
+  if ((accountIdx < 0 && !accountImplied) || dateIdx < 0 || txnIdx < 0) return { kind: "profile" };
 
   const issues: string[] = [];
   const accounts = new Set<string>();
   let holdingRows = 0;
-  lines.slice(headerIdx + 1).forEach((line, offset) => {
+  lines.slice(headerIdx + 1).forEach((line) => {
     if (issues.length >= 12) return;
     const cols = splitCsvLine(line, delimiter).map((cell) => cell.replace(/^"+|"+$/g, "").trim());
     const cell = (idx: number) => (idx >= 0 && idx < cols.length ? cols[idx] : "");
@@ -679,14 +699,13 @@ export function holdingsImportGate(text: string): HoldingsImportGate {
     const price = parseNumber(priceText);
     if (qty == null || qty <= 0) bad.push("quantity");
     if (price == null || price <= 0) bad.push("price");
-    if (!account) bad.push("account");
-    if (!holdingsDateLooksValid(dateText)) bad.push("date");
-    if (!holdingsTransactionLooksValid(txn)) bad.push("transaction type");
-    if (bad.length > 0) issues.push(`Line ${headerIdx + offset + 2} (${symbol || "blank symbol"}): ${bad.join(", ")}`);
-    else accounts.add(account.trim().toLowerCase());
+    if (!account && !impliedAccount) bad.push("account");
+    if (dateIdx >= 0 && !holdingsDateLooksValid(dateText)) bad.push("date");
+    if (txnIdx >= 0 && !holdingsTransactionLooksValid(txn)) bad.push("transaction type");
+    if (bad.length > 0) issues.push(bad.join(", "));
+    else accounts.add((account || impliedAccount || "").trim().toLowerCase());
   });
-  if (holdingRows === 0) return { kind: "review", issues: ["No holding rows found."] };
-  if (issues.length > 0) return { kind: "review", issues };
+  if (holdingRows === 0 || issues.length > 0) return { kind: "profile" };
   return accounts.size <= 1 ? { kind: "profile" } : { kind: "import" };
 }
 
@@ -719,6 +738,23 @@ export function csvHasPopulatedAccountColumn(text: string): boolean {
   return false;
 }
 
+/** Account name implied by a title line such as `Positions for account IRA as of ...`. */
+export function csvImpliedAccountName(text: string): string | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const headerIdx = findHeaderLineIndex(lines);
+  const preamble = headerIdx > 0 ? lines.slice(0, headerIdx) : lines.slice(0, 1);
+  for (const line of preamble) {
+    const stripped = line.replace(/^"+|"+$/g, "").trim();
+    const match = stripped.match(/positions for account\s+(.+?)\s+as of/i);
+    const name = match?.[1]?.trim() ?? "";
+    if (name) return name.slice(0, 50);
+  }
+  return null;
+}
+
 /** Distinct account names already present in the file, in first-seen order. */
 export function csvDetectedAccountNames(text: string): string[] {
   const lines = text
@@ -727,23 +763,29 @@ export function csvDetectedAccountNames(text: string): string[] {
     .filter(Boolean);
   const headerIdx = findHeaderLineIndex(lines);
   const headerLine = lines[headerIdx];
-  if (!headerLine) return [];
-  const delimiter = detectDelimiter(headerLine);
-  const headers = splitCsvLine(headerLine, delimiter).map((header) => header.replace(/^"+|"+$/g, "").trim());
-  const accountIndex = headers.findIndex((header) =>
-    CSV_IMPORT_CANDIDATES.account.some((candidate) => normKey(header) === normKey(candidate))
-  );
-  if (accountIndex < 0) return [];
   const names: string[] = [];
   const seen = new Set<string>();
-  for (const line of lines.slice(headerIdx + 1)) {
-    const cells = splitCsvLine(line, delimiter).map((cell) => cell.replace(/^"+|"+$/g, "").trim());
-    const name = (cells[accountIndex] ?? "").trim();
-    if (!name) continue;
-    const key = normKey(name);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    names.push(name.slice(0, 50));
+  if (headerLine) {
+    const delimiter = detectDelimiter(headerLine);
+    const headers = splitCsvLine(headerLine, delimiter).map((header) => header.replace(/^"+|"+$/g, "").trim());
+    const accountIndex = headers.findIndex((header) =>
+      CSV_IMPORT_CANDIDATES.account.some((candidate) => normKey(header) === normKey(candidate) || compactHeaderKey(header) === compactHeaderKey(candidate))
+    );
+    if (accountIndex >= 0) {
+      for (const line of lines.slice(headerIdx + 1)) {
+        const cells = splitCsvLine(line, delimiter).map((cell) => cell.replace(/^"+|"+$/g, "").trim());
+        const name = (cells[accountIndex] ?? "").trim();
+        if (!name) continue;
+        const key = normKey(name);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        names.push(name.slice(0, 50));
+      }
+    }
+  }
+  if (names.length === 0) {
+    const implied = csvImpliedAccountName(text);
+    if (implied) names.push(implied);
   }
   return names;
 }

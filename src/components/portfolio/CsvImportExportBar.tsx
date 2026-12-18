@@ -754,9 +754,7 @@ export function CsvImportExportBar({
               finishImportProgress();
               return;
             }
-            if (gate.kind === "review") {
-              setFlash({ kind: "err", text: `Fix these rows before importing:\n${gate.issues.join("\n")}` });
-            }
+            // Mapping/profile is the next step; do not block load with a row-fix error.
             setSavedPresets((current) => (current.length > 0 ? current : loadSavedMappingPresets()));
             const knownForDetected = activeHoldingAccountNames(
               usePortfolioStore.getState().lotsBySymbol,
