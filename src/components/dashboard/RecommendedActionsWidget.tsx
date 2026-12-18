@@ -147,7 +147,7 @@ export function RecommendedActionsWidget({ stocks }: { stocks: StockHolding[] })
             })()
           ) : null}
         </div>
-        {recommendationsReady && items.length > 0 ? (
+        {items.length > 0 ? (
           <Link href={destination} className="ui-hover-text text-xs font-semibold text-primary">
             See all
           </Link>
@@ -207,7 +207,7 @@ export function RecommendedActionsWidget({ stocks }: { stocks: StockHolding[] })
         </div>
       ) : null}
 
-      {!recommendationsReady ? (
+      {!recommendationsReady && visible.length === 0 ? (
         <div className="flex items-center gap-2.5 rounded-xl border border-border bg-background/50 px-3 py-3 dark:bg-white/5">
           <span className="inline-flex h-4 w-4 animate-spin rounded-full border-2 border-primary/30 border-t-primary" aria-hidden />
           <p className="text-sm text-subtle">Refreshing recommendations…</p>
