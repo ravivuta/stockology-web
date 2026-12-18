@@ -644,11 +644,9 @@ export default function WatchlistPage() {
                 })
               }
               className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
-                heartFilter === "allShortlist"
-                  ? "border-amber-500 text-amber-600 dark:text-amber-400"
-                  : heartFilter === "blueFill" || heartFilter === "blueOutline"
+                heartFilter === "blueFill" || heartFilter === "blueOutline"
                   ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                  : heartFilter === "greenFill" || heartFilter === "greenOutline"
+                  : heartFilter === "allShortlist" || heartFilter === "greenFill" || heartFilter === "greenOutline"
                     ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
                     : heartFilter === "plainFill" || heartFilter === "plainOutline"
                       ? "border-zinc-400 text-foreground dark:text-white"
