@@ -21,7 +21,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { appCtaButton } from "@/lib/appCtaClasses";
 import {
-  ETF_SHARE_GUIDANCE_DEFAULTS,
+  ETF_SHARE_TARGET_DEFAULTS,
+  desiredEtfSharePercent,
   etfShareBand,
   recommendedWatchlistSize,
 } from "@/lib/ios-recommendation";
@@ -922,7 +923,16 @@ function SettingsInner() {
                         value={riskAppetite}
                         onChange={(e) => {
                           const risk = e.target.value as "Low" | "Medium" | "High";
-                          const range = ETF_SHARE_GUIDANCE_DEFAULTS[risk];
+                          const currentTarget = desiredEtfSharePercent(riskAppetite, {
+                            etfShareMinPctLow,
+                            etfShareMaxPctLow,
+                            etfShareMinPctMedium,
+                            etfShareMaxPctMedium,
+                            etfShareMinPctHigh,
+                            etfShareMaxPctHigh,
+                          });
+                          const defaultTarget = ETF_SHARE_TARGET_DEFAULTS[risk];
+                          const range = etfShareBand(Math.max(currentTarget, defaultTarget));
                           persistSettingsPatch({
                             riskAppetite: risk,
                             ...(risk === "Low"
@@ -955,7 +965,7 @@ function SettingsInner() {
                   <span>
                     <span className="block text-[12px] font-medium leading-snug text-foreground">Desired split of ETFs and individual stocks</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      That percent of the shortlist is the ETF budget, split across every ETF you hold. The rest stays individual stocks. Adding ETFs makes each ETF limit smaller. Changing risk resets it: Low 62%, Medium 38%, High 12%.
+                      That percent of the shortlist is the ETF budget, split across every ETF you hold. The rest stays individual stocks. Adding ETFs makes each ETF limit smaller. Changing risk raises it to the default if below it (Low 62%, Medium 38%, High 12%) and keeps it unchanged if already above.
                     </span>
                   </span>
                 </label>
