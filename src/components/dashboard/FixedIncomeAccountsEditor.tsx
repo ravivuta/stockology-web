@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { cashByAccount, knownCashAccounts, preferredAccountLabel, CASH_SYMBOL } from "@/lib/cash-accounts";
+import { loadSavedProfiles } from "@/lib/account-profiles";
 import { fixedIncomeAmountForAccount } from "@/lib/fixed-income-accounts";
 import { snapshotSaveBlockReason } from "@/lib/portfolio-cloud-sync";
 import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
@@ -33,6 +34,7 @@ export function FixedIncomeAccountsEditor({
     for (const account of knownCashAccounts(lotsBySymbol, stocks.map((stock) => stock.symbol))) remember(account);
     for (const account of Object.keys(cashByAccount(lotsBySymbol[CASH_SYMBOL]))) remember(account);
     for (const account of Object.keys(fixedIncomeByAccount)) remember(account);
+    for (const profile of loadSavedProfiles()) remember(profile.name);
     remember("Default Account");
     return [...names.values()].sort((a, b) => a.localeCompare(b));
   }, [lotsBySymbol, stocks, fixedIncomeByAccount]);

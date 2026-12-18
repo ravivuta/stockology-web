@@ -25,6 +25,7 @@ import { effectiveOutlookCashTargetPct } from "@/lib/market-outlook";
 import { formatNewsRelativeDate, parseNewsPublishedAt, sentimentDotClass, type NewsSourceRow } from "@/lib/news-feed";
 import { buildRecommendation, recommendationActionDisplay } from "@/lib/recommendation";
 import { activeHoldingAccountNames, cashEquivalentShareOfInvestedPct, retirementCashAvailable } from "@/lib/cash-accounts";
+import { deduplicatedProfiles, loadSavedProfiles, upsertProfile } from "@/lib/account-profiles";
 import { formatCompactCurrency, formatCurrency, formatDecimal, formatNumberMax2, formatPercent } from "@/lib/numberFormat";
 import { safeHttpUrlForHref } from "@/lib/safe-external-url";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
@@ -203,7 +204,6 @@ type SavedTradeAccountProfile = {
   isRetirementAccount: boolean | null;
 };
 
-const CSV_MAPPING_PRESETS_KEY = "stocks-pm-csv-mapping-presets:v1";
 const NEW_PROFILE_VALUE = "__new__";
 const SHARE_FRACTION_TOLERANCE = 0.000001;
 
@@ -213,29 +213,7 @@ function plainShareQuantity(value: number): string {
 }
 
 function loadSavedTradeAccountProfiles(): SavedTradeAccountProfile[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(CSV_MAPPING_PRESETS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-
-    const unique = new Map<string, SavedTradeAccountProfile>();
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
-      const name = typeof item.defaultAccountName === "string" ? item.defaultAccountName.trim() : "";
-      if (!name || unique.has(name)) continue;
-      const selection = typeof item.defaultRetirementAccount === "string" ? item.defaultRetirementAccount.toLowerCase() : "";
-      unique.set(name, {
-        name,
-        isRetirementAccount: selection === "yes" ? true : selection === "no" ? false : null,
-      });
-    }
-
-    return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
-  } catch {
-    return [];
-  }
+  return loadSavedProfiles();
 }
 
 function SectionCard({
@@ -962,9 +940,16 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     if (!tradeModalOpen) return;
 
     const saved = loadSavedTradeAccountProfiles();
-    const nextProfiles = activeHoldingAccountNames(lotsBySymbol, fixedIncomeByAccount).map((name) => {
-      const match = saved.find((profile) => profile.name.toLowerCase() === name.toLowerCase());
-      return { name, isRetirementAccount: match?.isRetirementAccount ?? null };
+    const holdingNames = activeHoldingAccountNames(lotsBySymbol, fixedIncomeByAccount);
+    const nextProfiles = deduplicatedProfiles(
+      saved,
+      holdingNames
+    ).map((profile) => {
+      const match = saved.find((item) => item.name.toLowerCase() === profile.name.toLowerCase());
+      return {
+        name: profile.name,
+        isRetirementAccount: match?.isRetirementAccount ?? profile.isRetirementAccount ?? null,
+      };
     });
     setSavedTradeProfiles(nextProfiles);
     setSelectedTradeProfile(NEW_PROFILE_VALUE);
@@ -1094,9 +1079,22 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         setTradeError("Select account type: Retirement or Taxable.");
         return;
       }
+      const retirementFlag = tradeAccountType === "retirement";
+      const rawAccount =
+        selectedTradeProfile === NEW_PROFILE_VALUE
+          ? tradeAccountName.trim()
+          : tradeAccountName.trim() || selectedTradeProfile;
+      const canonicalAccountName = upsertProfile(
+        rawAccount,
+        retirementFlag,
+        savedTradeProfiles.map((profile) => profile.name)
+      );
+      if (selectedTradeProfile === NEW_PROFILE_VALUE && canonicalAccountName) {
+        setTradeAccountName(canonicalAccountName);
+      }
       recordTrade(symbol, "BUY", normalizedQty, enteredPrice, tradeDate, {
-        account: tradeAccountName.trim() || undefined,
-        isRetirementAccount: tradeAccountType === "retirement",
+        account: canonicalAccountName || undefined,
+        isRetirementAccount: retirementFlag,
       });
     }
     void flushCurrentPortfolioSnapshotNow(true);

@@ -24,6 +24,7 @@ import {
   replaceCashLots,
   retirementCashAvailable,
 } from "@/lib/cash-accounts";
+import { knownAccountNames } from "@/lib/account-profiles";
 import { fixedIncomeTotal, isFixedIncomeSymbol, sanitizeFixedIncomeByAccount } from "@/lib/fixed-income-accounts";
 import { effectiveOutlookCashTargetPct, type MarketOutlook } from "@/lib/market-outlook";
 
@@ -833,6 +834,23 @@ function summarizeOpenLots(openLots: TradeLot[]) {
 
 function normalizeAccountKey(value: string | undefined | null): string {
   return displayAccount(value).toLowerCase();
+}
+
+/** Lot + fixed-income + saved profile labels for case-insensitive reuse on writes. */
+function knownPortfolioAccountNames(
+  lotsBySymbol: Record<string, { open?: Array<{ account?: string | null }> } | undefined>,
+  fixedIncomeByAccount?: Record<string, number> | null
+): string[] {
+  const extras: string[] = [];
+  for (const bundle of Object.values(lotsBySymbol)) {
+    for (const lot of bundle?.open ?? []) {
+      extras.push(displayAccount(lot.account));
+    }
+  }
+  for (const account of Object.keys(fixedIncomeByAccount ?? {})) {
+    extras.push(account);
+  }
+  return knownAccountNames({ extra: extras });
 }
 
 /** Risk–return score + iOS-aligned recommendation (same as `RecommendationEngine` + `calculateScore`). */
@@ -1649,6 +1667,11 @@ export const usePortfolioStore = create<State>()(
           const oldCost = previous.quantity * previous.costBasis;
           const cashDelta = oldCost - quantity * costBasis;
 
+          const knownAccounts = knownPortfolioAccountNames(st.lotsBySymbol, st.fixedIncomeByAccount);
+          const nextAccountRaw = updates.account?.trim() || "";
+          const nextAccount = nextAccountRaw
+            ? canonicalAccount(nextAccountRaw, knownAccounts)
+            : "";
           const openLots = bundle.open.map((lot) =>
             lot.id === lotId
               ? {
@@ -1656,7 +1679,7 @@ export const usePortfolioStore = create<State>()(
                   purchaseDate,
                   quantity,
                   costBasis,
-                  account: updates.account?.trim() || "",
+                  account: nextAccount,
                   isRetirementAccount:
                     updates.isRetirementAccount == null ? null : Boolean(updates.isRetirementAccount),
                 }
@@ -1815,7 +1838,8 @@ export const usePortfolioStore = create<State>()(
 
           if (side === "BUY") {
             const cost = qty * price;
-            const accountName = displayAccount(options?.account);
+            const knownAccounts = knownPortfolioAccountNames(st.lotsBySymbol, st.fixedIncomeByAccount);
+            const accountName = canonicalAccount(options?.account, knownAccounts);
             let lots = migrateCashLots({ ...st.lotsBySymbol }, st.cashBalance);
             lots = applyCashDelta(lots, accountName, -cost);
             const newCash = cashLotQuantity(lots[CASH_SYMBOL]);
@@ -1893,7 +1917,8 @@ export const usePortfolioStore = create<State>()(
           /* SELL */
           if (!existing || existing.quantity <= 0) return {};
           let lots = migrateCashLots({ ...st.lotsBySymbol }, st.cashBalance);
-          const creditAccount = displayAccount(options?.account);
+          const knownAccounts = knownPortfolioAccountNames(st.lotsBySymbol, st.fixedIncomeByAccount);
+          const creditAccount = canonicalAccount(options?.account, knownAccounts);
           const cur = { ...(lots[sym] || { open: [], sold: [] }) };
           const reduced = reduceOpenLotsFifoForAccount(cur.open, qty, creditAccount);
           const sellQty = reduced.sold.reduce((sum, lot) => sum + lot.quantity, 0);
@@ -2600,11 +2625,7 @@ export const usePortfolioStore = create<State>()(
             if (openQty > 0) preImportQtyBySymbol.set(stock.symbol, openQty);
           }
 
-          const knownAccounts: string[] = [];
-          for (const bundle of Object.values(st.lotsBySymbol)) {
-            for (const lot of bundle.open) knownAccounts.push(displayAccount(lot.account));
-          }
-          for (const account of Object.keys(st.fixedIncomeByAccount ?? {})) knownAccounts.push(account);
+          const knownAccounts = knownPortfolioAccountNames(st.lotsBySymbol, st.fixedIncomeByAccount);
 
           const keepExisting = st.stocks;
 

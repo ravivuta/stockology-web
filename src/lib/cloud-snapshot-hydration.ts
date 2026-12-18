@@ -2,6 +2,7 @@ import { computeRiskReturnScore } from "@/lib/ios-recommendation";
 import { parseStockPeg } from "@/lib/stock-metric-parse";
 import type { LotStatus, SoldLot, StockHolding, TradeLot } from "@/store/portfolioStore";
 import { CASH_SYMBOL, canonicalAccount, cashLotQuantity, isCashSymbol, isSettingsSymbol, migrateCashLots } from "@/lib/cash-accounts";
+import { knownAccountNames } from "@/lib/account-profiles";
 import type { GlobalSettings } from "@/lib/portfolio-cloud-sync";
 import { fixedIncomeAccountNameFromSnapshotSymbol, isFixedIncomeSymbol, sanitizeFixedIncomeByAccount } from "@/lib/fixed-income-accounts";
 
@@ -380,9 +381,12 @@ export function parseCloudSnapshotForStore(row: CloudSnapshotHydrationInput): {
   const resolvedCash = cashFromLots > 0.005 ? cashFromLots : cashBalance;
 
   stocks.sort((a, b) => a.symbol.localeCompare(b.symbol));
-  const knownAccounts = Object.values(lotsBySymbol).flatMap((bundle) =>
-    (bundle.open ?? []).map((lot) => lot.account ?? "")
-  );
+  const knownAccounts = knownAccountNames({
+    extra: [
+      ...Object.values(lotsBySymbol).flatMap((bundle) => (bundle.open ?? []).map((lot) => lot.account ?? "")),
+      ...Object.keys(fixedIncomeByAccount ?? {}),
+    ],
+  });
   for (const bundle of Object.values(lotsBySymbol)) {
     for (const lot of bundle.open ?? []) {
       lot.account = canonicalAccount(lot.account, knownAccounts);
