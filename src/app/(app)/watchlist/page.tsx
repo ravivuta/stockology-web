@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
-import { Heart } from "lucide-react";
+import { Briefcase, Heart } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -192,7 +192,8 @@ export default function WatchlistPage() {
   const [query, setQuery] = useState("");
   const [assetFilter, setAssetFilter] = useState<"all" | "etfs" | "companies">("all");
   const [showActionable, setShowActionable] = useState(false);
-  const [heartFilter, setHeartFilter] = useState<"" | "allShortlist" | "blueFill" | "greenFill" | "greenOutline" | "blueOutline" | "plainOutline" | "plainFill">("");
+  const [shortlistFilter, setShortlistFilter] = useState<"" | "in" | "out">("");
+  const [holdingsFilter, setHoldingsFilter] = useState<"" | "held" | "unheld">("");
   const [pinNotice, setPinNotice] = useState<string | null>(null);
   const pinNoticeReady = useRef(false);
   useEffect(() => {
@@ -201,31 +202,33 @@ export default function WatchlistPage() {
       return;
     }
     const message =
-      heartFilter === "allShortlist"
+      shortlistFilter === "in" && holdingsFilter === ""
         ? "Showing all names shortlisted for recommendations"
-        : heartFilter === "blueFill"
-        ? "Showing pinned holdings"
-        : heartFilter === "greenFill"
+        : shortlistFilter === "in" && holdingsFilter === "held"
           ? "Showing shortlisted holdings"
-          : heartFilter === "greenOutline"
+          : shortlistFilter === "in" && holdingsFilter === "unheld"
             ? "Showing shortlisted names you do not hold"
-            : heartFilter === "blueOutline"
-              ? "Showing pinned names you do not hold"
-              : heartFilter === "plainOutline"
-                ? "Showing names you do not hold that are not shortlisted"
-                : heartFilter === "plainFill"
-                  ? "Showing holdings that are not shortlisted"
-                  : "Showing all watchlist names";
+            : shortlistFilter === "out" && holdingsFilter === ""
+              ? "Showing names that are not shortlisted"
+              : shortlistFilter === "out" && holdingsFilter === "held"
+                ? "Showing holdings that are not shortlisted"
+                : shortlistFilter === "out" && holdingsFilter === "unheld"
+                  ? "Showing names you do not hold that are not shortlisted"
+                  : holdingsFilter === "held"
+                    ? "Showing holdings"
+                    : holdingsFilter === "unheld"
+                      ? "Showing names you do not hold"
+                      : "Showing all watchlist names";
     setPinNotice(message);
     const timer = window.setTimeout(() => setPinNotice(null), 2000);
     return () => window.clearTimeout(timer);
-  }, [heartFilter]);
+  }, [shortlistFilter, holdingsFilter]);
 
   useEffect(() => {
-    if (!limitWatchlistSize && (heartFilter === "plainOutline" || heartFilter === "plainFill")) {
-      setHeartFilter("");
+    if (!limitWatchlistSize && shortlistFilter === "out") {
+      setShortlistFilter("");
     }
-  }, [heartFilter, limitWatchlistSize]);
+  }, [shortlistFilter, limitWatchlistSize]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortKey>("symbol");
   const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.symbol);
@@ -475,19 +478,13 @@ export default function WatchlistPage() {
       .filter((s) => {
         if (assetFilter === "etfs" && s.isETF !== true) return false;
         if (assetFilter === "companies" && s.isETF === true) return false;
-        if (heartFilter !== "") {
-          const pinned = s.includeInShortlist === true;
-          const held = s.quantity > 0;
-          const auto = !pinned && shortlistedSymbols.has(s.symbol);
-          const outside = !pinned && !shortlistedSymbols.has(s.symbol);
-          if (heartFilter === "allShortlist" && (s.excludeFromShortlist === true || !(pinned || shortlistedSymbols.has(s.symbol)))) return false;
-          if (heartFilter === "blueFill" && !(pinned && held)) return false;
-          if (heartFilter === "greenFill" && !(auto && held)) return false;
-          if (heartFilter === "greenOutline" && !(auto && !held)) return false;
-          if (heartFilter === "blueOutline" && !(pinned && !held)) return false;
-          if (heartFilter === "plainOutline" && !(outside && !held)) return false;
-          if (heartFilter === "plainFill" && !(outside && held)) return false;
-        }
+        const pinned = s.includeInShortlist === true;
+        const held = s.quantity > 0;
+        const shortlisted = s.excludeFromShortlist !== true && (pinned || shortlistedSymbols.has(s.symbol));
+        if (shortlistFilter === "in" && !shortlisted) return false;
+        if (shortlistFilter === "out" && shortlisted) return false;
+        if (holdingsFilter === "held" && !held) return false;
+        if (holdingsFilter === "unheld" && held) return false;
         if (showActionable && !isActionable(s.recommendation?.action)) return false;
         if (!q) return true;
         return (
@@ -547,7 +544,7 @@ export default function WatchlistPage() {
     });
 
     return filtered;
-  }, [assetFilter, heartFilter, query, shortlistedSymbols, showActionable, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
+  }, [assetFilter, holdingsFilter, query, shortlistFilter, shortlistedSymbols, showActionable, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
 
   /** Percentages from actively filtered rows (heart / ETFs / actionable / search). */
   const sectorMixLine = useMemo(() => {
@@ -567,7 +564,7 @@ export default function WatchlistPage() {
     );
   }
 
-  const hasActiveFilters = assetFilter !== "all" || showActionable || heartFilter !== "" || query.trim().length > 0;
+  const hasActiveFilters = assetFilter !== "all" || showActionable || shortlistFilter !== "" || holdingsFilter !== "" || query.trim().length > 0;
   const watchlistCountText = hasActiveFilters ? `Showing ${rows.length} of ${totalTrackedCount}` : `Total: ${totalTrackedCount}`;
 
   return (
@@ -621,56 +618,65 @@ export default function WatchlistPage() {
             <button
               type="button"
               onClick={() =>
-                setHeartFilter((value) => {
-                  const next =
-                    !limitWatchlistSize && (value === "blueOutline" || value === "plainOutline" || value === "plainFill")
-                      ? ""
-                      : value === ""
-                        ? "allShortlist"
-                        : value === "allShortlist"
-                          ? "blueFill"
-                          : value === "blueFill"
-                          ? "greenFill"
-                          : value === "greenFill"
-                            ? "greenOutline"
-                            : value === "greenOutline"
-                              ? "blueOutline"
-                              : value === "blueOutline"
-                                ? "plainOutline"
-                                : value === "plainOutline"
-                                  ? "plainFill"
-                                  : "";
-                  return next;
+                setShortlistFilter((value) => {
+                  if (value === "") return "in";
+                  if (value === "in") return limitWatchlistSize ? "out" : "";
+                  return "";
                 })
               }
               className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
-                heartFilter === "blueFill" || heartFilter === "blueOutline"
-                  ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                  : heartFilter === "allShortlist" || heartFilter === "greenFill" || heartFilter === "greenOutline"
-                    ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
-                    : heartFilter === "plainFill" || heartFilter === "plainOutline"
-                      ? "border-zinc-400 text-foreground dark:text-white"
-                      : "border-border text-subtle"
+                shortlistFilter === "in"
+                  ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
+                  : shortlistFilter === "out"
+                    ? "border-zinc-400 text-foreground dark:text-white"
+                    : "border-border text-subtle"
               }`}
-              aria-pressed={heartFilter !== ""}
-              aria-label="Filter watchlist by shortlist heart"
+              aria-pressed={shortlistFilter !== ""}
+              aria-label="Filter watchlist by shortlist"
+              title={
+                shortlistFilter === "in"
+                  ? "Showing shortlisted names, including pins"
+                  : shortlistFilter === "out"
+                    ? "Showing names that are not shortlisted"
+                    : "Show all names. Tap to filter by shortlist."
+              }
             >
-              {heartFilter === "allShortlist" ? (
-                <span className="relative inline-flex h-3.5 w-3.5">
-                  <Heart className="h-3.5 w-3.5" />
-                  <Heart className="absolute inset-0 h-3.5 w-3.5 fill-current [clip-path:inset(0_50%_0_0)]" />
-                </span>
-              ) : (
-                <Heart className={`h-3.5 w-3.5 ${heartFilter === "blueFill" || heartFilter === "greenFill" || heartFilter === "plainFill" ? "fill-current" : ""}`} />
-              )}
+              <Heart className={`h-3.5 w-3.5 ${shortlistFilter !== "" ? "fill-current" : ""}`} />
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() =>
+              setHoldingsFilter((value) => {
+                if (value === "") return "held";
+                if (value === "held") return "unheld";
+                return "";
+              })
+            }
+            className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
+              holdingsFilter !== ""
+                ? "border-zinc-400 text-foreground dark:text-white"
+                : "border-border text-subtle"
+            }`}
+            aria-pressed={holdingsFilter !== ""}
+            aria-label="Filter watchlist by holdings"
+            title={
+              holdingsFilter === "held"
+                ? "Showing holdings"
+                : holdingsFilter === "unheld"
+                  ? "Showing names you do not hold"
+                  : "Show all names. Tap to filter by holdings."
+            }
+          >
+            <Briefcase className={`h-3.5 w-3.5 ${holdingsFilter === "held" ? "fill-current" : ""}`} />
+          </button>
           <AddAssetButton
             idPrefix="watchlist-add"
             className={filterChipClass(false, "gold")}
             mode="stockOnly"
             onAdded={(symbol) => {
-              setHeartFilter("");
+              setShortlistFilter("");
+              setHoldingsFilter("");
               setAssetFilter("all");
               setShowActionable(false);
               setQuery(symbol);
@@ -809,25 +815,25 @@ export default function WatchlistPage() {
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-8 text-center text-subtle md:hidden">
-                  {heartFilter !== "" && assetFilter === "all" && !showActionable && query.trim().length === 0
-                    ? "Nothing matches this heart filter."
-                    : assetFilter !== "all" && !showActionable && heartFilter === "" && query.trim().length === 0
+                  {(shortlistFilter !== "" || holdingsFilter !== "") && assetFilter === "all" && !showActionable && query.trim().length === 0
+                    ? "Nothing matches these filters."
+                    : assetFilter !== "all" && !showActionable && shortlistFilter === "" && holdingsFilter === "" && query.trim().length === 0
                       ? assetFilter === "etfs"
                         ? "No ETFs on your watchlist."
                         : "No companies on your watchlist."
                     : hasActiveFilters
-                    ? "No symbols match the current filters. Reset the asset, Actionable, or heart filter to see every tracked name."
+                    ? "No symbols match the current filters. Reset the asset, Actionable, shortlist, or holdings filter to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
                 </td>
                 <td colSpan={14} className="hidden px-4 py-8 text-center text-subtle md:table-cell sm:px-5">
-                  {heartFilter !== "" && assetFilter === "all" && !showActionable && query.trim().length === 0
-                    ? "Nothing matches this heart filter."
-                    : assetFilter !== "all" && !showActionable && heartFilter === "" && query.trim().length === 0
+                  {(shortlistFilter !== "" || holdingsFilter !== "") && assetFilter === "all" && !showActionable && query.trim().length === 0
+                    ? "Nothing matches these filters."
+                    : assetFilter !== "all" && !showActionable && shortlistFilter === "" && holdingsFilter === "" && query.trim().length === 0
                       ? assetFilter === "etfs"
                         ? "No ETFs on your watchlist."
                         : "No companies on your watchlist."
                     : hasActiveFilters
-                    ? "No symbols match the current filters. Reset the asset, Actionable, or heart filter to see every tracked name."
+                    ? "No symbols match the current filters. Reset the asset, Actionable, shortlist, or holdings filter to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
                 </td>
               </tr>

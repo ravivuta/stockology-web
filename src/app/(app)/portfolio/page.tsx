@@ -151,7 +151,7 @@ export default function PortfolioPage() {
   const [query, setQuery] = useState("");
   const [showActionable, setShowActionable] = useState(false);
   const [assetFilter, setAssetFilter] = useState<AssetFilter>("all");
-  const [heartFilter, setHeartFilter] = useState<"" | "auto" | "pinned" | "outside">("");
+  const [heartFilter, setHeartFilter] = useState<"" | "shortlisted" | "outside">("");
   const [heartNotice, setHeartNotice] = useState<string | null>(null);
   const heartNoticeReady = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -220,10 +220,9 @@ export default function PortfolioPage() {
         if (assetFilter === "stocks" && stock.isETF === true) continue;
         if (assetFilter === "etfs" && stock.isETF !== true) continue;
         const pinned = stock.includeInShortlist === true;
-        const auto = !pinned && shortlistedSymbols.has(stock.symbol);
-        if (heartFilter === "pinned" && !pinned) continue;
-        if (heartFilter === "auto" && !auto) continue;
-        if (heartFilter === "outside" && (pinned || shortlistedSymbols.has(stock.symbol))) continue;
+        const shortlisted = stock.excludeFromShortlist !== true && (pinned || shortlistedSymbols.has(stock.symbol));
+        if (heartFilter === "shortlisted" && !shortlisted) continue;
+        if (heartFilter === "outside" && shortlisted) continue;
         if (showActionable && !isActionable(stock.recommendation?.action)) continue;
         const q = query.trim().toUpperCase();
         if (q && !stock.symbol.includes(q)) continue;
@@ -267,9 +266,12 @@ export default function PortfolioPage() {
     const q = query.trim().toUpperCase();
     if (assetFilter === "stocks") r = r.filter((s) => s.isETF !== true);
     if (assetFilter === "etfs") r = r.filter((s) => s.isETF === true);
-    if (heartFilter === "pinned") r = r.filter((s) => s.includeInShortlist === true);
-    if (heartFilter === "auto") r = r.filter((s) => s.includeInShortlist !== true && shortlistedSymbols.has(s.symbol));
-    if (heartFilter === "outside") r = r.filter((s) => s.includeInShortlist !== true && !shortlistedSymbols.has(s.symbol));
+    if (heartFilter === "shortlisted") {
+      r = r.filter((s) => s.excludeFromShortlist !== true && (s.includeInShortlist === true || shortlistedSymbols.has(s.symbol)));
+    }
+    if (heartFilter === "outside") {
+      r = r.filter((s) => s.excludeFromShortlist === true || (s.includeInShortlist !== true && !shortlistedSymbols.has(s.symbol)));
+    }
     if (showActionable) r = r.filter((s) => isActionable(s.recommendation?.action));
     if (q) r = r.filter((s) => s.symbol.includes(q));
     r.sort((a, b) => {
@@ -357,13 +359,11 @@ export default function PortfolioPage() {
       return;
     }
     const message =
-      heartFilter === "auto"
+      heartFilter === "shortlisted"
         ? "Showing shortlisted holdings"
-        : heartFilter === "pinned"
-          ? "Showing pinned holdings"
-          : heartFilter === "outside"
-            ? "Showing holdings outside the shortlist"
-            : "Showing all holdings";
+        : heartFilter === "outside"
+          ? "Showing holdings outside the shortlist"
+          : "Showing all holdings";
     setHeartNotice(message);
     const timer = window.setTimeout(() => setHeartNotice(null), 2000);
     return () => window.clearTimeout(timer);
@@ -440,31 +440,26 @@ export default function PortfolioPage() {
               type="button"
               onClick={() =>
                 setHeartFilter((value) => {
-                  if (value === "") return "auto";
-                  if (value === "auto") return "pinned";
-                  if (value === "pinned") return limitWatchlistSize ? "outside" : "";
+                  if (value === "") return "shortlisted";
+                  if (value === "shortlisted") return limitWatchlistSize ? "outside" : "";
                   return "";
                 })
               }
               className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
-                heartFilter === "auto"
+                heartFilter === "shortlisted"
                   ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
-                  : heartFilter === "pinned"
-                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                    : heartFilter === "outside"
-                      ? "border-zinc-400 text-zinc-900 dark:border-zinc-500 dark:text-white"
-                      : "border-border text-subtle"
+                  : heartFilter === "outside"
+                    ? "border-zinc-400 text-zinc-900 dark:border-zinc-500 dark:text-white"
+                    : "border-border text-subtle"
               }`}
               aria-pressed={heartFilter !== ""}
               aria-label="Filter holdings by shortlist heart"
               title={
-                heartFilter === "auto"
-                  ? "Showing holdings shortlisted by risk and score"
-                  : heartFilter === "pinned"
-                    ? "Showing manually pinned holdings"
-                    : heartFilter === "outside"
-                      ? "Showing holdings outside the shortlist"
-                      : "Show all holdings. Tap to filter by heart color."
+                heartFilter === "shortlisted"
+                  ? "Showing shortlisted holdings, including pins"
+                  : heartFilter === "outside"
+                    ? "Showing holdings outside the shortlist"
+                    : "Show all holdings. Tap to filter by shortlist."
               }
             >
               <Heart className={`h-3.5 w-3.5 ${heartFilter ? "fill-current" : ""}`} />
