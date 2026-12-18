@@ -405,21 +405,22 @@ export default function PortfolioPage() {
             </select>
             <button
               type="button"
-              onClick={() => setAssetFilter((value) => (value === "stocks" ? "all" : "stocks"))}
-              className={filterChipClass(assetFilter === "stocks", "green")}
-              aria-pressed={assetFilter === "stocks"}
-              title={assetFilter === "stocks" ? "Showing stocks only. Tap to show all holdings." : "Show stocks only"}
+              onClick={() =>
+                setAssetFilter((value) =>
+                  value === "all" ? "etfs" : value === "etfs" ? "stocks" : "all"
+                )
+              }
+              className={filterChipClass(assetFilter !== "all", "green")}
+              aria-pressed={assetFilter !== "all"}
+              title={
+                assetFilter === "all"
+                  ? "Showing all holdings. Tap to show ETFs only."
+                  : assetFilter === "etfs"
+                    ? "Showing ETFs only. Tap to show companies only."
+                    : "Showing companies only. Tap to show all holdings."
+              }
             >
-              Stocks
-            </button>
-            <button
-              type="button"
-              onClick={() => setAssetFilter((value) => (value === "etfs" ? "all" : "etfs"))}
-              className={filterChipClass(assetFilter === "etfs", "green")}
-              aria-pressed={assetFilter === "etfs"}
-              title={assetFilter === "etfs" ? "Showing ETFs only. Tap to show all holdings." : "Show ETFs only"}
-            >
-              ETFs
+              {assetFilter === "all" ? "All" : assetFilter === "etfs" ? "ETFs" : "Companies"}
             </button>
             <button
               type="button"
@@ -668,7 +669,7 @@ export default function PortfolioPage() {
                   : assetFilter !== "all" && query.trim().length === 0 && heartFilter === ""
                     ? assetFilter === "etfs"
                       ? "No ETF holdings match this filter."
-                      : "No stock holdings match this filter."
+                      : "No company holdings match this filter."
                     : heartFilter !== "" && query.trim().length === 0
                       ? "No holdings match this heart filter."
                       : "No holdings match your search."}
