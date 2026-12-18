@@ -655,7 +655,14 @@ export default function WatchlistPage() {
               aria-pressed={heartFilter !== ""}
               aria-label="Filter watchlist by shortlist heart"
             >
-              <Heart className={`h-3.5 w-3.5 ${heartFilter === "allShortlist" || heartFilter === "blueFill" || heartFilter === "greenFill" || heartFilter === "plainFill" ? "fill-current" : ""}`} />
+              {heartFilter === "allShortlist" ? (
+                <span className="relative inline-flex h-3.5 w-3.5">
+                  <Heart className="h-3.5 w-3.5" />
+                  <Heart className="absolute inset-0 h-3.5 w-3.5 fill-current [clip-path:inset(0_50%_0_0)]" />
+                </span>
+              ) : (
+                <Heart className={`h-3.5 w-3.5 ${heartFilter === "blueFill" || heartFilter === "greenFill" || heartFilter === "plainFill" ? "fill-current" : ""}`} />
+              )}
             </button>
           </div>
           <AddAssetButton
