@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useReducedMotion } from "framer-motion";
 import type { StockHolding, TradeJournalEntry } from "@/store/portfolioStore";
+import { usePortfolioStore } from "@/store/portfolioStore";
+import { isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
+import { fixedIncomeTotal, isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
 import { useDashboardChartTheme } from "@/hooks/useDashboardChartTheme";
 import { hasSupabaseConfig, createClient } from "@/lib/supabase/client";
 import { resolveStocksPmDataUserId } from "@/lib/resolve-stocks-pm-data-user-id";
@@ -51,11 +54,29 @@ type Props = {
 export function PortfolioNetWorthChart({ stocks, cash, tradeJournal }: Props) {
   const reduceMotion = useReducedMotion();
   const chart = useDashboardChartTheme();
-  const liveTotal = useMemo(() => computeLivePortfolioTotal(stocks, cash), [stocks, cash]);
+  const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
+  const lastLocalMutationAt = usePortfolioStore((s) => s.lastLocalMutationAt);
+  const fixedIncome = useMemo(() => fixedIncomeTotal(fixedIncomeByAccount), [fixedIncomeByAccount]);
+  const liveTotal = useMemo(
+    () => computeLivePortfolioTotal(stocks, cash, fixedIncome),
+    [stocks, cash, fixedIncome]
+  );
   const pricesReady = useMemo(() => {
-    const pos = stocks.filter((s) => s.quantity > 0);
+    const pos = stocks.filter(
+      (s) =>
+        s.quantity > 0 &&
+        !isCashSymbol(s.symbol) &&
+        !isFixedIncomeSymbol(s.symbol) &&
+        !isSettingsSymbol(s.symbol)
+    );
     return pos.length === 0 || pos.some((s) => (s.lastPrice ?? 0) > 0);
   }, [stocks]);
+  const liveOverlay = useMemo(() => {
+    const mutatedAt = lastLocalMutationAt ? Date.parse(lastLocalMutationAt) : NaN;
+    return {
+      hadRecentLocalMutation: Number.isFinite(mutatedAt) && Date.now() - mutatedAt < 6 * 3600 * 1000,
+    };
+  }, [lastLocalMutationAt]);
   const [range, setRange] = useState<NetWorthRangePreset>("1y");
 
   const [cloudPts, setCloudPts] = useState<NetWorthPoint[] | null>(null);
@@ -92,8 +113,8 @@ export function PortfolioNetWorthChart({ stocks, cash, tradeJournal }: Props) {
 
   const meta = useMemo(() => {
     if (cloudPts === null) return null;
-    return finalizeNetWorthSeries(cloudPts, tradeJournal, liveTotal, pricesReady);
-  }, [cloudPts, tradeJournal, liveTotal, pricesReady]);
+    return finalizeNetWorthSeries(cloudPts, tradeJournal, liveTotal, pricesReady, liveOverlay);
+  }, [cloudPts, tradeJournal, liveTotal, pricesReady, liveOverlay]);
 
   const chartData = useMemo(() => {
     const pts = meta?.points ?? [];

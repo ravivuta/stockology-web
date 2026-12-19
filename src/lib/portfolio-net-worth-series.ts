@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
+import { isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
 import type { TradeJournalEntry } from "@/store/portfolioStore";
 
 export type NetWorthPoint = { t: number; value: number; cashBalance?: number | null };
@@ -46,13 +48,26 @@ export function mergeNetWorthOverlay(base: NetWorthPoint[], overlay: NetWorthPoi
   return [...byDay.values()].sort((a, b) => a.t - b.t);
 }
 
+function isChartEquityHolding(symbol: string | undefined, quantity: number): boolean {
+  if (!(quantity > 0) || !Number.isFinite(quantity)) return false;
+  return !isCashSymbol(symbol) && !isFixedIncomeSymbol(symbol) && !isSettingsSymbol(symbol);
+}
+
+function cashEquivalentBalance(cash: number, fixedIncome = 0): number {
+  const cashPart = Number.isFinite(cash) ? cash : 0;
+  const fiPart = Number.isFinite(fixedIncome) ? Math.max(0, fixedIncome) : 0;
+  return cashPart + fiPart;
+}
+
 /** Mark current holdings to historical adjusted closes — same columns used for SPY. */
 export function reconstructNetWorthFromHoldingsCloses(
   holdings: Array<{ symbol: string; quantity: number }>,
   cash: number,
-  pricesBySymbol: Record<string, Array<{ date: string; close: number }>>
+  pricesBySymbol: Record<string, Array<{ date: string; close: number }>>,
+  /** Snapshot totals include bonds/CDs; reconstruction must use the same cash-equivalent. */
+  fixedIncome = 0
 ): NetWorthPoint[] {
-  const positions = holdings.filter((h) => h.quantity > 0 && Number.isFinite(h.quantity));
+  const positions = holdings.filter((h) => isChartEquityHolding(h.symbol, h.quantity));
   if (positions.length === 0) return [];
 
   const closeOnDate = new Map<string, Map<string, number>>();
@@ -68,6 +83,7 @@ export function reconstructNetWorthFromHoldingsCloses(
     }
   }
 
+  const cashEquivalent = cashEquivalentBalance(cash, fixedIncome);
   const lastClose = new Map<string, number>();
   const points: NetWorthPoint[] = [];
   for (const ymd of [...allDays].sort((a, b) => a.localeCompare(b))) {
@@ -75,18 +91,17 @@ export function reconstructNetWorthFromHoldingsCloses(
     if (dayCloses) {
       for (const [symbol, close] of dayCloses) lastClose.set(symbol, close);
     }
-    let total = Number.isFinite(cash) ? cash : 0;
-    let missing = false;
+    let total = cashEquivalent;
+    let pricedHoldings = 0;
     for (const holding of positions) {
       const close = lastClose.get(holding.symbol.toUpperCase());
-      if (close == null) {
-        missing = true;
-        break;
-      }
+      // Match iOS: omit names that do not have a close yet instead of dropping the day.
+      if (close == null) continue;
+      pricedHoldings += 1;
       total += holding.quantity * close;
     }
-    if (missing || !Number.isFinite(total) || total <= 0) continue;
-    points.push({ t: parseYmdUtcNoon(ymd), value: total });
+    if (pricedHoldings === 0 || !Number.isFinite(total) || total <= 0) continue;
+    points.push({ t: parseYmdUtcNoon(ymd), value: total, cashBalance: cashEquivalent });
   }
   return points;
 }
@@ -210,11 +225,17 @@ export function computeTodayChangeFromLiveQuotes(
 }
 
 export function computeLivePortfolioTotal(
-  stocks: { quantity: number; lastPrice?: number }[],
-  cash: number
+  stocks: { symbol?: string; quantity: number; lastPrice?: number }[],
+  cash: number,
+  /** Snapshot and iOS live totals include bonds/CDs. Omitting them makes the chart cliff. */
+  fixedIncome = 0
 ): number {
-  let v = cash;
+  let v = cashEquivalentBalance(cash, fixedIncome);
   for (const s of stocks) {
+    if (!(s.quantity > 0)) continue;
+    if (s.symbol && (isCashSymbol(s.symbol) || isFixedIncomeSymbol(s.symbol) || isSettingsSymbol(s.symbol))) {
+      continue;
+    }
     v += s.quantity * (s.lastPrice ?? 0);
   }
   return v;
@@ -463,15 +484,56 @@ function mergeSortedPoints(points: NetWorthPoint[]): NetWorthPoint[] {
   return out;
 }
 
+export type LiveTodayOverlayOptions = {
+  hasTodayExternalFlow?: boolean;
+  hadRecentLocalMutation?: boolean;
+};
+
+function pointEtYmd(point: NetWorthPoint): string {
+  return etCalendarDateString(new Date(point.t));
+}
+
+/**
+ * Same guardrails as iOS `portfolioHistoryWithLiveToday()`: keep a saved point when the
+ * live total jumps more than 8% without an external cash flow.
+ */
+function shouldSkipLiveTodayOverlay(
+  points: NetWorthPoint[],
+  liveTotal: number,
+  options?: LiveTodayOverlayOptions
+): boolean {
+  if (!Number.isFinite(liveTotal) || liveTotal <= 0) return true;
+  const todayEt = etCalendarDateString();
+  const todayPoint = [...points].reverse().find((point) => pointEtYmd(point) === todayEt);
+  const previousPoint = [...points]
+    .filter((point) => pointEtYmd(point) < todayEt)
+    .sort((a, b) => a.t - b.t)
+    .at(-1);
+  const hasTodayExternalFlow = options?.hasTodayExternalFlow === true;
+  const hadRecentLocalMutation = options?.hadRecentLocalMutation === true;
+
+  if (todayPoint) {
+    const deltaPct = Math.abs(liveTotal - todayPoint.value) / Math.max(Math.abs(todayPoint.value), 1);
+    return deltaPct > 0.08 && !hasTodayExternalFlow;
+  }
+  if (previousPoint) {
+    const deltaPct = Math.abs(liveTotal - previousPoint.value) / Math.max(Math.abs(previousPoint.value), 1);
+    return (deltaPct > 0.08 || (hadRecentLocalMutation && deltaPct > 0.03)) && !hasTodayExternalFlow;
+  }
+  return false;
+}
+
 /** Append or update “today” (ET calendar date) with the live total from the client store. */
-function appendLiveToday(points: NetWorthPoint[], liveTotal: number): NetWorthPoint[] {
+function appendLiveToday(
+  points: NetWorthPoint[],
+  liveTotal: number,
+  options?: LiveTodayOverlayOptions
+): NetWorthPoint[] {
+  if (shouldSkipLiveTodayOverlay(points, liveTotal, options)) return points;
   const todayEt = etCalendarDateString();
   const todayT = parseYmdUtcNoon(todayEt);
-  const now = Date.now();
-  const next = [...points];
-  const idx = next.findIndex((p) => p.t === todayT);
-  if (idx >= 0) next[idx] = { t: todayT, value: liveTotal };
-  else next.push({ t: now, value: liveTotal });
+  const next = points.filter((point) => pointEtYmd(point) !== todayEt);
+  next.push({ t: todayT, value: liveTotal });
   return mergeSortedPoints(next);
 }
 
@@ -485,18 +547,19 @@ export function finalizeNetWorthSeries(
   liveTotal: number,
   /** Pass false when position stocks exist but prices haven't loaded yet, so a near-zero
    *  liveTotal doesn't overwrite today's cloud snapshot and produce a spurious cliff. */
-  pricesReady: boolean = true
+  pricesReady: boolean = true,
+  liveOverlay?: LiveTodayOverlayOptions
 ): NetWorthSeriesMeta {
   const cloud = cloudHistory;
 
   if (cloud.length >= 1) {
-    const withLive = pricesReady ? appendLiveToday(cloud, liveTotal) : cloud;
+    const withLive = pricesReady ? appendLiveToday(cloud, liveTotal, liveOverlay) : cloud;
     return { points: mergeSortedPoints(withLive), source: "cloud" };
   }
 
   const journalPts = netWorthPointsFromJournal(journal);
   if (journalPts.length > 0) {
-    const withLive = pricesReady ? appendLiveToday(journalPts, liveTotal) : journalPts;
+    const withLive = pricesReady ? appendLiveToday(journalPts, liveTotal, liveOverlay) : journalPts;
     return { points: mergeSortedPoints(withLive), source: "journal" };
   }
 

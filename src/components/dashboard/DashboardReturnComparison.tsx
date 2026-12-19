@@ -44,6 +44,8 @@ import {
 } from "@/lib/dashboard-return-series";
 import { isUsMarketExtendedHoursOpen } from "@/lib/market-hours";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
+import { isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
+import { fixedIncomeTotal, isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
 
 const PALETTE = {
   portfolioLine: "var(--dashboard-chart-portfolio-line)",
@@ -171,7 +173,10 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
   const chart = useDashboardChartTheme();
   const stocks = usePortfolioStore((s) => s.stocks);
   const cash = usePortfolioStore((s) => s.cashBalance);
+  const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
+  const lastLocalMutationAt = usePortfolioStore((s) => s.lastLocalMutationAt);
   const tradeJournal = usePortfolioStore((s) => s.tradeJournal ?? []);
+  const fixedIncome = useMemo(() => fixedIncomeTotal(fixedIncomeByAccount), [fixedIncomeByAccount]);
 
   const [chartMode, setChartMode] = useState<HomeChartMode>("vsSpy");
   const [range, setRange] = useState<ChartRangePreset>("3m");
@@ -187,17 +192,37 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
   );
   const [spyLiveQuote, setSpyLiveQuote] = useState<SpyLiveQuote | null>(null);
 
-  const liveTotal = useMemo(() => computeLivePortfolioTotal(stocks, cash), [stocks, cash]);
+  const liveTotal = useMemo(
+    () => computeLivePortfolioTotal(stocks, cash, fixedIncome),
+    [stocks, cash, fixedIncome]
+  );
   const heldPositions = useMemo(
-    () => stocks.filter((s) => s.quantity > 0).map((s) => ({ symbol: s.symbol, quantity: s.quantity })),
+    () =>
+      stocks
+        .filter(
+          (s) =>
+            s.quantity > 0 &&
+            !isCashSymbol(s.symbol) &&
+            !isFixedIncomeSymbol(s.symbol) &&
+            !isSettingsSymbol(s.symbol)
+        )
+        .map((s) => ({ symbol: s.symbol, quantity: s.quantity })),
     [stocks]
   );
   const holdingsKey = useMemo(
-    () => heldPositions.map((h) => `${h.symbol}:${h.quantity}`).sort().join("|") + `|cash:${cash}`,
-    [heldPositions, cash]
+    () =>
+      heldPositions.map((h) => `${h.symbol}:${h.quantity}`).sort().join("|") +
+      `|cash:${cash}|fi:${fixedIncome}`,
+    [heldPositions, cash, fixedIncome]
   );
   const pricesReady = useMemo(() => {
-    const pos = stocks.filter((s) => s.quantity > 0);
+    const pos = stocks.filter(
+      (s) =>
+        s.quantity > 0 &&
+        !isCashSymbol(s.symbol) &&
+        !isFixedIncomeSymbol(s.symbol) &&
+        !isSettingsSymbol(s.symbol)
+    );
     return pos.length === 0 || pos.some((s) => (s.lastPrice ?? 0) > 0);
   }, [stocks]);
 
@@ -239,7 +264,8 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
                       return [holding.symbol, points] as const;
                     })
                   )
-                )
+                ),
+                fixedIncome
               )
             : [];
         const rows = mergeNetWorthOverlay(reconstructedPts, snapshotPts);
@@ -274,7 +300,7 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
     return () => {
       cancelled = true;
     };
-  }, [cash, heldPositions, holdingsKey]);
+  }, [cash, fixedIncome, heldPositions, holdingsKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -339,10 +365,24 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
     };
   }, []);
 
+  const liveOverlay = useMemo(() => {
+    const todayEt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+    const hasTodayExternalFlow = (externalCashFlows ?? []).some((flow) => {
+      if (!Number.isFinite(flow.amount) || Math.abs(flow.amount) <= 0.01) return false;
+      const flowDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(
+        new Date(flow.occurredAtMs)
+      );
+      return flowDay === todayEt;
+    });
+    const mutatedAt = lastLocalMutationAt ? Date.parse(lastLocalMutationAt) : NaN;
+    const hadRecentLocalMutation = Number.isFinite(mutatedAt) && Date.now() - mutatedAt < 6 * 3600 * 1000;
+    return { hasTodayExternalFlow, hadRecentLocalMutation };
+  }, [externalCashFlows, lastLocalMutationAt]);
+
   const meta = useMemo(() => {
     if (cloudPts === null) return null;
-    return finalizeNetWorthSeries(cloudPts, tradeJournal, liveTotal, pricesReady);
-  }, [cloudPts, tradeJournal, liveTotal, pricesReady]);
+    return finalizeNetWorthSeries(cloudPts, tradeJournal, liveTotal, pricesReady, liveOverlay);
+  }, [cloudPts, tradeJournal, liveTotal, pricesReady, liveOverlay]);
 
   const fullPortfolioPts = useMemo(() => meta?.points ?? EMPTY_NET_WORTH, [meta]);
   const flowAdjustedPortfolioPts = useMemo(
