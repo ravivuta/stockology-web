@@ -3054,7 +3054,7 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
         const ai = stock.aiSentimentScore;
         const lastUpdated = stock.aiSentimentLastUpdated ? new Date(stock.aiSentimentLastUpdated) : null;
         const isFresh = lastUpdated && (Date.now() - lastUpdated.getTime()) < (3 * 24 * 60 * 60 * 1000);
-        aiWeakness = ai != null && ai < 45 && Boolean(isFresh);
+        aiWeakness = ai != null && ai > 0 && ai < 45 && Boolean(isFresh);
       }
 
       const weaknessCount = [scoreWeakness, rsiWeakness, aiWeakness].filter(Boolean).length;

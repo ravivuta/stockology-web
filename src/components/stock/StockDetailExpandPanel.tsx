@@ -494,7 +494,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   );
   const cashSharePctInvested = cashEquivalentShareOfInvestedPct(cashBalance, fixedIncomeTotal, holdingsCostBasis);
   const marketOutlookCashTargetPct = useMemo(() => {
-    if (!marketOutlook) return undefined;
+    if (!marketOutlook || marketOutlook.stale) return undefined;
     return effectiveOutlookCashTargetPct(marketOutlook, {
       riskOn: marketOutlookCashTargetRiskOn,
       neutral: marketOutlookCashTargetNeutral,
@@ -542,7 +542,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       useMarketRegimeCashTilt: marketTiltOn,
       pauseBuysForOutlook: marketTiltOn,
       marketOutlookCashTargetPct,
-      marketOutlookLabel: marketOutlook?.label,
+      marketOutlookLabel: marketOutlook && !marketOutlook.stale ? marketOutlook.label : undefined,
       cashSharePct,
       retirementAvailableCash: retirementCashAvailable(lotsBySymbol),
     });
@@ -557,7 +557,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       useMarketRegimeCashTilt: marketTiltOn,
       marketOutlookPrefersCash: marketOutlook?.preferCash === true,
       marketOutlookCashTargetPct,
-      marketOutlookLabel: marketOutlook?.label,
+      marketOutlookLabel: marketOutlook && !marketOutlook.stale ? marketOutlook.label : undefined,
       allStocks: stocks,
     };
     const outsideShortlistAdjusted = offloadHoldingOutsideShortlistIfNeeded(

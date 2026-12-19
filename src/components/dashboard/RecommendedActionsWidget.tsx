@@ -198,6 +198,7 @@ export function RecommendedActionsWidget({ stocks }: { stocks: StockHolding[] })
           ) : null}
           <p className="mt-3 text-[10px] text-subtle">
             Outlook computed {new Date(outlook.computedAt).toLocaleString()}
+            {!outlook.aiInputLeveraged ? " · AI input not leveraged" : ""}
           </p>
               </>
             );

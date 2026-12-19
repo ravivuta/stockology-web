@@ -9,7 +9,8 @@ import {
 
 export type MarketOutlook = {
   computedAt: string;
-  score: number;
+  score: number | null;
+  aiInputLeveraged: boolean;
   regime: "risk_on" | "neutral" | "elevated" | "risk_off";
   cashTargetPct: number;
   label: string;
@@ -53,8 +54,21 @@ function etDateString(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function indexOnlyExplanation(regime: MarketOutlook["regime"]): string {
+  if (regime === "risk_on") {
+    return "Index momentum shows a confirmed oversold reversal without stretched levels vs the 200-day average.";
+  }
+  if (regime === "neutral") {
+    return "Index trend is within normal range vs the 200-day average. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there.";
+  }
+  if (regime === "elevated") {
+    return "The S&P 500 or Russell 2000 is extended vs its 200-day average, or a recent bounce eased a drawdown. New buys pause until cash equivalents reach the Neutral target; the app does not force sells just to get there.";
+  }
+  return "The S&P 500 or Russell 2000 has dropped sharply below its 200-day average. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
+}
+
 function deriveMarketRegimeNowcast(
-  macroScore: number,
+  macroScore: number | null,
   spyVsSma200Pct: number | undefined,
   iwmVsSma200Pct: number | undefined,
   oversoldRecovery: boolean,
@@ -65,11 +79,13 @@ function deriveMarketRegimeNowcast(
   const mildlyExtended = (spyVsSma200Pct ?? -100) >= 3 || (iwmVsSma200Pct ?? -100) >= 3;
   const easeDefensive = oversoldRecovery || thrustBounce;
 
-  if (macroScore <= 20) return { regime: "risk_off", cashTargetPct: 50 };
-  if (macroScore <= 35 || (macroScore <= 45 && overextended)) {
-    return easeDefensive
-      ? { regime: "elevated", cashTargetPct: 25 }
-      : { regime: "risk_off", cashTargetPct: 35 };
+  if (macroScore != null) {
+    if (macroScore <= 20) return { regime: "risk_off", cashTargetPct: 50 };
+    if (macroScore <= 35 || (macroScore <= 45 && overextended)) {
+      return easeDefensive
+        ? { regime: "elevated", cashTargetPct: 25 }
+        : { regime: "risk_off", cashTargetPct: 35 };
+    }
   }
   if (deepDrawdown) {
     return easeDefensive
@@ -78,6 +94,11 @@ function deriveMarketRegimeNowcast(
   }
   if (overextended) {
     return { regime: "elevated", cashTargetPct: 25 };
+  }
+  if (macroScore == null) {
+    if (mildlyExtended) return { regime: "elevated", cashTargetPct: 25 };
+    if (oversoldRecovery) return { regime: "risk_on", cashTargetPct: 10 };
+    return { regime: "neutral", cashTargetPct: 30 };
   }
   if (macroScore <= 50 || (macroScore < 55 && mildlyExtended)) {
     if (oversoldRecovery && macroScore >= 45) return { regime: "neutral", cashTargetPct: 30 };
@@ -151,7 +172,7 @@ async function applyIntradayMarketOutlookNowcast(
   if (!spyMetrics || !iwmMetrics) return snapshot;
 
   const nowcast = deriveMarketRegimeNowcast(
-    snapshot.score,
+    snapshot.aiInputLeveraged ? snapshot.score : null,
     spyMetrics.vsSma200Pct,
     iwmMetrics.vsSma200Pct,
     spyMetrics.oversoldRecovery || iwmMetrics.oversoldRecovery,
@@ -184,7 +205,7 @@ async function applyIntradayMarketOutlookNowcast(
       !line.toLowerCase().includes("index rsi recovery")
   );
 
-  const severe = nowcast.regime === "risk_off" && snapshot.score <= 20;
+  const severe = snapshot.aiInputLeveraged && nowcast.regime === "risk_off" && snapshot.score != null && snapshot.score <= 20;
   const label =
     nowcast.regime === "risk_on"
       ? "Bullish"
@@ -195,15 +216,17 @@ async function applyIntradayMarketOutlookNowcast(
           : severe
             ? "Strongly bearish"
             : "Mildly bearish";
-  const explanation = severe
-    ? "Macro news is crisis-level (≤20/100) — severe early warning; use the Strongly bearish cash target even if indexes are still high."
-    : nowcast.regime === "risk_on"
-      ? "Macro news is supportive and indexes are not stretched vs the 200-day average — or a confirmed oversold RSI reversal has turned up."
-      : nowcast.regime === "neutral"
-        ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
-        : nowcast.regime === "elevated"
-          ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. New buys pause until cash equivalents reach the Neutral target; the app does not force sells just to get there."
-          : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
+  const explanation = !snapshot.aiInputLeveraged
+    ? indexOnlyExplanation(nowcast.regime)
+    : severe
+      ? "Macro news is crisis-level (≤20/100) — severe early warning; use the Strongly bearish cash target even if indexes are still high."
+      : nowcast.regime === "risk_on"
+        ? "Macro news is supportive and indexes are not stretched vs the 200-day average — or a confirmed oversold RSI reversal has turned up."
+        : nowcast.regime === "neutral"
+          ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
+          : nowcast.regime === "elevated"
+            ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. New buys pause until cash equivalents reach the Neutral target; the app does not force sells just to get there."
+            : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
 
   return {
     ...snapshot,
@@ -226,7 +249,7 @@ export function effectiveOutlookCashTargetPct(
     severe: number;
   }
 ): number {
-  const severe = outlook.regime === "risk_off" && outlook.score <= 20;
+  const severe = outlook.regime === "risk_off" && outlook.score != null && outlook.score <= 20;
   void targets;
   const value =
     outlook.regime === "risk_on"
@@ -253,16 +276,22 @@ function highlightsOf(value: unknown): string[] {
 
 export function mapMarketOutlookRow(row: Record<string, unknown>): MarketOutlook | null {
   const computedAt = typeof row.computed_at === "string" ? row.computed_at : "";
-  const score = asNumber(row.macro_sentiment_score);
+  const riskRaw = typeof row.risk_classification === "string" ? row.risk_classification.toLowerCase() : "";
+  const highlights = highlightsOf(row.highlights);
+  const aiInputLeveraged =
+    riskRaw !== "unavailable" &&
+    !highlights.some((line) => line.toLowerCase().includes("ai input not leveraged"));
+  const rawScore = asNumber(row.macro_sentiment_score);
   const regimeRaw = typeof row.regime === "string" ? row.regime : "";
   const cashTargetPct = asNumber(row.cash_target_pct);
-  if (!computedAt || score == null || cashTargetPct == null) return null;
+  if (!computedAt || cashTargetPct == null || (aiInputLeveraged && rawScore == null)) return null;
   if (regimeRaw !== "risk_on" && regimeRaw !== "neutral" && regimeRaw !== "elevated" && regimeRaw !== "risk_off") {
     return null;
   }
+  const score = aiInputLeveraged ? rawScore : null;
   const age = Date.now() - Date.parse(computedAt);
   const stale = !Number.isFinite(age) || age >= STALE_MS;
-  const severe = regimeRaw === "risk_off" && score <= 20;
+  const severe = aiInputLeveraged && regimeRaw === "risk_off" && score != null && score <= 20;
   const label =
     regimeRaw === "risk_on"
       ? "Bullish"
@@ -274,30 +303,40 @@ export function mapMarketOutlookRow(row: Record<string, unknown>): MarketOutlook
             ? "Strongly bearish"
             : "Mildly bearish";
   const backdrop =
-    score < 35
-      ? "Economic backdrop looks weak"
-      : score < 50
-        ? "Economic backdrop is cautious"
-        : score < 60
-          ? "Economic backdrop is mixed"
-          : "Economic backdrop looks supportive";
-  const explanation = severe
-    ? "Macro news is crisis-level (≤20/100) — severe early warning; use the Strongly bearish cash target even if indexes are still high."
-    : regimeRaw === "risk_on"
-      ? "Macro news looks supportive, and/or index RSI shows an oversold bottom turning up — conditions favor buying again."
-      : regimeRaw === "neutral"
-        ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
-        : regimeRaw === "elevated"
-          ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. New buys pause until cash equivalents reach the Neutral target; the app does not force sells just to get there."
-          : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
-  const highlights = highlightsOf(row.highlights);
-  const news = highlights
-    .filter((line) => line.startsWith("NewsScore:"))
-    .map((line) => line.slice("NewsScore:".length).trim())
-    .filter(Boolean);
+    !aiInputLeveraged || score == null
+      ? "Based on index trend & momentum"
+      : score < 35
+        ? "Economic backdrop looks weak"
+        : score < 50
+          ? "Economic backdrop is cautious"
+          : score < 60
+            ? "Economic backdrop is mixed"
+            : "Economic backdrop looks supportive";
+  const explanation = !aiInputLeveraged
+    ? indexOnlyExplanation(regimeRaw)
+    : severe
+      ? "Macro news is crisis-level (≤20/100) — severe early warning; use the Strongly bearish cash target even if indexes are still high."
+      : regimeRaw === "risk_on"
+        ? "Macro news looks supportive, and/or index RSI shows an oversold bottom turning up — conditions favor buying again."
+        : regimeRaw === "neutral"
+          ? "Signals are mixed. New buys pause until cash equivalents reach the Mildly bullish target; the app does not force sells just to get there."
+          : regimeRaw === "elevated"
+            ? "Macro news is mixed and/or the S&P 500 or Russell 2000 is extended vs its 200-day average. New buys pause until cash equivalents reach the Neutral target; the app does not force sells just to get there."
+            : "Macro news looks weak or the S&P 500 or Russell 2000 has dropped sharply. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
+  const news = aiInputLeveraged
+    ? highlights
+        .filter((line) => line.startsWith("NewsScore:"))
+        .map((line) => line.slice("NewsScore:".length).trim())
+        .filter(Boolean)
+    : [];
   const rsiLine = highlights.find((line) => line.startsWith("Index RSI"));
   const factors = highlights
-    .filter((line) => line.startsWith("Factor:") && !line.startsWith("Factor: Macro news"))
+    .filter(
+      (line) =>
+        line.startsWith("Factor:") &&
+        !line.startsWith("Factor: Macro news") &&
+        !line.toLowerCase().includes("ai input not leveraged")
+    )
     .map((line) => line.slice("Factor:".length).trim())
     .filter((line) => !rsiLine || !/index rsi|oversold-bottom|oversold trough/i.test(line))
     .filter(Boolean);
@@ -305,6 +344,7 @@ export function mapMarketOutlookRow(row: Record<string, unknown>): MarketOutlook
   return {
     computedAt,
     score,
+    aiInputLeveraged,
     regime: regimeRaw,
     cashTargetPct,
     label,
@@ -319,7 +359,7 @@ export function mapMarketOutlookRow(row: Record<string, unknown>): MarketOutlook
 export async function fetchLatestMarketOutlook(supabase: SupabaseClient): Promise<MarketOutlook | null> {
   const { data, error } = await supabase
     .from("market_regime_snapshots")
-    .select("computed_at,macro_sentiment_score,regime,cash_target_pct,highlights")
+    .select("computed_at,macro_sentiment_score,risk_classification,regime,cash_target_pct,highlights")
     .order("computed_at", { ascending: false })
     .limit(1)
     .maybeSingle();

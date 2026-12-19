@@ -1076,7 +1076,7 @@ function derivePortfolioState(
     traderModeEnabled: shortlistCtx.traderModeEnabled === true,
     useMarketRegimeCashTilt: shortlistCtx.useMarketRegimeCashTilt === true,
     marketOutlookPrefersCash: shortlistCtx.marketOutlook?.preferCash === true,
-    marketOutlookCashTargetPct: shortlistCtx.marketOutlook
+    marketOutlookCashTargetPct: shortlistCtx.marketOutlook && !shortlistCtx.marketOutlook.stale
       ? effectiveOutlookCashTargetPct(shortlistCtx.marketOutlook, {
           riskOn: shortlistCtx.marketOutlookCashTargetRiskOn ?? 10,
           neutral: shortlistCtx.marketOutlookCashTargetNeutral ?? 30,
@@ -1085,7 +1085,9 @@ function derivePortfolioState(
           severe: shortlistCtx.marketOutlookCashTargetSevere ?? 50,
         })
       : undefined,
-    marketOutlookLabel: shortlistCtx.marketOutlook?.label,
+    marketOutlookLabel: shortlistCtx.marketOutlook && !shortlistCtx.marketOutlook.stale
+      ? shortlistCtx.marketOutlook.label
+      : undefined,
     cashSharePct: cashEquivalentShareOfInvestedPct(
       cashBalance,
       fixedIncomeTotal(shortlistCtx.fixedIncomeByAccount),
