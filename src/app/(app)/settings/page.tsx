@@ -76,7 +76,7 @@ const REGIONS: { code: string; name: string }[] = [
 const RISK_APPETITE_DETAILS: Record<"Low" | "Medium" | "High", string> = {
   Low: "Low Risk. Conservative: larger, higher-rated companies.",
   Medium: "Medium Risk. Balanced: includes Low Risk plus more qualified large caps.",
-  High: "High Risk. Aggressive: widest universe, including smaller caps and higher-upside names.",
+  High: "High Risk. Aggressive: widest universe, including smaller caps. High can also keep a name when leftover upside is above 25%.",
 };
 
 function SettingsCard({
@@ -877,7 +877,7 @@ function SettingsInner() {
                   <span>
                     <span className="block text-[12px] font-medium leading-snug text-foreground">Shortlist & Limit stocks for Portfolio size</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      Uses your portfolio size to set an ideal shortlist. BUY/ADD are limited to top-scored names (plus ETFs). Holdings outside the shortlist can still REDUCE/SELL. Current ideal watchlist size: {idealWatchlistSize} of {stockCount} stocks.
+                      Uses your portfolio size to set an ideal shortlist. BUY/ADD are limited to top-scored names (plus ETFs and pins). A holding can leave the shortlist after a price rise. Holdings outside the shortlist have ADD paused and can still REDUCE/SELL, including a full sale in profit when gain already exceeds leftover upside or cash is tight. Current ideal watchlist size: {idealWatchlistSize} of {stockCount} stocks.
                     </span>
                   </span>
                 </label>
@@ -894,7 +894,7 @@ function SettingsInner() {
                   <span>
                     <span className="block text-[12px] font-medium leading-snug text-foreground">Diversify shortlist by sector</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      After ranking by score, fill stock slots with at most 25% from any one sector (minimum 1). Sector-focused ETFs count toward that cap; broad ETFs do not. Holdings are never dropped. Force-included names always stay and count toward the cap.
+                      After ranking by score, fill stock slots with at most 25% from any one sector (minimum 1). Sector-focused ETFs count toward that cap; broad ETFs do not. Pinned names always stay and count toward the cap. A holding is not kept on the shortlist by this cap just because you own it.
                     </span>
                   </span>
                 </label>
@@ -911,7 +911,7 @@ function SettingsInner() {
                   <span>
                     <span className="block text-[12px] font-medium leading-snug text-foreground">Shortlist by Risk Appetite</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      Low Risk. Conservative: larger, higher-rated companies. Medium Risk. Balanced: includes Low Risk plus more qualified large caps. High Risk. Aggressive: widest universe, including smaller caps and higher-upside names.
+                      Low Risk. Conservative: larger, higher-rated companies. Medium Risk. Balanced: includes Low Risk plus more qualified large caps. High Risk. Aggressive: widest universe, including smaller caps. High can also keep a name when leftover upside is above 25%.
                     </span>
                   </span>
                 </label>
@@ -1038,7 +1038,7 @@ function SettingsInner() {
                   <p className="mt-1 text-[10px] leading-snug text-subtle">
                     {traderModeEnabled
                       ? "Trader: enables RSI and AI guidance. SELL can trigger when RSI is overbought with low upside (<10%), or when score/RSI/AI are all weak with low upside (<15%)."
-                      : "Investor (Long-term): holds until analyst target. RSI and AI news guidance are turned off. Market outlook can stay on."}
+                      : "Investor (Long-term): holds toward the analyst target. RSI and AI news guidance are turned off. Market outlook can stay on. A profitable holding that has left the shortlist can still be sold so the cash can buy a current shortlisted name."}
                   </p>
                 </div>
 

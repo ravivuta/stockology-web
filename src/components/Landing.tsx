@@ -222,7 +222,7 @@ export function Landing({ hasSession }: { hasSession: boolean }) {
                     aria-hidden
                   />
                   <p className="relative text-pretty text-center text-base font-medium leading-relaxed text-zinc-100/95 sm:text-lg sm:leading-relaxed">
-                    Manage, allocate, and invest with precision.
+                    Buy good-quality stocks when they still have more upside, and sell a holding that is in profit so the cash can buy current good-quality stocks.
                   </p>
                 </motion.div>
               </div>
@@ -362,7 +362,7 @@ export function Landing({ hasSession }: { hasSession: boolean }) {
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {[
                 { icon: "📊", title: "Real-Time Dashboard", body: "Track your portfolio with live market data. Monitor holdings, gains/losses, and performance metrics all in one place." },
-                { icon: "⚙️", title: "Optimization Engine", body: "Advanced optimization analyzes your portfolio and delivers data-driven buy/sell/hold recommendations tailored to your investments." },
+                { icon: "⚙️", title: "Optimization Engine", body: "Buy good-quality stocks when they still have more upside. Sell a holding that is in profit so the cash can buy current good-quality stocks." },
                 { icon: "📈", title: "Backtesting & Simulation", body: "Test investment strategies against years of historical data with paper trading. Practice risk-free before committing capital." },
                 { icon: "⭐", title: "Watchlist Management", body: "Monitor stocks before investing. Create custom watchlists and analyze multiple symbols with advanced filtering." },
                 { icon: "📍", title: "Portfolio Comparison", body: "Compare your portfolio performance against S&P 500 benchmarks. Understand how you're doing versus the market." },

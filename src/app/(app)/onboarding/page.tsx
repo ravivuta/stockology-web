@@ -14,11 +14,11 @@ import { saveGlobalSettingsForUser } from "@/lib/portfolio-cloud-sync";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 
 const steps = [
-  { title: "Strategy", body: "Practice emotionless rules: buy near moving averages, scale in, and take profits at targets. Investor (Long-term) holds to the analyst target. Trader can also use RSI and company news." },
-  { title: "Recommendations", body: "Signals use trend, targets, and position limits. Market outlook is a separate option that can pause new buys when cash is below the outlook target. Educational only, not financial advice." },
+  { title: "Strategy", body: "Buy good-quality stocks when they still have more upside, and sell a holding that is in profit so the cash can buy current good-quality stocks. A stock buy or add needs leftover upside above 25%. Investor (Long-term) holds toward the analyst target. A profitable holding outside the shortlist can still be sold. Trader can also use RSI and company news." },
+  { title: "Recommendations", body: "Signals use trend, targets, and position limits. ADD pauses outside the shortlist and when leftover upside is 25% or less. Market outlook is a separate option that can pause new buys when cash is below the outlook target. Educational only, not financial advice." },
   { title: "Cash", body: "Set cash available so position sizing matches your capital." },
   { title: "Risk", body: "Low keeps larger, higher-rated companies. Medium adds more large caps. High is the widest set. Medium and High also cap ETF shortlist slots at 60%." },
-  { title: "Shortlist", body: "The shortlist size comes from your portfolio. With Targeted ETF share on, ETFs take the slots that percent needs, at least 3 each. Only the remaining slots go to stocks that pass your risk filter and rank by score. You can change the limit, sector mix, and ETF target later in Settings." },
+  { title: "Shortlist", body: "The shortlist size comes from your portfolio. With Targeted ETF share on, ETFs share the slots that percent needs. Only the remaining slots go to stocks that pass your risk filter and rank by score. A holding can leave that shortlist after a price rise. You can change the limit, sector mix, and ETF target later in Settings." },
   { title: "Disclaimer", body: "Educational companion only—not investment advice. Nothing here moves money or links a broker." },
 ];
 

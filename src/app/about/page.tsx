@@ -43,7 +43,7 @@ export default function AboutPage() {
           <h2 className="pt-4 text-xl font-semibold text-white">What we build</h2>
           <ul className="ml-4 list-disc space-y-2 text-zinc-400 marker:text-emerald-400">
             <li>Portfolio tracking and allocation analysis</li>
-            <li>Rules-based buy/sell/hold recommendations</li>
+            <li>Buy good-quality stocks when they still have more upside, and sell a holding that is in profit so the cash can buy current good-quality stocks</li>
             <li>Backtesting and paper-trading simulation</li>
             <li>Watchlist management and stock screening</li>
             <li>S&amp;P 500 benchmark comparison</li>

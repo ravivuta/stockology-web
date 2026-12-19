@@ -50,7 +50,7 @@ const steps = [
     n: 3,
     title: "Receive sophisticated recommendations",
     body:
-      "Signals grounded in your book and watchlist—plain-language rationale, suggested sizing context, and a feed that switches tone when your portfolio is already in good shape.",
+      "Buy good-quality stocks when they still have more upside. A stock buy or add needs leftover upside above 25%. Sell a holding that is in profit so the cash can buy current good-quality stocks.",
     src: "/landing/recommended_actions.png",
     alt: "Recommended actions list with buy suggestions and explanatory copy.",
     imgW: 2294,
