@@ -225,6 +225,10 @@ function SettingsInner() {
   const [isRefreshingChart, setIsRefreshingChart] = useState(false);
   const [refreshChartSuccess, setRefreshChartSuccess] = useState(false);
   const [refreshChartError, setRefreshChartError] = useState<string | null>(null);
+  const [refreshChartAckSnapshots, setRefreshChartAckSnapshots] = useState(false);
+  const [refreshChartAckRestore, setRefreshChartAckRestore] = useState(false);
+  const [refreshChartAckModes, setRefreshChartAckModes] = useState(false);
+  const refreshChartConfirmReady = refreshChartAckSnapshots && refreshChartAckRestore && refreshChartAckModes;
   const [pendingOptOpen, setPendingOptOpen] = useState(false);
   const [pendingOptSuccessCount, setPendingOptSuccessCount] = useState<number | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -309,6 +313,7 @@ function SettingsInner() {
   }, [flushSettingsIfNeeded]);
 
   async function handleRefreshChartBaseline() {
+    if (!refreshChartConfirmReady) return;
     setIsRefreshingChart(true);
     setRefreshChartSuccess(false);
     setRefreshChartError(null);
@@ -1249,7 +1254,7 @@ function SettingsInner() {
               <div className="md:col-span-2">
                 <div className="flex flex-col rounded-md border border-error/30 bg-error-bg/80 p-2.5 dark:border-error/35 dark:bg-error-bg/50">
                 <p className="text-[10px] leading-snug text-error/80">
-                  Re-optimize on Next Refresh marks every tracked stock pendingOptimization without changing cash. The next app refresh will re-grid SMA and factor. Reset Chart Baseline deletes saved chart snapshots and cash-flow records, then starts the home chart from today. Days before the reset stay hidden, including days rebuilt from holdings and market prices. Holdings and watchlist are preserved. Restore rolls back to any of your last 7 saved snapshots. Reset permanently deletes all data.
+                  Re-optimize on Next Refresh marks every tracked stock pendingOptimization without changing cash. The next app refresh will re-grid SMA and factor. Reset Chart Baseline deletes all old portfolio snapshots for this account. Those snapshots cannot be restored from backup. Both chart modes on Home Performance will be cleared. Holdings and watchlist are preserved. Restore from Backup uses the saved snapshots that still exist, up to the last 7. Reset permanently deletes all data.
                 </p>
                 {refreshChartSuccess && (
                   <div className="mt-2 flex items-start gap-1.5 rounded-md border border-green-500/30 bg-green-500/10 px-2.5 py-2 text-xs text-green-700 dark:border-green-400/25 dark:text-green-400">
@@ -1281,7 +1286,12 @@ function SettingsInner() {
                 <button
                   type="button"
                   disabled={isRefreshingChart}
-                  onClick={() => setRefreshChartOpen(true)}
+                  onClick={() => {
+                    setRefreshChartAckSnapshots(false);
+                    setRefreshChartAckRestore(false);
+                    setRefreshChartAckModes(false);
+                    setRefreshChartOpen(true);
+                  }}
                   className="ui-hover-surface mt-1.5 w-full rounded-md border border-primary/35 bg-background/90 px-2.5 py-1.5 text-xs font-semibold text-foreground dark:border-primary/28 dark:bg-yale/40 inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   {isRefreshingChart ? (
@@ -1349,10 +1359,44 @@ function SettingsInner() {
         onClose={() => setRefreshChartOpen(false)}
         onConfirm={handleRefreshChartBaseline}
         title="Clear Chart History?"
-        description="Saved chart snapshots and cash-flow records will be deleted, and the home chart will start from today. Days before this reset stay hidden, including days rebuilt from your holdings and market prices. Your stocks, watchlist, and trade history are not changed."
+        description={
+          <div className="space-y-3">
+            <p>All old portfolio snapshots for this account will be deleted. They cannot be restored from backup. Both chart modes on Home Performance will be cleared.</p>
+            <p>Confirm each point before deleting:</p>
+            <label className="flex items-start gap-2 text-foreground">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={refreshChartAckSnapshots}
+                onChange={(event) => setRefreshChartAckSnapshots(event.target.checked)}
+              />
+              <span>This deletes all old portfolio snapshots for this account.</span>
+            </label>
+            <label className="flex items-start gap-2 text-foreground">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={refreshChartAckRestore}
+                onChange={(event) => setRefreshChartAckRestore(event.target.checked)}
+              />
+              <span>You cannot restore the portfolio from backup after this.</span>
+            </label>
+            <label className="flex items-start gap-2 text-foreground">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={refreshChartAckModes}
+                onChange={(event) => setRefreshChartAckModes(event.target.checked)}
+              />
+              <span>Both chart modes on Home Performance will be cleared: vs S&amp;P and Portfolio.</span>
+            </label>
+            <p>Holdings, watchlist, and trade history are not changed. A new snapshot of today&apos;s portfolio is saved after the delete.</p>
+          </div>
+        }
         confirmLabel="Yes, Clear History"
         cancelLabel="Cancel"
-        variant="default"
+        variant="danger"
+        confirmDisabled={!refreshChartConfirmReady}
       />
 
       <ConfirmModal

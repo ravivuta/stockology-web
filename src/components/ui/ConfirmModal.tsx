@@ -15,6 +15,7 @@ export type ConfirmModalProps = {
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: "danger" | "default";
+  confirmDisabled?: boolean;
 };
 
 export function ConfirmModal({
@@ -26,6 +27,7 @@ export function ConfirmModal({
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   variant = "default",
+  confirmDisabled = false,
 }: ConfirmModalProps) {
   const titleId = useId();
   const descId = useId();
@@ -46,12 +48,14 @@ export function ConfirmModal({
         </button>
         <button
           type="button"
+          disabled={confirmDisabled}
           onClick={() => {
+            if (confirmDisabled) return;
             onConfirm();
             onClose();
           }}
           className={cn(
-            "rounded-lg px-4 py-2 text-sm font-semibold",
+            "rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50",
             variant === "danger"
               ? "ui-hover-pop border border-error/40 bg-error-bg text-error dark:border-error/35"
               : cn("ui-hover-spotlight", APP_CTA_FILL)
