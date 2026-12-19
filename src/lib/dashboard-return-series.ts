@@ -3,16 +3,6 @@ import { interpolateOneDayValueSpikes } from "@/lib/portfolio-net-worth-series";
 
 export type SpyDaily = { date: string; close: number };
 export type ExternalCashFlowPoint = { occurredAtMs: number; amount: number };
-const MIN_CASH_COVERAGE = 0.5;
-const CASH_COVERAGE_WINDOW_DAYS = 120;
-
-function hasReliableCashCoverage(points: NetWorthPoint[]): boolean {
-  if (points.length === 0) return false;
-  const sorted = [...points].sort((a, b) => a.t - b.t);
-  const recent = sorted.slice(-Math.min(sorted.length, CASH_COVERAGE_WINDOW_DAYS));
-  const covered = recent.filter((point) => Number.isFinite(point.cashBalance ?? NaN)).length;
-  return recent.length > 0 && covered / recent.length >= MIN_CASH_COVERAGE;
-}
 
 function shouldApplyExternalFlow(
   flowAmount: number,
@@ -61,7 +51,6 @@ export function adjustNetWorthPointsForExternalCashFlows(
 
   const sortedPoints = [...points].sort((a, b) => a.t - b.t);
   const baselineYmd = etYmdFromMs(sortedPoints[0]!.t);
-  if (!hasReliableCashCoverage(sortedPoints)) return sortedPoints;
 
   const flowTotalsByDay = new Map<string, number>();
   for (const flow of flows) {

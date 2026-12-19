@@ -1,6 +1,7 @@
 "use client";
 
 import { ACTIVE_DATA_USER_KEY } from "@/lib/clear-portfolio-client-state";
+import { resolveStocksPmDataUserId } from "@/lib/resolve-stocks-pm-data-user-id";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import {
   portfolioSyncFingerprint,
@@ -11,6 +12,25 @@ import {
   type PortfolioSlice,
 } from "@/lib/portfolio-cloud-sync";
 import { usePortfolioStore } from "@/store/portfolioStore";
+
+async function resolveActiveDataUserId(): Promise<string | null> {
+  if (typeof window === "undefined" || !hasSupabaseConfig()) return null;
+
+  try {
+    const fromSession = sessionStorage.getItem(ACTIVE_DATA_USER_KEY);
+    if (fromSession) return fromSession;
+  } catch {
+    // Fall through to auth when sessionStorage is unavailable.
+  }
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const uid = user?.id;
+  if (!uid) return null;
+  return resolveStocksPmDataUserId(supabase, uid);
+}
 
 const lastPushedFingerprintByUser = new Map<string, string>();
 const pendingLocalMutationAtByUser = new Map<string, string>();
@@ -436,12 +456,7 @@ export async function flushCurrentPortfolioSnapshotNow(
     return { error: new Error("Cloud save is not configured."), skipped: true };
   }
 
-  let dataUserId = "";
-  try {
-    dataUserId = sessionStorage.getItem(ACTIVE_DATA_USER_KEY) ?? "";
-  } catch {
-    dataUserId = "";
-  }
+  const dataUserId = await resolveActiveDataUserId();
   if (!dataUserId) return { error: new Error("Not signed in."), skipped: true };
 
   const state = usePortfolioStore.getState();
@@ -516,17 +531,17 @@ export async function patchCurrentPortfolioSnapshotHoldings(
 /**
  * Deletes all portfolio snapshot history for the active user.
  * Called on portfolio reset so the home chart starts fresh.
+ * Resolves the data user id from session or auth; a missing session key is not a silent no-op.
  */
-export async function deleteAllPortfolioSnapshots(): Promise<void> {
-  if (typeof window === "undefined" || !hasSupabaseConfig()) return;
-
-  let dataUserId = "";
-  try {
-    dataUserId = sessionStorage.getItem(ACTIVE_DATA_USER_KEY) ?? "";
-  } catch {
-    dataUserId = "";
+export async function deleteAllPortfolioSnapshots(): Promise<{ error: Error | null; dataUserId: string | null }> {
+  if (typeof window === "undefined" || !hasSupabaseConfig()) {
+    return { error: new Error("Cloud save is not configured."), dataUserId: null };
   }
-  if (!dataUserId) return;
+
+  const dataUserId = await resolveActiveDataUserId();
+  if (!dataUserId) {
+    return { error: new Error("Not signed in."), dataUserId: null };
+  }
 
   const supabase = createClient();
   const { error } = await supabase.rpc("delete_portfolio_snapshots", {
@@ -535,7 +550,8 @@ export async function deleteAllPortfolioSnapshots(): Promise<void> {
 
   if (error) {
     console.error("[deleteAllPortfolioSnapshots] RPC error:", error.message);
-  } else {
-    console.log("[deleteAllPortfolioSnapshots] ✅ Deleted all portfolio snapshot history");
+    return { error: new Error(error.message), dataUserId };
   }
+  console.log("[deleteAllPortfolioSnapshots] ✅ Deleted all portfolio snapshot history");
+  return { error: null, dataUserId };
 }

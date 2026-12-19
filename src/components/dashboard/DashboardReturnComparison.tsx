@@ -46,6 +46,10 @@ import { isUsMarketExtendedHoursOpen } from "@/lib/market-hours";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
 import { isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
 import { fixedIncomeTotal, isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
+import {
+  filterNetWorthPointsAfterBaseline,
+  readChartHistoryBaselineResetAt,
+} from "@/lib/chart-history-baseline";
 
 const PALETTE = {
   portfolioLine: "var(--dashboard-chart-portfolio-line)",
@@ -191,6 +195,15 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
     () => lsGet<SpyDaily[]>(LS_SPY_SERIES)
   );
   const [spyLiveQuote, setSpyLiveQuote] = useState<SpyLiveQuote | null>(null);
+  const [chartDataUserId, setChartDataUserId] = useState<string | null>(() => {
+    try {
+      return typeof sessionStorage !== "undefined"
+        ? sessionStorage.getItem("stocks-pm-active-data-user-id")
+        : null;
+    } catch {
+      return null;
+    }
+  });
 
   const liveTotal = useMemo(
     () => computeLivePortfolioTotal(stocks, cash, fixedIncome),
@@ -250,6 +263,7 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
         }
         const dataUserId = cachedDataUserId ?? (uid ? await resolveStocksPmDataUserId(supabase, uid) : null);
         if (!dataUserId) return;
+        if (!cancelled) setChartDataUserId(dataUserId);
 
         const snapshotPts = await fetchCloudNetWorthHistory(supabase, dataUserId);
         const reconstructedPts =
@@ -381,8 +395,10 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
 
   const meta = useMemo(() => {
     if (cloudPts === null) return null;
-    return finalizeNetWorthSeries(cloudPts, tradeJournal, liveTotal, pricesReady, liveOverlay);
-  }, [cloudPts, tradeJournal, liveTotal, pricesReady, liveOverlay]);
+    const baselineResetAt = readChartHistoryBaselineResetAt(chartDataUserId);
+    const visiblePts = filterNetWorthPointsAfterBaseline(cloudPts, baselineResetAt);
+    return finalizeNetWorthSeries(visiblePts, tradeJournal, liveTotal, pricesReady, liveOverlay);
+  }, [cloudPts, tradeJournal, liveTotal, pricesReady, liveOverlay, chartDataUserId]);
 
   const fullPortfolioPts = useMemo(() => meta?.points ?? EMPTY_NET_WORTH, [meta]);
   const flowAdjustedPortfolioPts = useMemo(

@@ -30,6 +30,7 @@ import { formatCurrency } from "@/lib/numberFormat";
 import { flushCurrentPortfolioSnapshotNow, deleteAllPortfolioSnapshots, setAccountDeletionBlocksSnapshotPush } from "@/lib/portfolio-snapshot-client";
 import { wipePortfolioAfterAccountDeletion } from "@/lib/clear-portfolio-client-state";
 import { deleteAllExternalCashFlows } from "@/lib/external-cash-flows";
+import { writeChartHistoryBaselineResetAt } from "@/lib/chart-history-baseline";
 import { saveGlobalSettingsForUser, loadGlobalSettingsForUser, globalSettingsFromStore, storePatchFromGlobalSettings } from "@/lib/portfolio-cloud-sync";
 import { isPaidSubscriptionTier, paidSubscriptionIsActive } from "@/lib/subscription-state";
 import { hasPremiumFeatureAccess } from "@/lib/subscription-limits";
@@ -223,6 +224,7 @@ function SettingsInner() {
   const [refreshChartOpen, setRefreshChartOpen] = useState(false);
   const [isRefreshingChart, setIsRefreshingChart] = useState(false);
   const [refreshChartSuccess, setRefreshChartSuccess] = useState(false);
+  const [refreshChartError, setRefreshChartError] = useState<string | null>(null);
   const [pendingOptOpen, setPendingOptOpen] = useState(false);
   const [pendingOptSuccessCount, setPendingOptSuccessCount] = useState<number | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -308,22 +310,37 @@ function SettingsInner() {
 
   async function handleRefreshChartBaseline() {
     setIsRefreshingChart(true);
+    setRefreshChartSuccess(false);
+    setRefreshChartError(null);
     try {
-      // Delete all snapshot history so the chart starts fresh from today's
-      // current portfolio values. Holdings and watchlist are NOT touched.
-      await deleteAllPortfolioSnapshots();
-      await flushCurrentPortfolioSnapshotNow(true, { allowEmptyHoldings: false });
-      await deleteAllExternalCashFlows();
-      // Clear localStorage dashboard chart caches so stale lines don't persist.
+      // Delete snapshot history and cash-flow rows, then keep a cutoff so the
+      // home chart does not redraw reconstructed days from before this reset.
+      const deleted = await deleteAllPortfolioSnapshots();
+      if (deleted.error || !deleted.dataUserId) {
+        setRefreshChartError(deleted.error?.message ?? "Chart snapshot history was not deleted.");
+        return;
+      }
+      // Keep the cutoff even if a later step fails, so reconstructed days stay hidden.
+      writeChartHistoryBaselineResetAt(deleted.dataUserId);
+      const flushed = await flushCurrentPortfolioSnapshotNow(true, { allowEmptyHoldings: false });
+      if (flushed.error) {
+        setRefreshChartError(flushed.error.message);
+        return;
+      }
+      const flowsDeleted = await deleteAllExternalCashFlows();
+      if (flowsDeleted.error) {
+        setRefreshChartError(flowsDeleted.error.message);
+        return;
+      }
       try {
         localStorage.removeItem("dash_chart_cloudPts");
         localStorage.removeItem("dash_chart_spySeries");
         localStorage.removeItem("dash_chart_extFlows");
       } catch { /* ignore */ }
+      setRefreshChartSuccess(true);
     } finally {
       setIsRefreshingChart(false);
       setRefreshChartOpen(false);
-      setRefreshChartSuccess(true);
     }
   }
 
@@ -1232,13 +1249,19 @@ function SettingsInner() {
               <div className="md:col-span-2">
                 <div className="flex flex-col rounded-md border border-error/30 bg-error-bg/80 p-2.5 dark:border-error/35 dark:bg-error-bg/50">
                 <p className="text-[10px] leading-snug text-error/80">
-                  Re-optimize on Next Refresh marks every tracked stock pendingOptimization without changing cash. The next app refresh will re-grid SMA and factor. Reset Chart Baseline clears old snapshot history and starts fresh from today&apos;s values. Holdings and watchlist are preserved. Restore rolls back to any of your last 7 saved snapshots. Reset permanently deletes all data.
+                  Re-optimize on Next Refresh marks every tracked stock pendingOptimization without changing cash. The next app refresh will re-grid SMA and factor. Reset Chart Baseline deletes saved chart snapshots and cash-flow records, then starts the home chart from today. Days before the reset stay hidden, including days rebuilt from holdings and market prices. Holdings and watchlist are preserved. Restore rolls back to any of your last 7 saved snapshots. Reset permanently deletes all data.
                 </p>
                 {refreshChartSuccess && (
                   <div className="mt-2 flex items-start gap-1.5 rounded-md border border-green-500/30 bg-green-500/10 px-2.5 py-2 text-xs text-green-700 dark:border-green-400/25 dark:text-green-400">
                     <svg xmlns="http://www.w3.org/2000/svg" className="mt-0.5 h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="20 6 9 17 4 12"/></svg>
-                    <span>Chart History Cleared. Your performance chart has been reset. It will now rebuild from today&apos;s portfolio values as a new baseline.</span>
+                    <span>Chart baseline reset. Saved snapshots and cash-flow records were deleted. The home chart now starts from today, and earlier days stay hidden.</span>
                     <button type="button" onClick={() => setRefreshChartSuccess(false)} className="ml-auto shrink-0 opacity-60 hover:opacity-100" aria-label="Dismiss">✕</button>
+                  </div>
+                )}
+                {refreshChartError && (
+                  <div className="mt-2 flex items-start gap-1.5 rounded-md border border-error/30 bg-error-bg/80 px-2.5 py-2 text-xs text-error dark:border-error/35 dark:bg-error-bg/50">
+                    <span>Chart baseline was not reset: {refreshChartError}</span>
+                    <button type="button" onClick={() => setRefreshChartError(null)} className="ml-auto shrink-0 opacity-60 hover:opacity-100" aria-label="Dismiss">✕</button>
                   </div>
                 )}
                 {pendingOptSuccessCount != null && (
@@ -1326,7 +1349,7 @@ function SettingsInner() {
         onClose={() => setRefreshChartOpen(false)}
         onConfirm={handleRefreshChartBaseline}
         title="Clear Chart History?"
-        description="Your entire performance chart history will be permanently deleted and restarted from today's values. Will be deleted: all chart snapshot history and cash flow records. Will NOT be affected: your stocks and holdings, watchlist, and trade history."
+        description="Saved chart snapshots and cash-flow records will be deleted, and the home chart will start from today. Days before this reset stay hidden, including days rebuilt from your holdings and market prices. Your stocks, watchlist, and trade history are not changed."
         confirmLabel="Yes, Clear History"
         cancelLabel="Cancel"
         variant="default"

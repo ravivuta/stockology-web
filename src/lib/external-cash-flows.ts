@@ -109,10 +109,10 @@ export async function fetchExternalCashFlows(limit = 500): Promise<ExternalCashF
   return data as ExternalCashFlowEvent[];
 }
 
-export async function deleteAllExternalCashFlows(): Promise<void> {
-  if (!hasSupabaseConfig()) return;
+export async function deleteAllExternalCashFlows(): Promise<{ error: Error | null }> {
+  if (!hasSupabaseConfig()) return { error: new Error("Cloud save is not configured.") };
   const dataUserId = await resolveActiveDataUserId();
-  if (!dataUserId) return;
+  if (!dataUserId) return { error: new Error("Not signed in.") };
 
   const supabase = createClient();
   const { error } = await supabase.rpc("delete_external_cash_flows", {
@@ -121,7 +121,8 @@ export async function deleteAllExternalCashFlows(): Promise<void> {
 
   if (error) {
     console.error("[deleteAllExternalCashFlows] RPC error:", error.message);
-  } else {
-    console.log("[deleteAllExternalCashFlows] ✅ Deleted all cash flow records");
+    return { error: new Error(error.message) };
   }
+  console.log("[deleteAllExternalCashFlows] ✅ Deleted all cash flow records");
+  return { error: null };
 }
