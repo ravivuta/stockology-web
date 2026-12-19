@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
-import { Briefcase, Heart } from "lucide-react";
+import { Heart } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -624,24 +624,20 @@ export default function WatchlistPage() {
                   return "";
                 })
               }
-              className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
-                shortlistFilter === "in"
-                  ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
-                  : shortlistFilter === "out"
-                    ? "border-zinc-400 text-foreground dark:text-white"
-                    : "border-border text-subtle"
-              }`}
+              className={filterChipClass(shortlistFilter !== "", "green")}
               aria-pressed={shortlistFilter !== ""}
               aria-label="Filter watchlist by shortlist"
               title={
                 shortlistFilter === "in"
-                  ? "Showing shortlisted names, including pins"
+                  ? limitWatchlistSize
+                    ? "Showing shortlisted names, including pins. Tap to show names that are not shortlisted."
+                    : "Showing shortlisted names, including pins. Tap to show all stocks."
                   : shortlistFilter === "out"
-                    ? "Showing names that are not shortlisted"
-                    : "Show all names. Tap to filter by shortlist."
+                    ? "Showing names that are not shortlisted. Tap to show all names."
+                    : "Showing all stocks. Tap to show shortlisted names, including pins."
               }
             >
-              <Heart className={`h-3.5 w-3.5 ${shortlistFilter !== "" ? "fill-current" : ""}`} />
+              {shortlistFilter === "in" ? "Shortlisted" : shortlistFilter === "out" ? "Not shortlisted" : "All stocks"}
             </button>
           </div>
           <button
@@ -653,22 +649,18 @@ export default function WatchlistPage() {
                 return "";
               })
             }
-            className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
-              holdingsFilter !== ""
-                ? "border-zinc-400 text-foreground dark:text-white"
-                : "border-border text-subtle"
-            }`}
+            className={filterChipClass(holdingsFilter !== "", "green")}
             aria-pressed={holdingsFilter !== ""}
             aria-label="Filter watchlist by holdings"
             title={
               holdingsFilter === "held"
-                ? "Showing holdings"
+                ? "Showing holdings. Tap to show names you do not hold."
                 : holdingsFilter === "unheld"
-                  ? "Showing names you do not hold"
-                  : "Show all names. Tap to filter by holdings."
+                  ? "Showing names you do not hold. Tap to show all names."
+                  : "Showing all names. Tap to show holdings only."
             }
           >
-            <Briefcase className={`h-3.5 w-3.5 ${holdingsFilter === "held" ? "fill-current" : ""}`} />
+            {holdingsFilter === "held" ? "Holdings" : holdingsFilter === "unheld" ? "Not holdings" : "All names"}
           </button>
           <AddAssetButton
             idPrefix="watchlist-add"

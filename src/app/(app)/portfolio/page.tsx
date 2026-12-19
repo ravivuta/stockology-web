@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Heart } from "lucide-react";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
@@ -445,24 +444,20 @@ export default function PortfolioPage() {
                   return "";
                 })
               }
-              className={`no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border bg-background ${
-                heartFilter === "shortlisted"
-                  ? "border-emerald-500 text-emerald-600 dark:text-emerald-400"
-                  : heartFilter === "outside"
-                    ? "border-zinc-400 text-zinc-900 dark:border-zinc-500 dark:text-white"
-                    : "border-border text-subtle"
-              }`}
+              className={filterChipClass(heartFilter !== "", "green")}
               aria-pressed={heartFilter !== ""}
-              aria-label="Filter holdings by shortlist heart"
+              aria-label="Filter holdings by shortlist"
               title={
                 heartFilter === "shortlisted"
-                  ? "Showing shortlisted holdings, including pins"
+                  ? limitWatchlistSize
+                    ? "Showing shortlisted holdings, including pins. Tap to show holdings outside the shortlist."
+                    : "Showing shortlisted holdings, including pins. Tap to show all holdings."
                   : heartFilter === "outside"
-                    ? "Showing holdings outside the shortlist"
-                    : "Show all holdings. Tap to filter by shortlist."
+                    ? "Showing holdings outside the shortlist. Tap to show all holdings."
+                    : "Showing all holdings. Tap to show shortlisted holdings, including pins."
               }
             >
-              <Heart className={`h-3.5 w-3.5 ${heartFilter ? "fill-current" : ""}`} />
+              {heartFilter === "shortlisted" ? "Shortlisted" : heartFilter === "outside" ? "Not shortlisted" : "All holdings"}
             </button>
             </div>
             <AddAssetButton idPrefix="portfolio-add" className={filterChipClass(false, "green")} />
@@ -666,7 +661,7 @@ export default function PortfolioPage() {
                       ? "No ETF holdings match this filter."
                       : "No company holdings match this filter."
                     : heartFilter !== "" && query.trim().length === 0
-                      ? "No holdings match this heart filter."
+                      ? "No holdings match this shortlist filter."
                       : "No holdings match your search."}
               </p>
             )}
