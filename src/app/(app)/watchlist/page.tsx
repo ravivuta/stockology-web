@@ -192,7 +192,7 @@ export default function WatchlistPage() {
   const [query, setQuery] = useState("");
   const [assetFilter, setAssetFilter] = useState<"all" | "etfs" | "companies">("all");
   const [showActionable, setShowActionable] = useState(false);
-  const [shortlistFilter, setShortlistFilter] = useState<"" | "in" | "out">("");
+  const [shortlistFilter, setShortlistFilter] = useState<"" | "in" | "out">("in");
   const [holdingsFilter, setHoldingsFilter] = useState<"" | "held" | "unheld">("");
   const [pinNotice, setPinNotice] = useState<string | null>(null);
   const pinNoticeReady = useRef(false);
