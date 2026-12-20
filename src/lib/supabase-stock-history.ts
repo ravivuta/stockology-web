@@ -14,8 +14,10 @@ type HistoryRow = {
 };
 
 const MAX_DAYS = 2000;
-const CANONICAL_SPLIT_RATIOS = [1.25, 4 / 3, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-const SPLIT_RATIO_MATCH_TOLERANCE = 0.08;
+// Integer 2:1+ only. Fractional ratios (4:3, 3:2) match ordinary crash/rebound
+// sessions. NVDA 2026-11-20 125.53 → 2026-11-23 165.05 is +31% and is not a split.
+const CANONICAL_SPLIT_RATIOS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const SPLIT_RATIO_MATCH_TOLERANCE = 0.03;
 
 function nearestCanonicalSplitRatio(observed: number): number | null {
   if (!Number.isFinite(observed) || observed <= 1.2) return null;
