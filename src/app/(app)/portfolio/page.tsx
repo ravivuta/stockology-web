@@ -175,6 +175,27 @@ export default function PortfolioPage() {
       }),
     [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, limitWatchlistSize, portfolioSize, riskAppetite, stocks]
   );
+  const autoShortlistedSymbols = useMemo(
+    () =>
+      preferredSymbolsForShortlistIndicator(
+        stocks.map((stock) => ({ ...stock, includeInShortlist: false, excludeFromShortlist: false })),
+        {
+          limitWatchlistSize,
+          enableRiskFilter,
+          riskAppetite,
+          portfolioSize,
+          diversifyShortlistBySector,
+          guideEtfShareByRisk,
+          etfShareMinPctLow,
+          etfShareMaxPctLow,
+          etfShareMinPctMedium,
+          etfShareMaxPctMedium,
+          etfShareMinPctHigh,
+          etfShareMaxPctHigh,
+        }
+      ),
+    [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, limitWatchlistSize, portfolioSize, riskAppetite, stocks]
+  );
 
   /** Portfolio page lists positions only; watchlist-only symbols (0 qty) stay in store for trading elsewhere. */
   const accountOptions = useMemo(() => {
@@ -512,7 +533,7 @@ export default function PortfolioPage() {
               </colgroup>
               <thead className="border-b border-zinc-400/70 bg-zinc-300 text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
                 <tr>
-                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" title="Green is shortlisted by risk and score. Blue is a name you pinned. Other holdings use the normal text color." />
+                  <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" title="Green ticker is a holding shortlisted by risk and score. Blue ticker is a holding you pinned, or a holding you removed from the auto shortlist. Other holdings use the normal text color. Open a holding to see the heart. The heart is filled when you hold the name and an outline when you do not. A blue heart with no slash is pinned. A green heart with no slash is shortlisted by risk and score. A heart in the normal text color with a slash is not shortlisted. A blue heart with a slash is a holding you removed from the auto shortlist." />
                   <SortableHeaderCell label="Last / Chg" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:hidden" />
                   <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 md:table-cell" />
                   <SortableHeaderCell label="Chg" column="today" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 pb-2 pt-3 md:table-cell md:px-2" />
@@ -554,7 +575,7 @@ export default function PortfolioPage() {
                               event.stopPropagation();
                               setDetailSymbol(s.symbol);
                             }}
-                            className={`ui-hover-text inline-flex max-w-full items-center justify-center gap-1 truncate hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "portfolio" })}`}
+                            className={`ui-hover-text inline-flex max-w-full items-center justify-center gap-1 truncate hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "portfolio", autoShortlisted: autoShortlistedSymbols })}`}
                           >
                             {s.symbol}
                           </button>
