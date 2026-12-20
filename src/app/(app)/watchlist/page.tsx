@@ -799,7 +799,7 @@ export default function WatchlistPage() {
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
-              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green is shortlisted by risk and score. Blue is a name you pinned, or a name you removed from the auto shortlist. Other names use the normal text color. The heart is filled when you hold the name and an outline when you do not. A slash on the heart means the name is not shortlisted." />
+              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green ticker is shortlisted by risk and score. Blue ticker is a name you pinned, or a name you removed from the auto shortlist. Other tickers use the normal text color. The heart is filled when you hold the name and an outline when you do not. A blue heart with no slash is pinned. A green heart with no slash is shortlisted by risk and score. A heart in the normal text color with a slash is not shortlisted. A blue heart with a slash is a name you removed from the auto shortlist." />
               <SortableHeaderCell
                 label="Last / Chg"
                 column="lastPrice"

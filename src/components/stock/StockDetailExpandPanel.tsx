@@ -922,12 +922,12 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     heartAppearance === "removedAuto"
       ? `Blue ${heartFill} with a slash. You excluded a name that risk and score had shortlisted.`
       : heartAppearance === "outside"
-        ? `${heartHeld ? "Filled heart" : "Outline heart"} with a slash. Not shortlisted.`
+        ? `${heartHeld ? "Filled heart" : "Outline heart"} in the normal text color with a slash. Not shortlisted.`
         : heartAppearance === "manual"
           ? heartHeld && autoShortlistedByRank
             ? `Blue ${heartFill}. Pinned on the shortlist. Risk and score would still shortlist this holding, so the pin can be removed.`
             : heartHeld
-              ? `Blue ${heartFill}. Pinned on the shortlist. Removing the pin takes this holding off the shortlist, and a slash is drawn over the heart.`
+              ? `Blue ${heartFill}. Pinned on the shortlist. Removing the pin takes this holding off the shortlist, and the heart uses the normal text color with a slash.`
               : `Blue ${heartFill}. Pinned on the shortlist.`
           : heartHeld
             ? "Green filled heart. Shortlisted by risk and score."
@@ -1212,7 +1212,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
           (stock?.quantity ?? 0) > 0 && autoShortlistedByRank
             ? `${symbol} stays on the shortlist from risk and score. Removing the pin turns the heart green.`
             : (stock?.quantity ?? 0) > 0
-              ? `${symbol} was pinned. Removing the pin takes this holding off the shortlist. The heart keeps its fill and gets a slash.`
+              ? `${symbol} was pinned. Removing the pin takes this holding off the shortlist. The heart keeps its fill, uses the normal text color, and gets a slash.`
               : `${symbol} was pinned. Removing the pin lets risk and score decide. If it still qualifies, the heart turns green. If it does not, the heart uses the normal text color and gets a slash.`,
       }
     : excludedFromRankedShortlist
