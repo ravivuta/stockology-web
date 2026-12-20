@@ -14,62 +14,6 @@ type HistoryRow = {
 };
 
 const MAX_DAYS = 2000;
-// Integer 2:1+ only. Fractional ratios (4:3, 3:2) match ordinary crash/rebound
-// sessions. NVDA 2026-11-20 125.53 → 2026-11-23 165.05 is +31% and is not a split.
-const CANONICAL_SPLIT_RATIOS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-const SPLIT_RATIO_MATCH_TOLERANCE = 0.03;
-
-function nearestCanonicalSplitRatio(observed: number): number | null {
-  if (!Number.isFinite(observed) || observed <= 1.2) return null;
-
-  let best: number | null = null;
-  let bestError = Number.POSITIVE_INFINITY;
-  for (const ratio of CANONICAL_SPLIT_RATIOS) {
-    const relError = Math.abs(observed - ratio) / ratio;
-    if (relError < bestError) {
-      bestError = relError;
-      best = ratio;
-    }
-  }
-
-  return best != null && bestError <= SPLIT_RATIO_MATCH_TOLERANCE ? best : null;
-}
-
-function splitScaleForOlder(older: number, newer: number): number | null {
-  if (!(older > 0) || !(newer > 0)) return null;
-  const forward = nearestCanonicalSplitRatio(older / newer);
-  if (forward) return 1 / forward;
-  const reverse = nearestCanonicalSplitRatio(newer / older);
-  if (reverse) return reverse;
-  return null;
-}
-
-function normalizeSplitContinuity(pointsAsc: PricePoint[]): PricePoint[] {
-  if (pointsAsc.length < 3) return pointsAsc;
-
-  const normalized = pointsAsc.map((point) => ({ ...point }));
-  let cumulativeScale = 1;
-
-  for (let i = pointsAsc.length - 2; i >= 0; i -= 1) {
-    const older = Number(pointsAsc[i]?.close);
-    const newer = Number(pointsAsc[i + 1]?.close);
-    if (!Number.isFinite(older) || !Number.isFinite(newer) || older <= 0 || newer <= 0) {
-      continue;
-    }
-
-    const scale = splitScaleForOlder(older, newer);
-    if (scale != null) {
-      cumulativeScale *= scale;
-    }
-
-    normalized[i] = {
-      ...normalized[i],
-      close: older * cumulativeScale,
-    };
-  }
-
-  return normalized.filter((p) => Number.isFinite(p.close) && p.close > 0);
-}
 
 /** Match iOS ChartDataService / SupabaseHistoricalService date parsing. */
 function rowDate(value: unknown): string {
@@ -89,60 +33,24 @@ function fromDateIso(days: number): string {
   return from.toISOString().slice(0, 10);
 }
 
-/**
- * True when adjusted_close jumps by a canonical split ratio but raw close does not.
- * That is a misapplied split (VUG/VGT 1Y cliffs), not a real corporate action.
- */
-function adjustedCloseLooksMisapplied(
-  rows: { date: string; rawClose: number; adjustedClose: number | null }[]
-): boolean {
-  const ordered = [...rows]
-    .filter((row) => row.date.length === 10 && row.rawClose > 0 && row.adjustedClose != null && row.adjustedClose > 0)
-    .sort((a, b) => a.date.localeCompare(b.date));
-  for (let i = 1; i < ordered.length; i += 1) {
-    const older = ordered[i - 1]!;
-    const newer = ordered[i]!;
-    const adjJump = splitScaleForOlder(older.adjustedClose as number, newer.adjustedClose as number);
-    if (adjJump == null) continue;
-    if (splitScaleForOlder(older.rawClose, newer.rawClose) == null) return true;
-  }
-  return false;
+/** Chart and SMA plot the stored split-adjusted close. Raw close is only a missing-adj fallback. */
+function storedChartClose(row: HistoryRow): number {
+  const adjusted = row.adjusted_close != null ? Number(row.adjusted_close) : NaN;
+  if (Number.isFinite(adjusted) && adjusted > 0) return adjusted;
+  const rawClose = row.close != null ? Number(row.close) : NaN;
+  return Number.isFinite(rawClose) && rawClose > 0 ? rawClose : NaN;
 }
 
-/**
- * Plot adjusted_close only when it is a continuous split/dividend series.
- * Never treat close/adj on one row as a split ratio for other rows — that is the
- * VUG/VGT 800% 1Y error.
- */
-function pointsFromHistoryRows(rows: HistoryRow[], closeIsRaw: boolean): PricePoint[] {
-  const rowTuples = rows.map((row) => {
-    const rawClose = row.close != null ? Number(row.close) : NaN;
-    const adjusted = row.adjusted_close != null ? Number(row.adjusted_close) : NaN;
-    return {
-      date: rowDate(row.date),
-      rawClose: Number.isFinite(rawClose) && rawClose > 0 ? rawClose : NaN,
-      adjustedClose: Number.isFinite(adjusted) && adjusted > 0 ? adjusted : null,
-    };
-  });
-
-  const adjMisapplied = closeIsRaw && adjustedCloseLooksMisapplied(rowTuples);
-
-  const resolved = rowTuples.map((row) => {
-    if (!adjMisapplied && row.adjustedClose != null) {
-      return { date: row.date, close: row.adjustedClose };
-    }
-    return { date: row.date, close: row.rawClose };
-  });
-
-  const sortedResolved = resolved
-    .filter((p) => p.date.length === 10 && Number.isFinite(p.close) && p.close > 0)
+function pointsFromHistoryRows(rows: HistoryRow[]): PricePoint[] {
+  return rows
+    .map((row) => ({ date: rowDate(row.date), close: storedChartClose(row) }))
+    .filter((point) => point.date.length === 10 && Number.isFinite(point.close) && point.close > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
+}
 
-  if (adjMisapplied) {
-    return normalizeSplitContinuity(sortedResolved);
-  }
-
-  return sortedResolved;
+function storedCloseMovedSharply(previous: number, next: number): boolean {
+  if (!(previous > 0) || !(next > 0)) return false;
+  return Math.abs(next - previous) / previous >= 0.25;
 }
 
 async function loadFromRest(
@@ -203,19 +111,15 @@ export async function fetchHistoricalPricePoints(
   const tail = cachedHistoryCanAppendTail(sym, n);
   if (tail) {
     const rest = await loadFromRest(supabase, sym, n, tail.newestDate);
-    const added = pointsFromHistoryRows(rest.rows, true);
+    const added = pointsFromHistoryRows(rest.rows);
     if (added.length === 0 && !rest.error) {
       markHistoricalPriceCacheFresh(sym);
       return { points: tail.points.slice(-n), error: null };
     }
     const lastCachedClose = tail.points[tail.points.length - 1]?.close ?? 0;
     const firstNew = added[0];
-    if (
-      lastCachedClose > 0 &&
-      firstNew &&
-      splitScaleForOlder(lastCachedClose, firstNew.close) != null
-    ) {
-      // Split-sized jump: reload the window so pre-split adjusted closes stay aligned.
+    if (lastCachedClose > 0 && firstNew && storedCloseMovedSharply(lastCachedClose, firstNew.close)) {
+      // Large move: reload the stored adjusted closes. Do not rescale older rows on the client.
     } else if (added.length > 0) {
       setCachedHistoricalPricePoints(sym, added, { replace: false, windowDays: n });
       const merged = getCachedHistoricalPricePoints(sym, n);
@@ -224,7 +128,7 @@ export async function fetchHistoricalPricePoints(
   }
 
   const rest = await loadFromRest(supabase, sym, n);
-  let points = pointsFromHistoryRows(rest.rows, true);
+  let points = pointsFromHistoryRows(rest.rows);
 
   if (points.length === 0) {
     const rpc = await loadFromRpc(supabase, sym, n);
@@ -232,7 +136,7 @@ export async function fetchHistoricalPricePoints(
       if (cached?.points.length) return { points: cached.points, error: null };
       return { points: [], error: rpc.error };
     }
-    points = pointsFromHistoryRows(rpc.rows, false);
+    points = pointsFromHistoryRows(rpc.rows);
   }
 
   if (points.length === 0) {
