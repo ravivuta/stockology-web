@@ -325,6 +325,7 @@ export function StockHistoricalChart({
                 <ReferenceLine
                   y={averageCost}
                   stroke="var(--theme-primary)"
+                  strokeWidth={0.5}
                   strokeDasharray="3 3"
                   label={(props: { viewBox?: { x?: number; y?: number; width?: number } }) => {
                     const { x = 0, y = 0, width = 0 } = props.viewBox ?? {};
@@ -348,7 +349,7 @@ export function StockHistoricalChart({
                   type="monotone"
                   dataKey="sma"
                   stroke={smaStroke(selectedSmaPeriod)}
-                  strokeWidth={1.8}
+                  strokeWidth={0.9}
                   dot={false}
                   connectNulls
                   isAnimationActive={chart.ready}
