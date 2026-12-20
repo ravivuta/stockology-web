@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from "recharts";
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceDot } from "recharts";
 import {
   CHART_RANGES,
   type ChartRange,
@@ -10,6 +10,8 @@ import {
   rangePercentChange,
   lastSma,
   parseYmdToUtcNoon,
+  chartBuyMarks,
+  type ChartBuyLot,
   type PricePoint,
 } from "@/lib/stock-chart";
 import { paddedValueDomain } from "@/lib/chart-y-domain";
@@ -25,6 +27,8 @@ type Props = {
   smaOptions?: number[];
   smaStorageKey?: string;
   averageCost?: number | null;
+  /** Open lots for this symbol. Empty or omitted means no buy dots. */
+  buyLots?: ChartBuyLot[] | null;
   points: PricePoint[] | null;
   loading: boolean;
   error: string | null;
@@ -63,6 +67,7 @@ export function StockHistoricalChart({
   smaOptions,
   smaStorageKey,
   averageCost,
+  buyLots,
   points,
   loading,
   error,
@@ -156,6 +161,11 @@ export function StockHistoricalChart({
     return rows;
   }, [points, selectedSmaPeriod, sliced]);
 
+  const buyMarks = useMemo(
+    () => chartBuyMarks(buyLots ?? undefined, chartData.map((row) => row.dateStr)),
+    [buyLots, chartData]
+  );
+
   const smaValue = useMemo(
     () => (points ? lastSma(points, Math.min(selectedSmaPeriod, points.length)) : null),
     [points, selectedSmaPeriod]
@@ -175,8 +185,9 @@ export function StockHistoricalChart({
       if (row.sma != null && row.sma > 0) vals.push(row.sma);
     }
     if (averageCost != null && averageCost > 0) vals.push(averageCost);
+    for (const mark of buyMarks) vals.push(mark.price);
     return paddedValueDomain(vals, 0.06);
-  }, [chartData, averageCost]);
+  }, [chartData, averageCost, buyMarks]);
   const yTickPrices = useMemo(
     () => evenlySpacedValueTicks(priceDomain[0], priceDomain[1], compact ? 4 : 5),
     [priceDomain, compact]
@@ -341,6 +352,17 @@ export function StockHistoricalChart({
                 activeDot={{ r: 4, strokeWidth: 2, stroke: lineColor }}
                 isAnimationActive={chart.ready}
               />
+              {buyMarks.map((mark) => (
+                <ReferenceDot
+                  key={mark.id}
+                  x={mark.t}
+                  y={mark.price}
+                  r={compact ? 3.5 : 4.5}
+                  fill="var(--theme-primary)"
+                  stroke="var(--theme-primary)"
+                  ifOverflow="extendDomain"
+                />
+              ))}
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -355,6 +377,12 @@ export function StockHistoricalChart({
           <span className="flex items-center gap-2">
             <span className="h-1 w-5 shrink-0 rounded-full opacity-90" style={{ background: smaStroke(selectedSmaPeriod) }} />{" "}
             SMA ({selectedSmaPeriod})
+          </span>
+        )}
+        {buyMarks.length > 0 && (
+          <span className="flex items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "var(--theme-primary)" }} />{" "}
+            Buys
           </span>
         )}
 

@@ -1484,7 +1484,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 <div>
                   <p className={cn("font-semibold text-foreground", dense ? "text-xs" : "text-sm")}>Price chart</p>
                   <p className={cn("text-subtle", dense ? "mt-0.5 text-[10px]" : "mt-0.5 text-[11px]")}>
-                    Choose a range (1w–5y). The dashed line is your average cost when you hold a position.
+                    Choose a range (1w–5y). The dashed line is your average cost when you hold a position. Green dots mark open-lot buys.
                   </p>
                 </div>
               </div>
@@ -1492,6 +1492,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 symbol={stock.symbol}
                 smaPeriod={stock.shortSMA}
                 averageCost={hasPosition && stock.averageCost > 0 ? stock.averageCost : null}
+                buyLots={lotSummary.openLots}
                 points={pointsWithToday}
                 loading={histLoading}
                 error={histError}

@@ -1,9 +1,25 @@
 export type PricePoint = { date: string; close: number };
 
+/** Open lot fields used to place buy markers on the historical chart. */
+export type ChartBuyLot = {
+  id: string;
+  quantity: number;
+  costBasis: number;
+  purchaseDate: string;
+};
+
+export type ChartBuyMark = {
+  id: string;
+  t: number;
+  price: number;
+  dateStr: string;
+};
+
 export const CHART_RANGES = ["1w", "1mo", "3mo", "6mo", "1y", "5y"] as const;
 export type ChartRange = (typeof CHART_RANGES)[number];
 
 const MS_DAY = 86400000;
+const UNKNOWN_PURCHASE_DATE_MAX_MS = 2 * MS_DAY;
 
 function etCalendarDateString(date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -24,6 +40,75 @@ export function parseYmdToUtcNoon(date: string): number {
   const p = d.split("-").map((x) => parseInt(x, 10));
   if (p.length !== 3 || p.some((n) => !Number.isFinite(n))) return NaN;
   return Date.UTC(p[0], p[1] - 1, p[2], 12, 0, 0);
+}
+
+function chartDateKey(value: string): string | null {
+  const trimmed = value.trim();
+  const prefix = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (prefix) {
+    return `${prefix[1]}-${prefix[2]!.padStart(2, "0")}-${prefix[3]!.padStart(2, "0")}`;
+  }
+  const ms = Date.parse(trimmed);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function isUnknownChartPurchaseDate(value: string): boolean {
+  const key = chartDateKey(value);
+  if (!key) return true;
+  const ms = parseYmdToUtcNoon(key);
+  return !Number.isFinite(ms) || ms < UNKNOWN_PURCHASE_DATE_MAX_MS;
+}
+
+/**
+ * Place a buy on the matching session, or the nearest session inside the visible range.
+ * Buys outside the visible range, unknown dates, and closed/zero lots are omitted.
+ */
+function chartIndexForPurchaseDate(purchaseDate: string, dates: string[]): number | null {
+  const key = chartDateKey(purchaseDate);
+  if (!key || dates.length === 0) return null;
+
+  const exact = dates.findIndex((date) => date === key);
+  if (exact >= 0) return exact;
+
+  const first = dates[0]!;
+  const last = dates[dates.length - 1]!;
+  if (key < first || key > last) return null;
+
+  const purchaseMs = parseYmdToUtcNoon(key);
+  if (!Number.isFinite(purchaseMs)) return null;
+
+  let bestIndex: number | null = null;
+  let bestDelta = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < dates.length; index += 1) {
+    const sessionMs = parseYmdToUtcNoon(dates[index]!);
+    if (!Number.isFinite(sessionMs)) continue;
+    const delta = Math.abs(sessionMs - purchaseMs);
+    if (delta < bestDelta) {
+      bestDelta = delta;
+      bestIndex = index;
+    }
+  }
+  return bestIndex;
+}
+
+/** Map open lots onto visible chart sessions, using lot date and cost basis. */
+export function chartBuyMarks(lots: ChartBuyLot[] | undefined, chartDates: string[]): ChartBuyMark[] {
+  if (!lots?.length || chartDates.length === 0) return [];
+
+  const dates = chartDates.map((date) => date.slice(0, 10));
+  const marks: ChartBuyMark[] = [];
+  for (const lot of lots) {
+    if (!(lot.quantity > 1e-6) || !(lot.costBasis > 0)) continue;
+    if (isUnknownChartPurchaseDate(lot.purchaseDate)) continue;
+    const idx = chartIndexForPurchaseDate(lot.purchaseDate, dates);
+    if (idx == null) continue;
+    const dateStr = dates[idx]!;
+    const t = parseYmdToUtcNoon(dateStr);
+    if (!Number.isFinite(t)) continue;
+    marks.push({ id: lot.id, t, price: lot.costBasis, dateStr });
+  }
+  return marks;
 }
 
 export function appendOrReplaceIntradayPricePoint(
