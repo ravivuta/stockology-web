@@ -811,7 +811,9 @@ export function CsvImportExportBar({
     const holdings = toExport.filter(
       (s) =>
         !s.symbol.startsWith("$") &&
-        (s.quantity > 0 || (lotsBySymbol[s.symbol]?.open.length ?? 0) > 0)
+        (s.quantity > 0 ||
+          (lotsBySymbol[s.symbol]?.open.length ?? 0) > 0 ||
+          (lotsBySymbol[s.symbol]?.sold.length ?? 0) > 0)
     );
     if (holdings.length === 0) {
       setFlash({ kind: "err", text: "No holdings to export yet." });
@@ -822,7 +824,12 @@ export function CsvImportExportBar({
   }
 
   function onExportWatchlist() {
-    const watchlist = toExport.filter((s) => s.quantity === 0 && (lotsBySymbol[s.symbol]?.open.length ?? 0) === 0);
+    const watchlist = toExport.filter(
+      (s) =>
+        s.quantity === 0 &&
+        (lotsBySymbol[s.symbol]?.open.length ?? 0) === 0 &&
+        (lotsBySymbol[s.symbol]?.sold.length ?? 0) === 0
+    );
     if (watchlist.length === 0) {
       setFlash({ kind: "err", text: "No watchlist-only symbols to export." });
       return;

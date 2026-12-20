@@ -356,6 +356,33 @@ function lotIdentityKey(account: string | undefined, symbol: string, purchaseDat
   return [normalizedAccount, symbol.toUpperCase(), dateKey, fmt(quantity), fmt(price)].join("|");
 }
 
+/** Open lots match on account, purchase day, remaining quantity, and cost basis. */
+function openLotMatchesImported(
+  lot: { account?: string; purchaseDate?: string; quantity: number; costBasis: number },
+  imported: { account?: string; purchaseDate?: string; quantity: number; costBasis: number }
+): boolean {
+  if (normalizeAccountKey(lot.account) !== normalizeAccountKey(imported.account)) return false;
+  if (Math.abs(lot.quantity - imported.quantity) > 1e-6) return false;
+  if (Math.abs(lot.costBasis - imported.costBasis) > 0.01) return false;
+  const importedDate = imported.purchaseDate?.trim();
+  if (!importedDate) return true;
+  return canonicalLotPurchaseDate(lot.purchaseDate) === canonicalLotPurchaseDate(importedDate);
+}
+
+function accountLotsMatchImportedSnapshot(
+  existing: Array<{ account?: string; purchaseDate?: string; quantity: number; costBasis: number }>,
+  imported: Array<{ account?: string; purchaseDate?: string; quantity: number; costBasis: number }>
+): boolean {
+  if (existing.length === 0 || existing.length !== imported.length) return false;
+  const unused = [...existing];
+  for (const lot of imported) {
+    const idx = unused.findIndex((existingLot) => openLotMatchesImported(existingLot, lot));
+    if (idx < 0) return false;
+    unused.splice(idx, 1);
+  }
+  return unused.length === 0;
+}
+
 function canonicalLotPurchaseDate(value: string | undefined): string {
   const raw = value?.trim();
   if (!raw) return defaultImportPurchaseDate();
@@ -2767,6 +2794,11 @@ export const usePortfolioStore = create<State>()(
                 const existingAccountLots = preservedOpenLots
                   .filter((lot) => normalizeAccountKey(lot.account) === accountKey)
                   .sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate));
+
+                if (accountLotsMatchImportedSnapshot(existingAccountLots, importedLots)) {
+                  mergedOpenLots.push(...existingAccountLots);
+                  continue;
+                }
 
                 if (importedLots.length === 1) {
                   const importedLot = importedLots[0];

@@ -11,8 +11,10 @@ export default function CsvHelpPage() {
       <div className="ui-hover-lift rounded-xl border border-border bg-elevated p-4 text-sm text-subtle">
         <p className="font-medium text-foreground">1. Lot export (from mobile portfolio share)</p>
         <p className="mt-2">
-          Header: <code className="rounded bg-border/60 px-1 py-0.5 text-xs">purchaseDate,transaction,symbol,qty,price,account,retirementAccount</code>.{" "}
-          <code className="rounded bg-border/60 px-1 py-0.5 text-xs">account</code> is the account/profile name and{" "}
+          Header: <code className="rounded bg-border/60 px-1 py-0.5 text-xs">purchaseDate,status,transaction,symbol,qty,price,account,retirementAccount</code>.{" "}
+          <code className="rounded bg-border/60 px-1 py-0.5 text-xs">status</code> is <code className="rounded bg-border/60 px-1 py-0.5 text-xs">open</code> or{" "}
+          <code className="rounded bg-border/60 px-1 py-0.5 text-xs">closed</code>. Closed rows reimport as sold-lot history. Reimporting the same holdings file ignores lots that already exist.{" "}
+          <code className="rounded bg-border/60 px-1 py-0.5 text-xs">account</code> is the account/profile name on every row and{" "}
           <code className="rounded bg-border/60 px-1 py-0.5 text-xs">retirementAccount</code> accepts values like <code className="rounded bg-border/60 px-1 py-0.5 text-xs">yes</code>,{" "}
           <code className="rounded bg-border/60 px-1 py-0.5 text-xs">no</code>, <code className="rounded bg-border/60 px-1 py-0.5 text-xs">retirement</code>, or{" "}
           <code className="rounded bg-border/60 px-1 py-0.5 text-xs">taxable</code>. BUY rows are preserved as

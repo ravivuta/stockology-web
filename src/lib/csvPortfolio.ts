@@ -793,6 +793,18 @@ export function csvDetectedAccountNames(text: string): string[] {
 /** Exact holdings export header row used by iOS and web. Import auto-detects these names. */
 export const PORTFOLIO_CSV_EXPORT_HEADERS = [
   "purchaseDate",
+  "status",
+  "transaction",
+  "symbol",
+  "qty",
+  "price",
+  "account",
+  "retirementAccount",
+] as const;
+
+/** Columns required to recognize an older or current holdings export. Status is optional so prior files still match. */
+export const PORTFOLIO_CSV_IDENTITY_HEADERS = [
+  "purchaseDate",
   "transaction",
   "symbol",
   "qty",
@@ -803,18 +815,23 @@ export const PORTFOLIO_CSV_EXPORT_HEADERS = [
 
 export function csvMatchesPortfolioExportSchema(headers: string[]): boolean {
   const compact = new Set(headers.map((header) => compactHeaderKey(header)));
-  return PORTFOLIO_CSV_EXPORT_HEADERS.every((field) => compact.has(compactHeaderKey(field)));
+  return PORTFOLIO_CSV_IDENTITY_HEADERS.every((field) => compact.has(compactHeaderKey(field)));
 }
 
 export function portfolioCsvIdentityMapping(headers: string[]): CsvColumnMapping | null {
   if (!csvMatchesPortfolioExportSchema(headers)) return null;
   const mapping: CsvColumnMapping = {};
-  for (const field of PORTFOLIO_CSV_EXPORT_HEADERS) {
+  for (const field of PORTFOLIO_CSV_IDENTITY_HEADERS) {
     const header = headers.find((item) => compactHeaderKey(item) === compactHeaderKey(field));
     if (!header) return null;
     mapping[field] = header;
   }
   return mapping;
+}
+
+export function isClosedLotStatus(raw: string): boolean {
+  const value = compactHeaderKey(raw);
+  return value === "closed" || value === "close" || value === "sold" || value === "fullysold";
 }
 
 export function canSkipCsvMapping(text: string): boolean {
@@ -966,7 +983,7 @@ function parseRetirementAccountFlag(raw: string): boolean | undefined {
 /**
  * Parse CSV from iOS-compatible formats:
  * - Extended: Symbol, Quantity, AverageCost, ShortSMA, DynamicFactor, …
- * - Lots: purchaseDate, transaction, symbol, qty, price [, account, retirementAccount]
+ * - Lots: purchaseDate, status, transaction, symbol, qty, price [, account, retirementAccount]
  * - Simple: symbol + quantity/qty + price/average cost (flexible headers)
  */
 export async function parsePortfolioCsv(
@@ -1149,10 +1166,12 @@ export async function parsePortfolioCsv(
     const kDate = resolveMappedHeaderKey(headers, mapping, "purchaseDate", CSV_IMPORT_CANDIDATES.purchaseDate);
     const kAccount = resolveExplicitOptionalHeader("account", ["account", "Account", "profile", "profileName", "accountName"]);
     const kRetirement = resolveExplicitOptionalHeader("retirementAccount", ["retirementAccount", "retirement account", "accountType", "account type"]);
+    const kStatus = findHeaderKey(headers, ["status", "lot status", "lotStatus"]);
     const kAmount = findHeaderKey(headers, ["amount", "market value", "marketvalue", "value", "total value", "net amount"]);
 
     for (const row of data) {
       const sym = getCell(row, kSym).toUpperCase();
+      const closedStatus = !!(kStatus && isClosedLotStatus(getCell(row, kStatus)));
       const txn = kTxn ? getCell(row, kTxn) : "";
       const rawQty = kQty ? getCell(row, kQty) : "";
       const rawPrice = kPrice ? getCell(row, kPrice) : "";
@@ -1180,8 +1199,8 @@ export async function parsePortfolioCsv(
         skipped.push(sym);
         continue;
       }
-      const isSell = kind === "sell";
-      if (txn) {
+      const isSell = kind === "sell" || closedStatus;
+      if (txn && !closedStatus) {
         if (kind === "cashPlaceholder") continue;
         if (kind === "invalid") continue;
       }
@@ -1263,10 +1282,12 @@ export async function parsePortfolioCsv(
   const kDate = resolveMappedHeaderKey(headers, mapping, "purchaseDate", CSV_IMPORT_CANDIDATES.purchaseDate);
   const kAccount = resolveExplicitOptionalHeader("account", ["account", "Account", "profile", "profileName", "accountName"]);
   const kRetirement = resolveExplicitOptionalHeader("retirementAccount", ["retirementAccount", "retirement account", "accountType", "account type"]);
+  const kStatus = findHeaderKey(headers, ["status", "lot status", "lotStatus"]);
   const kAmount = findHeaderKey(headers, ["amount", "market value", "marketvalue", "value", "total value", "net amount"]);
 
   for (const row of data) {
     const sym = getCell(row, kSym).toUpperCase();
+    const closedStatus = !!(kStatus && isClosedLotStatus(getCell(row, kStatus)));
     const txn = kTxn ? getCell(row, kTxn) : "";
     const rawQty = kQty ? getCell(row, kQty) : "";
     const rawPrice = kPrice ? getCell(row, kPrice) : "";
@@ -1294,8 +1315,8 @@ export async function parsePortfolioCsv(
       skipped.push(sym);
       continue;
     }
-    const isSell = kind === "sell";
-    if (txn) {
+    const isSell = kind === "sell" || closedStatus;
+    if (txn && !closedStatus) {
       if (kind === "cashPlaceholder") continue;
       if (kind === "invalid") continue;
     }
@@ -1398,6 +1419,7 @@ export function exportPortfolioCsv(
       const bundle = lotsBySymbol?.[stock.symbol];
       return [
         ...(bundle?.open ?? []).map((lot) => lot.account),
+        ...(bundle?.sold ?? []).map((lot) => lot.account),
       ];
     })
   );
@@ -1410,11 +1432,13 @@ export function exportPortfolioCsv(
     if (s.symbol === "$CASH" || s.symbol === "CASH") continue;
     const bundle = lotsBySymbol?.[s.symbol];
     const openLots = bundle?.open ?? [];
+    const soldLots = bundle?.sold ?? [];
 
-    if (openLots.length > 0) {
+    if (openLots.length > 0 || soldLots.length > 0) {
       for (const lot of openLots) {
         const row = [
           lot.purchaseDate || "",
+          "open",
           "BUY",
           s.symbol,
           String(lot.quantity),
@@ -1424,8 +1448,22 @@ export function exportPortfolioCsv(
         ].map(esc);
         lines.push(row.join(","));
       }
+      for (const lot of soldLots) {
+        const saleDate = (lot.saleDate || "").slice(0, 10);
+        const row = [
+          saleDate,
+          "closed",
+          "SELL",
+          s.symbol,
+          String(lot.quantity),
+          lot.salePrice.toFixed(2),
+          collapsedAccount(lot.account, accountLabels),
+          lot.isRetirementAccount == null ? "" : lot.isRetirementAccount ? "yes" : "no",
+        ].map(esc);
+        lines.push(row.join(","));
+      }
     } else if (s.quantity > 0) {
-      const row = ["", "BUY", s.symbol, String(s.quantity), s.averageCost.toFixed(2), "", ""].map(esc);
+      const row = ["", "open", "BUY", s.symbol, String(s.quantity), s.averageCost.toFixed(2), collapsedAccount("", accountLabels), ""].map(esc);
       lines.push(row.join(","));
     }
   }
