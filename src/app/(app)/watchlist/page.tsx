@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
-import { ShortlistHeart } from "@/components/stock/ShortlistHeart";
+import { ShortlistHeart, shortlistHeartAppearance } from "@/components/stock/ShortlistHeart";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -258,6 +258,27 @@ export default function WatchlistPage() {
         etfShareMinPctHigh,
         etfShareMaxPctHigh,
       }),
+    [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, limitWatchlistSize, portfolioSize, riskAppetite, stocks]
+  );
+  const autoShortlistedSymbols = useMemo(
+    () =>
+      preferredSymbolsForShortlistIndicator(
+        stocks.map((stock) => ({ ...stock, includeInShortlist: false, excludeFromShortlist: false })),
+        {
+          limitWatchlistSize,
+          enableRiskFilter,
+          riskAppetite,
+          portfolioSize,
+          diversifyShortlistBySector,
+          guideEtfShareByRisk,
+          etfShareMinPctLow,
+          etfShareMaxPctLow,
+          etfShareMinPctMedium,
+          etfShareMaxPctMedium,
+          etfShareMinPctHigh,
+          etfShareMaxPctHigh,
+        }
+      ),
     [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, limitWatchlistSize, portfolioSize, riskAppetite, stocks]
   );
   const shortlistCapacity = useMemo(
@@ -778,7 +799,7 @@ export default function WatchlistPage() {
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
-              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green is shortlisted by risk and score. Blue is a name you pinned. Other names use the normal text color. The heart uses the standard heart color. It is filled when you hold the name and an outline when you do not. A slash on the heart means the name is not shortlisted." />
+              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green is shortlisted by risk and score. Blue is a name you pinned, or a name you removed from the auto shortlist. Other names use the normal text color. The heart is filled when you hold the name and an outline when you do not. A slash on the heart means the name is not shortlisted." />
               <SortableHeaderCell
                 label="Last / Chg"
                 column="lastPrice"
@@ -856,10 +877,14 @@ export default function WatchlistPage() {
                         <span className="min-w-0 truncate">{s.symbol}</span>
                         <ShortlistHeart
                           held={s.quantity > 0}
-                          shortlisted={
-                            s.excludeFromShortlist !== true &&
-                            (s.includeInShortlist === true || shortlistedSymbols.has(s.symbol))
-                          }
+                          appearance={shortlistHeartAppearance({
+                            pinned: s.includeInShortlist === true,
+                            excluded: s.excludeFromShortlist === true,
+                            autoShortlisted: autoShortlistedSymbols.has(s.symbol),
+                            shortlisted:
+                              s.excludeFromShortlist !== true &&
+                              (s.includeInShortlist === true || shortlistedSymbols.has(s.symbol)),
+                          })}
                           className="h-2 w-2"
                         />
                       </button>

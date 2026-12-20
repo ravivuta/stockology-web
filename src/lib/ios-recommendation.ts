@@ -1314,7 +1314,7 @@ export function symbolsForSimulation(
   );
 }
 
-/** Ticker color: green when auto-shortlisted, blue when pinned, normal text otherwise. The heart itself uses one standard color. */
+/** Ticker color: green when auto-shortlisted, blue when pinned, normal text otherwise. */
 export function symbolShortlistTextClass(
   stock: { symbol: string; quantity: number; includeInShortlist?: boolean },
   preferred: Set<string>,
