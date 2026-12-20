@@ -357,10 +357,11 @@ export function StockHistoricalChart({
                   key={mark.id}
                   x={mark.t}
                   y={mark.price}
-                  r={compact ? 3.5 : 4.5}
+                  r={compact ? 6 : 7}
                   fill="var(--theme-primary)"
                   stroke="var(--theme-primary)"
                   ifOverflow="extendDomain"
+                  isFront
                 />
               ))}
             </LineChart>
@@ -381,7 +382,10 @@ export function StockHistoricalChart({
         )}
         {buyMarks.length > 0 && (
           <span className="flex items-center gap-2">
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: "var(--theme-primary)" }} />{" "}
+            <span
+              className={`shrink-0 rounded-full ${compact ? "h-3 w-3" : "h-3.5 w-3.5"}`}
+              style={{ background: "var(--theme-primary)" }}
+            />{" "}
             Buys
           </span>
         )}
