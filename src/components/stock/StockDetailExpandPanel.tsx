@@ -1162,11 +1162,6 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   }
 
   const shortlistHeartCanToggle = Boolean(stock) && stock?.symbol !== "$CASH";
-  const holdingBlocksShortlistRemoval =
-    (stock?.quantity ?? 0) > 0 &&
-    !excludeFromShortlist &&
-    !includeInShortlist &&
-    autoShortlistedByRank;
   const shortlistStatusTitle = includeInShortlist
     ? "You Shortlisted"
     : excludeFromShortlist
@@ -1184,46 +1179,38 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     : excludeFromShortlist
       ? "Add to Shortlist"
       : autoShortlistedByRank
-        ? holdingBlocksShortlistRemoval
-          ? null
-          : "Remove from shortlist"
+        ? "Remove from shortlist"
         : "Add to Shortlist";
 
-  const shortlistConfirmCopy = holdingBlocksShortlistRemoval
+  const shortlistConfirmCopy = includeInShortlist
     ? {
-        title: "Holding stays shortlisted",
-        message: `${symbol} is a holding. Removing it from the shortlist would stop its recommendations, including SELL and REDUCE. This action is not allowed.`,
+        title: "Remove shortlist pin?",
+        message:
+          (stock?.quantity ?? 0) > 0 && autoShortlistedByRank
+            ? `${symbol} stays on the shortlist from risk and score. Removing the pin turns the heart green.`
+            : (stock?.quantity ?? 0) > 0
+              ? `${symbol} was pinned. Removing the pin takes this holding off the shortlist. The heart turns grey to show it is a holding outside the shortlist.`
+              : `${symbol} was pinned. Removing the pin lets risk and score decide. If it still qualifies, the heart stays green. If it does not, the heart uses the normal text color.`,
       }
-    : includeInShortlist
+    : excludedFromRankedShortlist
       ? {
-          title: "Remove shortlist pin?",
-          message:
-            (stock?.quantity ?? 0) > 0 && autoShortlistedByRank
-              ? `${symbol} stays on the shortlist from risk and score. Removing the pin turns the heart green.`
-              : (stock?.quantity ?? 0) > 0
-                ? `${symbol} was pinned. Removing the pin takes this holding off the shortlist. The heart turns grey to show it is a holding outside the shortlist.`
-                : `${symbol} was pinned. Removing the pin lets risk and score decide. If it still qualifies, the heart stays green. If it does not, the heart uses the normal text color.`,
+          title: "Allow shortlisting again?",
+          message: `${symbol} was shortlisted by risk and score, then excluded. Allowing it again puts it back on that shortlist, and the heart turns green.`,
         }
-      : excludedFromRankedShortlist
+      : autoShortlistedByRank
         ? {
-            title: "Allow shortlisting again?",
-            message: `${symbol} was shortlisted by risk and score, then excluded. Allowing it again puts it back on that shortlist, and the heart turns green.`,
+            title: "Remove from shortlist?",
+            message:
+              (stock?.quantity ?? 0) > 0
+                ? `${symbol} is a holding on the shortlist from risk and score. Excluding it keeps it out until you allow it again, and recommendations including SELL and REDUCE stop. The heart becomes a blue outline with a slash. This is saved with your portfolio.`
+                : `${symbol} is on the shortlist from risk and score. Excluding it keeps it out until you allow it again, and the heart becomes a blue outline with a slash. This is saved with your portfolio.`,
           }
-        : autoShortlistedByRank
-          ? {
-              title: "Remove from shortlist?",
-              message: `${symbol} is on the shortlist from risk and score. Excluding it keeps it out until you allow it again, and the heart becomes a blue outline with a slash. This is saved with your portfolio.`,
-            }
-          : {
-              title: "Pin into shortlist?",
-              message: `Pinning adds ${symbol} to the shortlist. The heart turns blue, and the pin uses one stock slot when the shortlist limit is on.`,
-            };
+        : {
+            title: "Pin into shortlist?",
+            message: `Pinning adds ${symbol} to the shortlist. The heart turns blue, and the pin uses one stock slot when the shortlist limit is on.`,
+          };
 
   function applyShortlistHeartToggle() {
-    if (holdingBlocksShortlistRemoval) {
-      setShortlistConfirmOpen(false);
-      return;
-    }
     if (includeInShortlist) handleIncludeInShortlistChange(false);
     else if (excludedFromRankedShortlist) handleExcludeFromShortlistChange(false);
     else if (autoShortlistedByRank) handleExcludeFromShortlistChange(true);
@@ -2288,32 +2275,20 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
             <h3 className="text-base font-semibold text-foreground">{shortlistConfirmCopy.title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-subtle">{shortlistConfirmCopy.message}</p>
             <div className="mt-4 flex justify-end gap-2">
-              {holdingBlocksShortlistRemoval ? (
-                <button
-                  type="button"
-                  className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground"
-                  onClick={() => setShortlistConfirmOpen(false)}
-                >
-                  OK
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-border px-3 py-2 text-sm text-foreground"
-                    onClick={() => setShortlistConfirmOpen(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white"
-                    onClick={applyShortlistHeartToggle}
-                  >
-                    Confirm
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                className="rounded-lg border border-border px-3 py-2 text-sm text-foreground"
+                onClick={() => setShortlistConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white"
+                onClick={applyShortlistHeartToggle}
+              >
+                Confirm
+              </button>
             </div>
           </div>
         </div>
