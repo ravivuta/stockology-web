@@ -544,6 +544,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       marketOutlookCashTargetPct,
       marketOutlookLabel: marketOutlook && !marketOutlook.stale ? marketOutlook.label : undefined,
       cashSharePct,
+      availableCash: cashEquivalentBalance,
       retirementAvailableCash: retirementCashAvailable(lotsBySymbol),
     });
     const gateCtx = {
@@ -623,8 +624,10 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       rsiMinRisingDays: 2,
       sellOnlyLongTermQualified,
       closes,
+      availableCash: cashEquivalentBalance,
     });
   }, [
+    cashEquivalentBalance,
     closes,
     rec,
     sellOnlyLongTermQualified,
@@ -655,8 +658,19 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
           sellFromWaitFactors: sellFromWaitFactors({
             stock,
             rec,
+            stocks,
             limitWatchlistSize,
             enableRiskFilter,
+            riskAppetite,
+            portfolioSize,
+            diversifyShortlistBySector,
+            guideEtfShareByRisk,
+            etfShareMinPctLow,
+            etfShareMaxPctLow,
+            etfShareMinPctMedium,
+            etfShareMaxPctMedium,
+            etfShareMinPctHigh,
+            etfShareMaxPctHigh,
             useMarketRegimeCashTilt,
             marketOutlookPrefersCash: marketOutlook?.preferCash === true,
             marketOutlookCashTargetPct,
@@ -668,8 +682,19 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       rec,
       recommendationActionFactors,
       stock,
+      stocks,
       limitWatchlistSize,
       enableRiskFilter,
+      riskAppetite,
+      portfolioSize,
+      diversifyShortlistBySector,
+      guideEtfShareByRisk,
+      etfShareMinPctLow,
+      etfShareMaxPctLow,
+      etfShareMinPctMedium,
+      etfShareMaxPctMedium,
+      etfShareMinPctHigh,
+      etfShareMaxPctHigh,
       useMarketRegimeCashTilt,
       marketOutlook?.preferCash,
       marketOutlookCashTargetPct,
@@ -2359,8 +2384,19 @@ function selectiveWaitFactors(
 function sellFromWaitFactors({
   stock,
   rec,
+  stocks,
   limitWatchlistSize,
   enableRiskFilter,
+  riskAppetite,
+  portfolioSize,
+  diversifyShortlistBySector,
+  guideEtfShareByRisk,
+  etfShareMinPctLow,
+  etfShareMaxPctLow,
+  etfShareMinPctMedium,
+  etfShareMaxPctMedium,
+  etfShareMinPctHigh,
+  etfShareMaxPctHigh,
   useMarketRegimeCashTilt,
   marketOutlookPrefersCash,
   marketOutlookCashTargetPct,
@@ -2380,14 +2416,26 @@ function sellFromWaitFactors({
     analystTargetMedian?: number;
     analystTargetHigh?: number;
     analystTargetMean?: number;
+    upsidePercent?: number;
     isInWatchlistSize?: boolean;
     includeInShortlist?: boolean;
     excludeFromShortlist?: boolean;
   }
     | undefined;
   rec: { movingAvg: number } | undefined;
+  stocks: StockHolding[];
   limitWatchlistSize: boolean;
   enableRiskFilter: boolean;
+  riskAppetite: "Low" | "Medium" | "High";
+  portfolioSize: number;
+  diversifyShortlistBySector: boolean;
+  guideEtfShareByRisk: boolean;
+  etfShareMinPctLow?: number;
+  etfShareMaxPctLow?: number;
+  etfShareMinPctMedium?: number;
+  etfShareMaxPctMedium?: number;
+  etfShareMinPctHigh?: number;
+  etfShareMaxPctHigh?: number;
   useMarketRegimeCashTilt: boolean;
   marketOutlookPrefersCash: boolean;
   marketOutlookCashTargetPct?: number;
@@ -2407,12 +2455,25 @@ function sellFromWaitFactors({
   const upside =
     selectedTarget.value != null && currentPrice > 0
       ? ((selectedTarget.value - currentPrice) / currentPrice) * 100
-      : 0;
-  const outside =
-    filtersOn &&
-    stock.excludeFromShortlist !== true &&
-    stock.includeInShortlist !== true &&
-    stock.isInWatchlistSize !== true;
+      : (stock.upsidePercent ?? 0);
+  const insidePreferredShortlist =
+    stock.includeInShortlist === true ||
+    (stock.excludeFromShortlist !== true &&
+      preferredSymbolsForShortlistIndicator(stocks, {
+        limitWatchlistSize,
+        enableRiskFilter,
+        riskAppetite,
+        portfolioSize,
+        diversifyShortlistBySector,
+        guideEtfShareByRisk,
+        etfShareMinPctLow,
+        etfShareMaxPctLow,
+        etfShareMinPctMedium,
+        etfShareMaxPctMedium,
+        etfShareMinPctHigh,
+        etfShareMaxPctHigh,
+      }).has(stock.symbol));
+  const outside = filtersOn && !insidePreferredShortlist;
   const aboveSMA = rec.movingAvg > 0 && currentPrice > rec.movingAvg;
   const cashShare = cashSharePct / 100;
   const cashFloor = outlookRaiseCashEnabled ? Math.max(0.2, (marketOutlookCashTargetPct ?? 20) / 100) : 0.2;
@@ -2428,12 +2489,17 @@ function sellFromWaitFactors({
     });
     factors.push({
       label: `Price above ${stock.shortSMA}-day SMA`,
-      detail: rec.movingAvg > 0 ? `${formatCurrency(currentPrice)} vs ${formatCurrency(rec.movingAvg)}` : "SMA unavailable",
+      detail: rec.movingAvg > 0 ? `${formatCurrency(currentPrice)} vs ${formatCurrency(rec.movingAvg)}` : "Moving average is not available",
       passes: aboveSMA,
     });
     factors.push({
-      label: "Gain beats leftover upside",
-      detail: `${gainPct.toFixed(1)}% vs ${upside.toFixed(1)}%`,
+      label: "Unrealized gain is positive",
+      detail: `${gainPct >= 0 ? "+" : ""}${gainPct.toFixed(1)}%`,
+      passes: currentPrice > avgPrice,
+    });
+    factors.push({
+      label: "Gain larger than leftover upside",
+      detail: `${gainPct >= 0 ? "+" : ""}${gainPct.toFixed(1)}% gain vs ${upside >= 0 ? "+" : ""}${upside.toFixed(1)}% upside`,
       passes: gainPct > upside,
     });
   }
@@ -2480,7 +2546,7 @@ function recommendationFactorGroups(
     }
     const addForWait = selectiveWaitFactors(addPath, new Set([
       "Price below next buy target",
-      "Holding limit OK",
+      "Holding size within limits",
       "Wash sale",
     ]));
     if (addForWait.length > 0) {
@@ -2509,7 +2575,7 @@ function recommendationFactorGroups(
       groups.push({
         title: "For selling the position",
         description:
-          "A WAIT holding can become a full sale when it is outside the shortlist, price is above the moving average, and gain beats leftover upside, or when cash is below the floor in cash-first regimes.",
+          "A WAIT holding can become a full sale when it is outside the shortlist, price is above the moving average, and the gain is larger than leftover upside, or when cash is below the floor in cash-first regimes.",
         factors: sellForWait,
       });
     }

@@ -27,6 +27,8 @@ type RawHolding = {
   targetPrice?: number | null;
   target_price?: number | null;
   isShortlisted?: boolean | null;
+  syncSkip?: boolean | null;
+  sync_skip?: boolean | null;
   moving_avg?: number | null;
   noAutoBuy?: boolean | null;
   excludeFromShortlist?: boolean | null;
@@ -212,6 +214,7 @@ function parseRawHolding(raw: unknown): { stock: StockHolding; lots: { open: Tra
     lastPrice,
     dailyChangePercent: 0,
     isShortlisted: h.isShortlisted === true,
+    syncSkip: h.syncSkip === true || h.sync_skip === true,
     isVisibleInRisk: true,
     isInWatchlistSize: true,
     suppressTradeActions: h.noAutoBuy === true,

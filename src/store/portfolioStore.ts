@@ -93,6 +93,8 @@ export type StockHolding = {
     expectedReturnPct: number;
   };
   score?: number;
+  upsidePercent?: number;
+  syncSkip?: boolean;
   isShortlisted?: boolean;
   isVisibleInRisk?: boolean;
   isInWatchlistSize?: boolean;
@@ -317,6 +319,8 @@ function preserveImportedMetadata(existing: StockHolding | undefined) {
   return {
     dailyChangePercent: existing.dailyChangePercent,
     score: existing.score,
+    upsidePercent: existing.upsidePercent,
+    syncSkip: existing.syncSkip,
     isShortlisted: existing.isShortlisted,
     isVisibleInRisk: existing.isVisibleInRisk,
     isInWatchlistSize: existing.isInWatchlistSize,
@@ -435,6 +439,7 @@ type RecalcContext = {
   marketOutlookCashTargetPct?: number;
   marketOutlookLabel?: string;
   cashSharePct?: number;
+  availableCash?: number;
   retirementAvailableCash?: number;
   lotsBySymbol: Record<string, { open: TradeLot[]; sold: SoldLot[] }>;
   escalatingSymbols?: Set<string>;
@@ -859,7 +864,13 @@ function recalcHolding(
   ctx: RecalcContext
 ): StockHolding {
   const score = s.isETF ? undefined : computeRiskReturnScore(s);
-  const next = { ...s, score };
+  const selectedTarget = s.isETF ? undefined : selectedAnalystTarget({ ...s, score }).value;
+  const price = s.lastPrice ?? 0;
+  const upsidePercent =
+    selectedTarget != null && selectedTarget > 0 && price > 0
+      ? ((selectedTarget - price) / price) * 100
+      : s.upsidePercent;
+  const next = { ...s, score, upsidePercent };
   const lots = ctx.lotsBySymbol[s.symbol] ?? { open: [], sold: [] };
   const recommendation = buildRecommendation(next, {
       closes: getRecommendationHistoryCloses(next.symbol),
@@ -874,6 +885,7 @@ function recalcHolding(
       marketOutlookCashTargetPct: ctx.marketOutlookCashTargetPct,
       marketOutlookLabel: ctx.marketOutlookLabel,
       cashSharePct: ctx.cashSharePct,
+      availableCash: ctx.availableCash,
       useRSIGating: ctx.traderModeEnabled === true ? ctx.useRSIGatingForRecommendations : false,
       rsiPeriod: 14,
       rsiOversoldThreshold: 30,
@@ -1093,6 +1105,7 @@ function derivePortfolioState(
       fixedIncomeTotal(shortlistCtx.fixedIncomeByAccount),
       holdingsCostBasis
     ),
+    availableCash: cashEquivalent,
     retirementAvailableCash: retirementCashAvailable(recalcCtx.lotsBySymbol),
     escalatingSymbols: preferredSymbolsForShortlistIndicator(stocksWithLimits, {
       limitWatchlistSize: shortlistCtx.limitWatchlistSize,
@@ -1285,6 +1298,8 @@ const defaultStock = (partial: Partial<StockHolding> & { symbol: string }): Stoc
   lastPrice: partial.lastPrice ?? partial.averageCost ?? 100,
   dailyChangePercent: partial.dailyChangePercent ?? 0,
   score: partial.score,
+  upsidePercent: partial.upsidePercent,
+  syncSkip: partial.syncSkip,
   isShortlisted: partial.isShortlisted ?? false,
   isVisibleInRisk: partial.isVisibleInRisk ?? false,
   isInWatchlistSize: partial.isInWatchlistSize ?? false,

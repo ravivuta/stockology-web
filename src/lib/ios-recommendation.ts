@@ -48,6 +48,10 @@ export type IosStockInput = {
   dividendYield?: number | null;
   payoutRatio?: number | null;
   score?: number;
+  /** Stored leftover upside used when no analyst target is available. */
+  upsidePercent?: number;
+  /** iOS market-data sync skip. Skipped names stay out of shortlist ranking. */
+  syncSkip?: boolean;
   aiSentimentScore?: number;
   aiSentimentLastUpdated?: string; // ISO8601 timestamp
   movingAvg?: number;
@@ -267,6 +271,8 @@ export type IosRecOptions = {
   marketOutlookCashTargetPct?: number;
   marketOutlookLabel?: string;
   cashSharePct?: number;
+  /** Cash plus fixed income, same buying power iOS passes as available cash. */
+  availableCash?: number;
   retirementAvailableCash?: number;
   escalatingEntry?: boolean;
 };
@@ -293,6 +299,31 @@ export function sma(values: number[], window: number): number {
   const w = Math.min(window, values.length);
   const slice = values.slice(-w);
   return slice.reduce((a, b) => a + b, 0) / slice.length;
+}
+
+/** iOS appends the live price to RSI closes from 9:30 until 16:30 America/New_York on weekdays. */
+export function closesWithIntradayLivePoint(closes: number[], currentPrice: number, now = new Date()): number[] {
+  if (!Number.isFinite(currentPrice) || currentPrice <= 0) return closes;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: "short",
+    hour: "numeric",
+    minute: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const weekday = parts.find((part) => part.type === "weekday")?.value;
+  if (weekday === "Sat" || weekday === "Sun") return closes;
+  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
+  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+  const totalMinutes = hour * 60 + minute;
+  if (totalMinutes < 9 * 60 + 30 || totalMinutes >= 16 * 60 + 30) return closes;
+  const lastClose = closes.at(-1);
+  if (lastClose != null && Number.isFinite(lastClose) && lastClose > 0) {
+    if (Math.abs(lastClose - currentPrice) / Math.max(lastClose, 0.0001) < 0.0001) return closes;
+  } else if (closes.length === 0) {
+    return [currentPrice];
+  }
+  return [...closes, currentPrice];
 }
 
 export function rsiSeries(values: number[], period: number): number[] {
@@ -1198,7 +1229,7 @@ export function preferredSymbolsForShortlistIndicator(
   }
 ): Set<string> {
   const eligible = stocks.filter(
-    (stock) => stock.symbol !== "$CASH" && stock.excludeFromShortlist !== true
+    (stock) => stock.symbol !== "$CASH" && stock.excludeFromShortlist !== true && stock.syncSkip !== true
   );
   if (!options.limitWatchlistSize) {
     return new Set(eligible.map((stock) => stock.symbol));
@@ -1207,7 +1238,7 @@ export function preferredSymbolsForShortlistIndicator(
     .filter((stock) => stock.isETF === true)
     .map((stock) => stock.symbol);
   const forced = eligible
-    .filter((stock) => stock.isETF !== true && stock.includeInShortlist === true)
+    .filter((stock) => stock.isETF !== true && stock.syncSkip !== true && stock.includeInShortlist === true)
     .sort((a, b) => a.symbol.localeCompare(b.symbol));
   const forcedSymbols = forced.map((stock) => stock.symbol);
   const rankedSlots = Math.max(
@@ -1320,13 +1351,14 @@ export function rankedTopWatchlistCandidates(
       (stock) =>
         stock.isETF !== true &&
         stock.excludeFromShortlist !== true &&
+        stock.syncSkip !== true &&
         stock.includeInShortlist === true
     )
     .sort((a, b) => a.symbol.localeCompare(b.symbol));
   const forceIncludedSymbols = new Set(forceIncluded.map((stock) => stock.symbol));
 
   const ranked = stocks
-    .filter((stock) => stock.isETF !== true && stock.excludeFromShortlist !== true)
+    .filter((stock) => stock.isETF !== true && stock.excludeFromShortlist !== true && stock.syncSkip !== true)
     .filter((stock) => !forceIncludedSymbols.has(stock.symbol))
     .filter((stock) => {
       if (!options?.enableRiskFilter) return true;
@@ -1784,6 +1816,14 @@ function upsidePct(stock: IosStockInput): number {
   return ((target - price) / price) * 100;
 }
 
+/** Selected-target upside, or the stored upside when no analyst target is available. */
+function leftoverUpsidePercent(stock: IosStockInput): number {
+  const price = stock.lastPrice ?? 0;
+  const target = selectedAnalystTarget(stock).value ?? 0;
+  if (price > 0 && target > 0) return ((target - price) / price) * 100;
+  return stock.upsidePercent ?? 0;
+}
+
 /** ETFs and the current top-ranked names keep ADD. Other holdings can be paused by rank or risk. */
 export function holdingQualifiesForAdd(stock: IosStockInput, ctx: AddGateContext): boolean {
   if (stock.excludeFromShortlist === true) return false;
@@ -1866,7 +1906,7 @@ export function offloadHoldingOutsideShortlistIfNeeded<T extends IosRecOut>(
   const lastPrice = stock.lastPrice ?? 0;
   const averageCost = stock.averageCost ?? 0;
   const gainPct = averageCost > 0 ? ((lastPrice - averageCost) / averageCost) * 100 : 0;
-  const upside = upsidePct(stock);
+  const upside = leftoverUpsidePercent(stock);
   const cashShareOfPortfolio =
     Number.isFinite(ctx.cashSharePct ?? Number.NaN)
       ? Math.max(0, Number(ctx.cashSharePct)) / 100
@@ -1885,6 +1925,9 @@ export function offloadHoldingOutsideShortlistIfNeeded<T extends IosRecOut>(
       return gated;
     }
   }
+
+  const movingAvg = gated.movingAvg;
+  if (!(movingAvg > 0 && lastPrice > movingAvg)) return gated;
 
   const cashText = (cashShareOfPortfolio * 100).toFixed(0);
   const comments =
@@ -2285,6 +2328,7 @@ export type RecommendationFactorOptions = {
   rsiMinRisingDays?: number;
   sellOnlyLongTermQualified?: boolean;
   closes?: number[];
+  availableCash?: number;
 };
 
 export function computeRecommendationFactors(
@@ -2303,6 +2347,7 @@ export function computeRecommendationFactors(
     rsiMinRisingDays = 2,
     sellOnlyLongTermQualified = false,
     closes = [],
+    availableCash,
   } = options;
   const factors: RecFactor[] = [];
   const currentPrice = stock.lastPrice ?? 0;
@@ -2366,7 +2411,10 @@ export function computeRecommendationFactors(
       break;
     case "SELL":
       const isMarketOutlookSell = rec.comments.includes("Market outlook is");
-      const isRsiOverboughtLeftoverSell = rec.comments.includes("leftover upside");
+      const isOutsideShortlistSell = rec.comments.includes("Outside shortlist");
+      const isRsiOverboughtLeftoverSell =
+        !isOutsideShortlistSell &&
+        (rec.comments.includes("RSI is overbought") || rec.comments.includes("leftover upside"));
       if (isMarketOutlookSell) {
         const cashMatch = rec.comments.match(/Cash equivalents are (\d+(?:\.\d+)?)% and the target is (\d+(?:\.\d+)?)%/i);
         if (cashMatch) {
@@ -2398,10 +2446,33 @@ export function computeRecommendationFactors(
           detail: `${rec.expectedReturnPct.toFixed(1)}% remaining to target`,
           passes: rec.expectedReturnPct < 10,
         });
+      } else if (isOutsideShortlistSell && !insideShortlist) {
+        factors.push({
+          label: "Outside shortlist and risk gates",
+          detail: "Held name is not in the current shortlist",
+          passes: true,
+        });
+        const upside = leftoverUpsidePercent(stock);
+        const gainPct = avgPrice > 0 ? ((currentPrice - avgPrice) / avgPrice) * 100 : 0;
+        if (gainPct > upside) {
+          factors.push({
+            label: "Gain larger than leftover upside",
+            detail: `${gainPct.toFixed(1)}% gain vs ${upside.toFixed(1)}% upside`,
+            passes: true,
+          });
+        }
+      }
+      if (rec.movingAvg > 0) {
+        factors.push({
+          label: `Price above ${stock.shortSMA}-day SMA`,
+          detail: `${formatCurrency(currentPrice)} vs ${formatCurrency(rec.movingAvg)}`,
+          passes: currentPrice > rec.movingAvg,
+        });
       }
       const selectedTarget = selectedAnalystTarget(stock);
       if (
         !isMarketOutlookSell &&
+        !isOutsideShortlistSell &&
         !rec.comments.includes("RSI overbought reversal") &&
         !isRsiOverboughtLeftoverSell &&
         selectedTarget.value != null &&
@@ -2478,6 +2549,13 @@ export function computeRecommendationFactors(
         }
         break;
       }
+      if (score > 0) {
+        factors.push({
+          label: "Score < 70",
+          detail: `${score.toFixed(0)}/100`,
+          passes: score < 70,
+        });
+      }
       if (costBasis > stockLimit) {
         const moneyToFree = Math.max(0, costBasis - stockLimit);
         factors.push({
@@ -2509,9 +2587,9 @@ export function computeRecommendationFactors(
       // Only show score factor if score > 0 (skip when no fundamentals available)
       if (score > 0) {
         factors.push({
-          label: "Score ≥ 50",
+          label: "Min Score > 50",
           detail: `${Math.round(score)}/100`,
-          passes: score >= 50,
+          passes: score > 50,
         });
       }
       factors.push({
@@ -2556,9 +2634,15 @@ export function computeRecommendationFactors(
 
     const maxHoldingLimit = 2 * stockLimit;
     factors.push({
-      label: "Holding limit OK",
-      detail: `${formatCurrency(costBasis)} of ${formatCurrency(maxHoldingLimit)} max`,
+      label: "Holding size within limits",
+      detail: `Cost basis ${formatCurrency(costBasis)} | Stock limit ${formatCurrency(stockLimit)} | Max limit ${formatCurrency(maxHoldingLimit)}`,
       passes: costBasis < maxHoldingLimit,
+    });
+    const cashForShare = availableCash ?? 0;
+    factors.push({
+      label: "Cash for at least 1 share",
+      detail: `Cash ${formatCurrency(cashForShare)} vs price ${formatCurrency(currentPrice)}`,
+      passes: currentPrice > 0 && cashForShare >= currentPrice,
     });
 
     const washSaleInfo = getWashSaleInfo(stock);
@@ -2627,19 +2711,20 @@ export function computeRecommendationFactors(
   const clampedOverboughtThreshold = Math.max(50, Math.min(90, rsiOverboughtThreshold));
   const clampedHysteresisPoints = Math.max(0, Math.min(20, rsiHysteresisPoints));
   const clampedRsiMinRisingDays = Math.max(1, Math.min(5, rsiMinRisingDays));
-  const rsiCurrentValue = rsiSeries(closes, clampedRsiPeriod).at(-1);
+  const rsiCloses = closesWithIntradayLivePoint(closes, currentPrice);
+  const rsiCurrentValue = rsiSeries(rsiCloses, clampedRsiPeriod).at(-1);
   if (rsiCurrentValue != null) {
     const rsiGateEnabled = useRSIGating;
     if (rsiGateEnabled) {
       const buyReversalDetected = passesRSIReversalWithHysteresis(
-        closes,
+        rsiCloses,
         clampedRsiPeriod,
         clampedOversoldThreshold,
         clampedHysteresisPoints,
         clampedRsiMinRisingDays
       );
       const sellReversalDetected = passesRSISellSignalWithHysteresis(
-        closes,
+        rsiCloses,
         clampedRsiPeriod,
         clampedOverboughtThreshold,
         clampedHysteresisPoints,
@@ -2868,6 +2953,7 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
     rsiMinRisingDays = 2,
     sellOnlyLongTermQualified = false,
     useTraderMode = false,
+    availableCash,
     useMarketRegimeCashTilt = false,
     pauseBuysForOutlook = false,
     marketOutlookCashTargetPct,
@@ -2914,18 +3000,7 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
     movingAvg = pre;
     actualSmaPeriod = shortSMAPeriod;
   } else {
-    const minClosesRequired = 25;
-    if (closes.length < minClosesRequired) {
-      const nextBuyPrice = stock.averageCost || currentPrice;
-      return {
-        action: stock.quantity === 0 ? "WAIT_BUY" : "WAIT_ADD",
-        comments: `Insufficient historical data (${closes.length}/${minClosesRequired} days). Please try again later.`,
-        nextBuyPrice,
-        movingAvg: 0,
-        expectedReturnPct: 0,
-      };
-    }
-    actualSmaPeriod = Math.max(25, closes.length);
+    actualSmaPeriod = Math.max(1, Math.min(shortSMAPeriod, closes.length));
     movingAvg = sma(closes, actualSmaPeriod);
   }
 
@@ -2974,6 +3049,9 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
   const washSaleInfo = skipWashSaleCheck ? null : getWashSaleInfo(stock);
   const shouldApplyAISentimentGate = useAISentiment && !relaxScoreRequirement && stock.isETF !== true;
   const rsiGateEnabled = useRSIGating;
+  const rsiInputCloses = closesWithIntradayLivePoint(closes, currentPrice);
+  const safeAvailableCash = availableCash == null ? Number.POSITIVE_INFINITY : Math.max(availableCash, 0);
+  const hasCashForAtLeastOneShare = Math.floor(Math.min(transactionLimit, safeAvailableCash) / Math.max(currentPrice, 0.0001)) >= 1;
   const clampedRsiPeriod = Math.max(2, Math.min(30, rsiPeriod));
   const clampedOversoldThreshold = Math.max(10, Math.min(50, rsiOversoldThreshold));
   const clampedOverboughtThreshold = Math.max(50, Math.min(90, rsiOverboughtThreshold));
@@ -3002,8 +3080,9 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
   // Trader mode only: live RSI is overbought and leftover upside is under 10% → full SELL.
   // Investor mode holds to analyst target. This uses the same overbought reading shown on
   // the RSI Gate factor, not the hysteresis reversal used for REDUCE.
-  if (useTraderMode && rsiGateEnabled && numStock > 0 && passesLongTermCheckForSell && hasDefinitiveTarget) {
-    const currentRSI = rsiSeries(closes, clampedRsiPeriod).at(-1) ?? 0;
+  const priceAboveBuyQualifierSMA = movingAvg > 0 && currentPrice > movingAvg;
+  if (useTraderMode && rsiGateEnabled && numStock > 0 && passesLongTermCheckForSell && hasDefinitiveTarget && priceAboveBuyQualifierSMA) {
+    const currentRSI = rsiSeries(rsiInputCloses, clampedRsiPeriod).at(-1) ?? 0;
     if (currentRSI > clampedOverboughtThreshold && expectedReturnPct < 10) {
       return {
         action: "SELL",
@@ -3017,14 +3096,14 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
 
   if (numStock > 0 && rsiGateEnabled && currentPrice > avgPrice && passesLongTermReduceGate) {
     const passesRsiSell = passesRSISellSignalWithHysteresis(
-      closes,
+      rsiInputCloses,
       clampedRsiPeriod,
       clampedOverboughtThreshold,
       clampedHysteresisPoints,
       clampedRsiMinRisingDays
     );
-    if (passesRsiSell && reduceQty > 0) {
-      const currentRSI = rsiSeries(closes, clampedRsiPeriod).at(-1) ?? 50;
+    if (passesRsiSell && reduceQty > 0 && (metricScore <= 0 || metricScore < 70)) {
+      const currentRSI = rsiSeries(rsiInputCloses, clampedRsiPeriod).at(-1) ?? 50;
       return {
         action: "REDUCE",
         comments: `RSI overbought reversal (RSI: ${currentRSI.toFixed(0)}/100) — trim ${reduceQty.toFixed(0)} shares to lock in partial gains while keeping position for continued upside.`,
@@ -3038,12 +3117,12 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
   // Profit-protection exit (Trader mode only): lock gains during multi-signal weakness before analyst target is reached.
   // Guardrail: only trigger when current price is still above SMA.
   // Investor mode: skip this block entirely — hold until analyst target.
-  if (useTraderMode && numStock > 0 && avgPrice > 0 && currentPrice > movingAvg && passesLongTermCheckForSell) {
+  if (useTraderMode && numStock > 0 && avgPrice > 0 && priceAboveBuyQualifierSMA && passesLongTermCheckForSell) {
     const unrealizedGainPct = ((currentPrice - avgPrice) / Math.max(avgPrice, 0.0001)) * 100;
     if (unrealizedGainPct >= 25) {
       const scoreWeakness = metricScore > 0 && metricScore < 50;
 
-      const rsiValues = rsiSeries(closes, clampedRsiPeriod);
+      const rsiValues = rsiSeries(rsiInputCloses, clampedRsiPeriod);
       const rsiWeakness = rsiValues.length >= 3
         && (rsiValues.at(-1) ?? 100) < 55
         && (rsiValues.at(-1) ?? 100) < (rsiValues.at(-2) ?? 100)
@@ -3074,9 +3153,19 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
   // The fallback profit-% target drives expectedReturnPct display only, not a SELL signal,
   // to prevent false SELL flashes when analystTarget is temporarily missing during a refresh.
   if (numStock > 0 && targetPrice != null && currentPrice >= targetPrice && passesLongTermCheckForSell && hasDefinitiveTarget && expectedReturnPct < 15) {
+    if (selectedTarget.tier === "low" && avgPrice > 0 && currentPrice < avgPrice) {
+      return {
+        action: "WAIT_ADD",
+        comments:
+          "Low analyst target reached for a weak-score setup, but current price is still below your average cost. Holding to avoid a loss-taking target exit.",
+        nextBuyPrice,
+        movingAvg,
+        expectedReturnPct,
+      };
+    }
     // RSI gate: if overbought right now, defer SELL until RSI reverses
     if (rsiGateEnabled) {
-      const currentRSI = rsiSeries(closes, clampedRsiPeriod).at(-1) ?? 0;
+      const currentRSI = rsiSeries(rsiInputCloses, clampedRsiPeriod).at(-1) ?? 0;
       if (currentRSI > clampedOverboughtThreshold) {
         return {
           action: "WAIT_ADD" as const,
@@ -3122,18 +3211,19 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
     currentPrice <= nextBuyPrice &&
     costBasis < maxAccumulationLimit &&
     currentPrice < transactionLimit &&
+    hasCashForAtLeastOneShare &&
     gateReturnAndScore
   ) {
     if (enforceRSIGateForThisEntry) {
       const passesRSIGate = passesRSIReversalWithHysteresis(
-        closes,
+        rsiInputCloses,
         clampedRsiPeriod,
         clampedOversoldThreshold,
         clampedHysteresisPoints,
         clampedRsiMinRisingDays
       );
       if (!passesRSIGate) {
-        const currentRSI = rsiSeries(closes, clampedRsiPeriod).at(-1) ?? 0;
+        const currentRSI = rsiSeries(rsiInputCloses, clampedRsiPeriod).at(-1) ?? 0;
         return {
           action: "WAIT_ADD",
           comments:
@@ -3238,6 +3328,15 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
   }
 
   if (numStock > 0 && costBasis > stockLimit && reduceQty > 0 && passesLongTermReduceGate) {
+    if (metricScore > 0 && metricScore >= 70) {
+      return {
+        action: "WAIT_REDUCE",
+        comments: `Score ${metricScore.toFixed(0)}/100 is not below the 70 threshold for reducing. Waiting for stronger weakness before trimming.`,
+        nextBuyPrice,
+        movingAvg,
+        expectedReturnPct,
+      };
+    }
     return {
       action: "REDUCE",
       comments: generateReduceComment(stock, reduceQty, sellOnlyLongTermQualified),
@@ -3262,6 +3361,9 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
     }
     if (currentPrice >= transactionLimit) {
       blockers.push(`share price exceeds per-trade limit (${formatCurrency(transactionLimit)})`);
+    }
+    if (!hasCashForAtLeastOneShare) {
+      blockers.push(`available cash (${formatCurrency(safeAvailableCash)}) is below current share price (${formatCurrency(currentPrice)})`);
     }
     return {
       action: "WAIT_BUY",
@@ -3300,6 +3402,16 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
         blockers.length === 0
           ? "Position is above stock limit; monitoring for REDUCE trigger now. ADD can still trigger on deeper pullbacks while position remains below 2× stock limit."
           : `Position is above stock limit. Waiting to REDUCE when triggers align: ${blockers.join("; ")}. ADD can still trigger on deeper pullbacks while below 2× stock limit.`,
+      nextBuyPrice,
+      movingAvg,
+      expectedReturnPct,
+    };
+  }
+
+  if (!hasCashForAtLeastOneShare) {
+    return {
+      action: "WAIT_ADD",
+      comments: `Insufficient available cash (${formatCurrency(safeAvailableCash)}) to add at least 1 share at current price (${formatCurrency(currentPrice)}).`,
       nextBuyPrice,
       movingAvg,
       expectedReturnPct,

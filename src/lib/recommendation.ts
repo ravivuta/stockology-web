@@ -24,6 +24,7 @@ export type BuildRecommendationOptions = Pick<IosRecOptions, "closes"> & {
   marketOutlookCashTargetPct?: number;
   marketOutlookLabel?: string;
   cashSharePct?: number;
+  availableCash?: number;
   retirementAvailableCash?: number;
   escalatingEntry?: boolean;
   openLots?: IosStockInput["openLots"];
@@ -61,6 +62,7 @@ export function buildRecommendation(stock: RecInput, options?: BuildRecommendati
       marketOutlookCashTargetPct: options?.marketOutlookCashTargetPct,
       marketOutlookLabel: options?.marketOutlookLabel,
       cashSharePct: options?.cashSharePct,
+      availableCash: options?.availableCash,
       retirementAvailableCash: options?.retirementAvailableCash,
       escalatingEntry: options?.escalatingEntry,
     }
