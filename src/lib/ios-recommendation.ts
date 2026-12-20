@@ -1314,16 +1314,23 @@ export function symbolsForSimulation(
   );
 }
 
-/** Ticker color: green when auto-shortlisted, blue when pinned, normal text otherwise. */
+/** Ticker color: green when auto-shortlisted, blue when pinned, normal text otherwise. Watchlist also uses blue when an auto-shortlisted name was manually excluded. */
 export function symbolShortlistTextClass(
-  stock: { symbol: string; quantity: number; includeInShortlist?: boolean },
+  stock: { symbol: string; quantity: number; includeInShortlist?: boolean; excludeFromShortlist?: boolean },
   preferred: Set<string>,
-  options: { limitWatchlistSize: boolean; mode: "portfolio" | "watchlist" }
+  options: { limitWatchlistSize: boolean; mode: "portfolio" | "watchlist"; autoShortlisted?: Set<string> }
 ): string {
   const neutral = "font-bold text-foreground dark:text-white";
   const green = "font-bold text-emerald-700 dark:text-emerald-400";
   const blue = "font-bold text-blue-700 dark:text-blue-400";
   if (stock.includeInShortlist === true) return blue;
+  if (
+    options.mode === "watchlist" &&
+    stock.excludeFromShortlist === true &&
+    options.autoShortlisted?.has(stock.symbol) === true
+  ) {
+    return blue;
+  }
   if (options.mode === "portfolio" && !options.limitWatchlistSize) return green;
   return preferred.has(stock.symbol) ? green : neutral;
 }

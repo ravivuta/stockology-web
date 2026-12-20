@@ -872,7 +872,7 @@ export default function WatchlistPage() {
                           event.stopPropagation();
                           setDetailSymbol(s.symbol);
                         }}
-                        className={`ui-hover-text inline-flex max-w-full min-w-0 items-center justify-center gap-1 text-center hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "watchlist" })}`}
+                        className={`ui-hover-text inline-flex max-w-full min-w-0 items-center justify-center gap-1 text-center hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "watchlist", autoShortlisted: autoShortlistedSymbols })}`}
                       >
                         <span className="min-w-0 truncate">{s.symbol}</span>
                         <ShortlistHeart
