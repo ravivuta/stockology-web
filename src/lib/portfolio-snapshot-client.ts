@@ -555,3 +555,30 @@ export async function deleteAllPortfolioSnapshots(): Promise<{ error: Error | nu
   console.log("[deleteAllPortfolioSnapshots] ✅ Deleted all portfolio snapshot history");
   return { error: null, dataUserId };
 }
+
+/**
+ * Deletes portfolio snapshots older than today's ET date and keeps today's snapshot.
+ * Chart-history reset uses this. Full account reset still deletes every snapshot.
+ */
+export async function deleteOlderPortfolioSnapshots(): Promise<{ error: Error | null; dataUserId: string | null }> {
+  if (typeof window === "undefined" || !hasSupabaseConfig()) {
+    return { error: new Error("Cloud save is not configured."), dataUserId: null };
+  }
+
+  const dataUserId = await resolveActiveDataUserId();
+  if (!dataUserId) {
+    return { error: new Error("Not signed in."), dataUserId: null };
+  }
+
+  const supabase = createClient();
+  const { error } = await supabase.rpc("delete_older_portfolio_snapshots", {
+    p_user_id: dataUserId,
+  });
+
+  if (error) {
+    console.error("[deleteOlderPortfolioSnapshots] RPC error:", error.message);
+    return { error: new Error(error.message), dataUserId };
+  }
+  console.log("[deleteOlderPortfolioSnapshots] ✅ Deleted older portfolio snapshots; today's snapshot kept");
+  return { error: null, dataUserId };
+}

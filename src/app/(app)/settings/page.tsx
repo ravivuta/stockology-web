@@ -27,7 +27,7 @@ import {
   recommendedWatchlistSize,
 } from "@/lib/ios-recommendation";
 import { formatCurrency } from "@/lib/numberFormat";
-import { flushCurrentPortfolioSnapshotNow, deleteAllPortfolioSnapshots, setAccountDeletionBlocksSnapshotPush } from "@/lib/portfolio-snapshot-client";
+import { flushCurrentPortfolioSnapshotNow, deleteAllPortfolioSnapshots, deleteOlderPortfolioSnapshots, setAccountDeletionBlocksSnapshotPush } from "@/lib/portfolio-snapshot-client";
 import { wipePortfolioAfterAccountDeletion } from "@/lib/clear-portfolio-client-state";
 import { deleteAllExternalCashFlows } from "@/lib/external-cash-flows";
 import { writeChartHistoryBaselineResetAt } from "@/lib/chart-history-baseline";
@@ -318,11 +318,11 @@ function SettingsInner() {
     setRefreshChartSuccess(false);
     setRefreshChartError(null);
     try {
-      // Delete snapshot history and cash-flow rows, then keep a cutoff so the
-      // home chart does not redraw reconstructed days from before this reset.
-      const deleted = await deleteAllPortfolioSnapshots();
+      // Delete older snapshots and keep today's snapshot. A cutoff then stops the
+      // home chart from redrawing reconstructed days from before this reset.
+      const deleted = await deleteOlderPortfolioSnapshots();
       if (deleted.error || !deleted.dataUserId) {
-        setRefreshChartError(deleted.error?.message ?? "Chart snapshot history was not deleted.");
+        setRefreshChartError(deleted.error?.message ?? "Older portfolio snapshots were not deleted.");
         return;
       }
       // Keep the cutoff even if a later step fails, so reconstructed days stay hidden.
@@ -1254,12 +1254,12 @@ function SettingsInner() {
               <div className="md:col-span-2">
                 <div className="flex flex-col rounded-md border border-error/30 bg-error-bg/80 p-2.5 dark:border-error/35 dark:bg-error-bg/50">
                 <p className="text-[10px] leading-snug text-error/80">
-                  Re-optimize on Next Refresh marks every tracked stock pendingOptimization without changing cash. The next app refresh will re-grid SMA and factor. Reset Chart Baseline deletes all old portfolio snapshots for this account. Those snapshots cannot be restored from backup. Both chart modes on Home Performance will be cleared. Holdings and watchlist are preserved. Restore from Backup uses the saved snapshots that still exist, up to the last 7. Reset permanently deletes all data.
+                  Re-optimize on Next Refresh marks every tracked stock pendingOptimization without changing cash. The next app refresh will re-grid SMA and factor. Reset Chart Baseline deletes older portfolio snapshots and keeps today&apos;s snapshot. Older snapshots cannot be restored from backup. Both chart modes on Home Performance will be cleared. Holdings and watchlist are preserved. Restore from Backup uses the saved snapshots that still exist, up to the last 7. Reset permanently deletes all data.
                 </p>
                 {refreshChartSuccess && (
                   <div className="mt-2 flex items-start gap-1.5 rounded-md border border-green-500/30 bg-green-500/10 px-2.5 py-2 text-xs text-green-700 dark:border-green-400/25 dark:text-green-400">
                     <svg xmlns="http://www.w3.org/2000/svg" className="mt-0.5 h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><polyline points="20 6 9 17 4 12"/></svg>
-                    <span>Chart baseline reset. Saved snapshots and cash-flow records were deleted. The home chart now starts from today, and earlier days stay hidden.</span>
+                    <span>Chart baseline reset. Older portfolio snapshots were deleted, and today&apos;s snapshot stayed. The home chart now starts from today, and earlier days stay hidden.</span>
                     <button type="button" onClick={() => setRefreshChartSuccess(false)} className="ml-auto shrink-0 opacity-60 hover:opacity-100" aria-label="Dismiss">✕</button>
                   </div>
                 )}
@@ -1361,7 +1361,7 @@ function SettingsInner() {
         title="Clear Chart History?"
         description={
           <div className="space-y-3">
-            <p>All old portfolio snapshots for this account will be deleted. They cannot be restored from backup. Both chart modes on Home Performance will be cleared.</p>
+            <p>Older portfolio snapshots for this account will be deleted. Today&apos;s snapshot stays. Older snapshots cannot be restored from backup. Both chart modes on Home Performance will be cleared.</p>
             <p>Confirm each point before deleting:</p>
             <label className="flex items-start gap-2 text-foreground">
               <input
@@ -1370,7 +1370,7 @@ function SettingsInner() {
                 checked={refreshChartAckSnapshots}
                 onChange={(event) => setRefreshChartAckSnapshots(event.target.checked)}
               />
-              <span>This deletes all old portfolio snapshots for this account.</span>
+              <span>Older portfolio snapshots will be deleted. Today&apos;s snapshot stays.</span>
             </label>
             <label className="flex items-start gap-2 text-foreground">
               <input
@@ -1379,7 +1379,7 @@ function SettingsInner() {
                 checked={refreshChartAckRestore}
                 onChange={(event) => setRefreshChartAckRestore(event.target.checked)}
               />
-              <span>You cannot restore the portfolio from backup after this.</span>
+              <span>Older snapshots cannot be restored from backup.</span>
             </label>
             <label className="flex items-start gap-2 text-foreground">
               <input
@@ -1390,7 +1390,7 @@ function SettingsInner() {
               />
               <span>Both chart modes on Home Performance will be cleared: vs S&amp;P and Portfolio.</span>
             </label>
-            <p>Holdings, watchlist, and trade history are not changed. A new snapshot of today&apos;s portfolio is saved after the delete.</p>
+            <p>Holdings, watchlist, and trade history are not changed.</p>
           </div>
         }
         confirmLabel="Yes, Clear History"
