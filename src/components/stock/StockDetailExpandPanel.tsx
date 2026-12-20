@@ -1180,13 +1180,13 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       ? "text-emerald-600 dark:text-emerald-400"
       : "text-foreground dark:text-white";
   const shortlistActionTitle = includeInShortlist
-    ? "Remove"
+    ? "Remove from shortlist"
     : excludeFromShortlist
       ? "Add to Shortlist"
       : autoShortlistedByRank
         ? holdingBlocksShortlistRemoval
           ? null
-          : "Remove"
+          : "Remove from shortlist"
         : "Add to Shortlist";
 
   const shortlistConfirmCopy = holdingBlocksShortlistRemoval
@@ -1349,18 +1349,29 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   {stock.name}
                 </span>
               ) : null}
-              {shortlistHeartCanToggle ? (
-                <div className="ml-auto flex flex-col items-end self-center">
-                  <span
-                    className={cn(
-                      "font-semibold",
-                      dense ? "text-[10px]" : "text-[11px]",
-                      shortlistStatusClass
-                    )}
-                  >
-                    {shortlistStatusTitle}
-                  </span>
-                  {shortlistActionTitle ? (
+            </div>
+            {shortlistHeartCanToggle ? (
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-1">
+                <span
+                  className={cn(
+                    "font-semibold",
+                    dense ? "text-[10px]" : "text-[11px]",
+                    shortlistStatusClass
+                  )}
+                >
+                  {shortlistStatusTitle}
+                </span>
+                {shortlistActionTitle ? (
+                  <>
+                    <span
+                      className={cn(
+                        "font-semibold",
+                        dense ? "text-[10px]" : "text-[11px]",
+                        shortlistStatusClass
+                      )}
+                    >
+                      :
+                    </span>
                     <button
                       type="button"
                       className={cn(
@@ -1371,10 +1382,10 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                     >
                       {shortlistActionTitle}
                     </button>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
             <div className={cn("mt-2 flex items-start gap-3", dense ? "mt-2 flex-col" : "sm:gap-4")}>
               <div className="space-y-2">
                 <div className="space-y-0.5">
