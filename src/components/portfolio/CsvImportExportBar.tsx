@@ -329,7 +329,6 @@ export function CsvImportExportBar({
   const fileRef = useRef<HTMLInputElement>(null);
   const importCsvRows = usePortfolioStore((s) => s.importCsvRows);
   const clearAllHoldingsKeepingWatchlist = usePortfolioStore((s) => s.clearAllHoldingsKeepingWatchlist);
-  const [deleteClosedLots, setDeleteClosedLots] = useState(false);
   const recalc = usePortfolioStore((s) => s.recalcMetrics);
   const updateStock = usePortfolioStore((s) => s.updateStock);
   const storeStocks = usePortfolioStore((s) => s.stocks);
@@ -834,8 +833,7 @@ export function CsvImportExportBar({
   }
 
   async function onDeleteHoldings() {
-    clearAllHoldingsKeepingWatchlist(deleteClosedLots);
-    setDeleteClosedLots(false);
+    clearAllHoldingsKeepingWatchlist();
     recalc({ shouldRecalculateLimits: false, recordMutation: false });
     const cleared = usePortfolioStore.getState();
     const snapshotError = await saveImportSnapshot(
@@ -851,7 +849,7 @@ export function CsvImportExportBar({
       kind: snapshotError ? "err" : "ok",
       text: snapshotError
         ? `Deleted all holdings and credited each account, but the snapshot did not save. ${snapshotError}`
-        : "Deleted all holdings. Each account was credited for those shares at the latest price, symbols stayed on your watchlist, and a snapshot was saved.",
+        : "Deleted all holdings and lot history. Each account was credited for those shares at the latest price, symbols stayed on your watchlist, and a snapshot was saved.",
     });
   }
 
@@ -1273,22 +1271,7 @@ export function CsvImportExportBar({
           void onDeleteHoldings();
         }}
         title="Delete all holdings?"
-        description={
-          <div className="space-y-3">
-            <p>
-              This clears every current holding and credits each account for those shares at the latest price. Symbols stay on the watchlist. Fixed income is unchanged.
-            </p>
-            <label className="flex items-start gap-2 text-sm text-foreground">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={deleteClosedLots}
-                onChange={(event) => setDeleteClosedLots(event.target.checked)}
-              />
-              <span>Permanently delete closed lots, including symbols with no current shares</span>
-            </label>
-          </div>
-        }
+        description="This clears every current holding and credits each account for those shares at the latest price. Open and closed lot history is deleted. Symbols stay on the watchlist. Fixed income is unchanged."
         confirmLabel="Delete Holdings"
         cancelLabel="Cancel"
         variant="danger"
