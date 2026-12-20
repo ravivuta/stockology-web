@@ -196,29 +196,36 @@ export default function WatchlistPage() {
   const [holdingsFilter, setHoldingsFilter] = useState<"" | "held" | "unheld">("");
   const [pinNotice, setPinNotice] = useState<string | null>(null);
   const pinNoticeReady = useRef(false);
+  const pinNoticeSource = useRef<"shortlist" | "holdings" | null>(null);
   useEffect(() => {
     if (!pinNoticeReady.current) {
       pinNoticeReady.current = true;
       return;
     }
     const message =
-      shortlistFilter === "in" && holdingsFilter === ""
-        ? "Showing all names shortlisted for recommendations"
-        : shortlistFilter === "in" && holdingsFilter === "held"
-          ? "Showing shortlisted holdings"
-          : shortlistFilter === "in" && holdingsFilter === "unheld"
-            ? "Showing shortlisted names you do not hold"
-            : shortlistFilter === "out" && holdingsFilter === ""
-              ? "Showing names that are not shortlisted"
-              : shortlistFilter === "out" && holdingsFilter === "held"
-                ? "Showing holdings that are not shortlisted"
-                : shortlistFilter === "out" && holdingsFilter === "unheld"
-                  ? "Showing names you do not hold that are not shortlisted"
-                  : holdingsFilter === "held"
-                    ? "Showing holdings"
-                    : holdingsFilter === "unheld"
-                      ? "Showing names you do not hold"
-                      : "Showing all watchlist names";
+      pinNoticeSource.current === "shortlist"
+        ? shortlistFilter === "in"
+          ? "Shortlisted"
+          : shortlistFilter === "out"
+            ? "Not in Shortlisted"
+            : "All"
+        : shortlistFilter === "in" && holdingsFilter === ""
+          ? "Showing all names shortlisted for recommendations"
+          : shortlistFilter === "in" && holdingsFilter === "held"
+            ? "Showing shortlisted holdings"
+            : shortlistFilter === "in" && holdingsFilter === "unheld"
+              ? "Showing shortlisted names you do not hold"
+              : shortlistFilter === "out" && holdingsFilter === ""
+                ? "Showing names that are not shortlisted"
+                : shortlistFilter === "out" && holdingsFilter === "held"
+                  ? "Showing holdings that are not shortlisted"
+                  : shortlistFilter === "out" && holdingsFilter === "unheld"
+                    ? "Showing names you do not hold that are not shortlisted"
+                    : holdingsFilter === "held"
+                      ? "Showing holdings"
+                      : holdingsFilter === "unheld"
+                        ? "Showing names you do not hold"
+                        : "Showing all watchlist names";
     setPinNotice(message);
     const timer = window.setTimeout(() => setPinNotice(null), 2000);
     return () => window.clearTimeout(timer);
@@ -617,13 +624,14 @@ export default function WatchlistPage() {
             ) : null}
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                pinNoticeSource.current = "shortlist";
                 setShortlistFilter((value) => {
                   if (value === "") return "in";
                   if (value === "in") return limitWatchlistSize ? "out" : "";
                   return "";
-                })
-              }
+                });
+              }}
               className={filterChipClass(shortlistFilter !== "", "green")}
               aria-pressed={shortlistFilter !== ""}
               aria-label="Filter watchlist by shortlist"
@@ -642,13 +650,14 @@ export default function WatchlistPage() {
           </div>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              pinNoticeSource.current = "holdings";
               setHoldingsFilter((value) => {
                 if (value === "") return "held";
                 if (value === "held") return "unheld";
                 return "";
-              })
-            }
+              });
+            }}
             className={filterChipClass(holdingsFilter !== "", "green")}
             aria-pressed={holdingsFilter !== ""}
             aria-label="Filter watchlist by holdings"

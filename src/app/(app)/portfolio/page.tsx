@@ -359,10 +359,10 @@ export default function PortfolioPage() {
     }
     const message =
       heartFilter === "shortlisted"
-        ? "Showing shortlisted holdings"
+        ? "Shortlisted"
         : heartFilter === "outside"
-          ? "Showing holdings outside the shortlist"
-          : "Showing all holdings";
+          ? "Not in Shortlisted"
+          : "All";
     setHeartNotice(message);
     const timer = window.setTimeout(() => setHeartNotice(null), 2000);
     return () => window.clearTimeout(timer);
