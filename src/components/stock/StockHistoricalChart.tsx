@@ -11,7 +11,9 @@ import {
   lastSma,
   parseYmdToUtcNoon,
   chartBuyMarks,
+  chartSellMarks,
   type ChartBuyLot,
+  type ChartSoldLot,
   type PricePoint,
 } from "@/lib/stock-chart";
 import { paddedValueDomain } from "@/lib/chart-y-domain";
@@ -29,6 +31,8 @@ type Props = {
   averageCost?: number | null;
   /** Open lots for this symbol. Empty or omitted means no buy dots. */
   buyLots?: ChartBuyLot[] | null;
+  /** Sold lots for this symbol. Empty or omitted means no sell dots. */
+  soldLots?: ChartSoldLot[] | null;
   points: PricePoint[] | null;
   loading: boolean;
   error: string | null;
@@ -68,6 +72,7 @@ export function StockHistoricalChart({
   smaStorageKey,
   averageCost,
   buyLots,
+  soldLots,
   points,
   loading,
   error,
@@ -165,6 +170,11 @@ export function StockHistoricalChart({
     () => chartBuyMarks(buyLots ?? undefined, chartData.map((row) => row.dateStr)),
     [buyLots, chartData]
   );
+  const sellMarks = useMemo(
+    () => chartSellMarks(soldLots ?? undefined, chartData.map((row) => row.dateStr)),
+    [soldLots, chartData]
+  );
+  const lotDotRadius = compact ? 4 : (7 * 2) / 3;
 
   const smaValue = useMemo(
     () => (points ? lastSma(points, Math.min(selectedSmaPeriod, points.length)) : null),
@@ -186,8 +196,9 @@ export function StockHistoricalChart({
     }
     if (averageCost != null && averageCost > 0) vals.push(averageCost);
     for (const mark of buyMarks) vals.push(mark.price);
+    for (const mark of sellMarks) vals.push(mark.price);
     return paddedValueDomain(vals, 0.06);
-  }, [chartData, averageCost, buyMarks]);
+  }, [chartData, averageCost, buyMarks, sellMarks]);
   const yTickPrices = useMemo(
     () => evenlySpacedValueTicks(priceDomain[0], priceDomain[1], compact ? 4 : 5),
     [priceDomain, compact]
@@ -357,9 +368,21 @@ export function StockHistoricalChart({
                   key={mark.id}
                   x={mark.t}
                   y={mark.price}
-                  r={compact ? 6 : 7}
+                  r={lotDotRadius}
                   fill="var(--theme-primary)"
                   stroke="var(--theme-primary)"
+                  ifOverflow="extendDomain"
+                  isFront
+                />
+              ))}
+              {sellMarks.map((mark) => (
+                <ReferenceDot
+                  key={mark.id}
+                  x={mark.t}
+                  y={mark.price}
+                  r={lotDotRadius}
+                  fill="var(--theme-error)"
+                  stroke="var(--theme-error)"
                   ifOverflow="extendDomain"
                   isFront
                 />
@@ -383,10 +406,27 @@ export function StockHistoricalChart({
         {buyMarks.length > 0 && (
           <span className="flex items-center gap-2">
             <span
-              className={`shrink-0 rounded-full ${compact ? "h-3 w-3" : "h-3.5 w-3.5"}`}
-              style={{ background: "var(--theme-primary)" }}
+              className="shrink-0 rounded-full"
+              style={{
+                background: "var(--theme-primary)",
+                width: compact ? 8 : (14 * 2) / 3,
+                height: compact ? 8 : (14 * 2) / 3,
+              }}
             />{" "}
             Buys
+          </span>
+        )}
+        {sellMarks.length > 0 && (
+          <span className="flex items-center gap-2">
+            <span
+              className="shrink-0 rounded-full"
+              style={{
+                background: "var(--theme-error)",
+                width: compact ? 8 : (14 * 2) / 3,
+                height: compact ? 8 : (14 * 2) / 3,
+              }}
+            />{" "}
+            Sells
           </span>
         )}
 

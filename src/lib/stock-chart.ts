@@ -15,6 +15,14 @@ export type ChartBuyMark = {
   dateStr: string;
 };
 
+/** Sold lot fields used to place sell markers on the historical chart. */
+export type ChartSoldLot = {
+  saleDate?: string | null;
+  salePrice?: number | null;
+};
+
+export type ChartSellMark = ChartBuyMark;
+
 export const CHART_RANGES = ["1w", "1mo", "3mo", "6mo", "1y", "5y"] as const;
 export type ChartRange = (typeof CHART_RANGES)[number];
 
@@ -44,13 +52,20 @@ export function parseYmdToUtcNoon(date: string): number {
 
 function chartDateKey(value: string): string | null {
   const trimmed = value.trim();
-  const prefix = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (prefix) {
+  if (!trimmed) return null;
+
+  // Date-only values are already calendar dates. Timestamps use the ET session day.
+  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
+    const prefix = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)!;
     return `${prefix[1]}-${prefix[2]!.padStart(2, "0")}-${prefix[3]!.padStart(2, "0")}`;
   }
+
   const ms = Date.parse(trimmed);
-  if (!Number.isFinite(ms)) return null;
-  return new Date(ms).toISOString().slice(0, 10);
+  if (Number.isFinite(ms)) return etCalendarDateString(new Date(ms));
+
+  const prefix = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (!prefix) return null;
+  return `${prefix[1]}-${prefix[2]!.padStart(2, "0")}-${prefix[3]!.padStart(2, "0")}`;
 }
 
 function isUnknownChartPurchaseDate(value: string): boolean {
@@ -107,6 +122,28 @@ export function chartBuyMarks(lots: ChartBuyLot[] | undefined, chartDates: strin
     const t = parseYmdToUtcNoon(dateStr);
     if (!Number.isFinite(t)) continue;
     marks.push({ id: lot.id, t, price: lot.costBasis, dateStr });
+  }
+  return marks;
+}
+
+/** Map sold lots onto visible chart sessions. Skip a lot when sale date or price is missing. */
+export function chartSellMarks(lots: ChartSoldLot[] | undefined, chartDates: string[]): ChartSellMark[] {
+  if (!lots?.length || chartDates.length === 0) return [];
+
+  const dates = chartDates.map((date) => date.slice(0, 10));
+  const marks: ChartSellMark[] = [];
+  for (let index = 0; index < lots.length; index += 1) {
+    const lot = lots[index]!;
+    const saleDate = lot.saleDate?.trim() ?? "";
+    const salePrice = lot.salePrice;
+    if (!saleDate || salePrice == null || !Number.isFinite(salePrice) || salePrice <= 0) continue;
+    if (isUnknownChartPurchaseDate(saleDate)) continue;
+    const idx = chartIndexForPurchaseDate(saleDate, dates);
+    if (idx == null) continue;
+    const dateStr = dates[idx]!;
+    const t = parseYmdToUtcNoon(dateStr);
+    if (!Number.isFinite(t)) continue;
+    marks.push({ id: `sold-${index}-${dateStr}-${salePrice}`, t, price: salePrice, dateStr });
   }
   return marks;
 }
