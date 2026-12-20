@@ -1142,6 +1142,27 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     !excludeFromShortlist &&
     !includeInShortlist &&
     autoShortlistedByRank;
+  const shortlistStatusTitle = includeInShortlist
+    ? "You Shortlisted"
+    : excludeFromShortlist
+      ? "Excluded"
+      : autoShortlistedByRank
+        ? "App Shortlisted"
+        : "Not Shortlisted";
+  const shortlistStatusClass = includeInShortlist || excludeFromShortlist
+    ? "text-blue-600 dark:text-blue-400"
+    : autoShortlistedByRank
+      ? "text-emerald-600 dark:text-emerald-400"
+      : "text-foreground dark:text-white";
+  const shortlistActionTitle = includeInShortlist
+    ? "Remove"
+    : excludeFromShortlist
+      ? "Add to Shortlist"
+      : autoShortlistedByRank
+        ? holdingBlocksShortlistRemoval
+          ? null
+          : "Remove"
+        : "Add to Shortlist";
 
   const shortlistConfirmCopy = holdingBlocksShortlistRemoval
     ? {
@@ -1304,18 +1325,29 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                 </span>
               ) : null}
               {shortlistHeartCanToggle ? (
-                <button
-                  type="button"
-                  className={cn(
-                    "ml-auto self-center font-medium text-blue-600 hover:underline dark:text-blue-400",
-                    dense ? "text-[11px]" : "text-xs"
-                  )}
-                  onClick={() => setShortlistConfirmOpen(true)}
-                >
-                  {includeInShortlist || (autoShortlistedByRank && !excludedFromRankedShortlist)
-                    ? "Remove"
-                    : "Shortlist"}
-                </button>
+                <div className="ml-auto flex flex-col items-end self-center">
+                  <span
+                    className={cn(
+                      "font-semibold",
+                      dense ? "text-[10px]" : "text-[11px]",
+                      shortlistStatusClass
+                    )}
+                  >
+                    {shortlistStatusTitle}
+                  </span>
+                  {shortlistActionTitle ? (
+                    <button
+                      type="button"
+                      className={cn(
+                        "font-medium text-blue-600 hover:underline dark:text-blue-400",
+                        dense ? "text-[11px]" : "text-xs"
+                      )}
+                      onClick={() => setShortlistConfirmOpen(true)}
+                    >
+                      {shortlistActionTitle}
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
             <div className={cn("mt-2 flex items-start gap-3", dense ? "mt-2 flex-col" : "sm:gap-4")}>
