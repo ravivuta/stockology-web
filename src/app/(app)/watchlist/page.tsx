@@ -209,23 +209,11 @@ export default function WatchlistPage() {
           : shortlistFilter === "out"
             ? "Not in Shortlisted"
             : "All"
-        : shortlistFilter === "in" && holdingsFilter === ""
-          ? "Showing all names shortlisted for recommendations"
-          : shortlistFilter === "in" && holdingsFilter === "held"
-            ? "Showing shortlisted holdings"
-            : shortlistFilter === "in" && holdingsFilter === "unheld"
-              ? "Showing shortlisted names you do not hold"
-              : shortlistFilter === "out" && holdingsFilter === ""
-                ? "Showing names that are not shortlisted"
-                : shortlistFilter === "out" && holdingsFilter === "held"
-                  ? "Showing holdings that are not shortlisted"
-                  : shortlistFilter === "out" && holdingsFilter === "unheld"
-                    ? "Showing names you do not hold that are not shortlisted"
-                    : holdingsFilter === "held"
-                      ? "Showing holdings"
-                      : holdingsFilter === "unheld"
-                        ? "Showing names you do not hold"
-                        : "Showing all watchlist names";
+        : holdingsFilter === "held"
+          ? "Holding position"
+          : holdingsFilter === "unheld"
+            ? "Not Holding position"
+            : "All";
     setPinNotice(message);
     const timer = window.setTimeout(() => setPinNotice(null), 2000);
     return () => window.clearTimeout(timer);
@@ -617,7 +605,7 @@ export default function WatchlistPage() {
             Actionable
           </button>
           <div className="relative">
-            {pinNotice ? (
+            {pinNotice && pinNoticeSource.current === "shortlist" ? (
               <p className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
                 {pinNotice}
               </p>
@@ -648,29 +636,36 @@ export default function WatchlistPage() {
               {shortlistFilter === "in" ? "Shortlisted" : shortlistFilter === "out" ? "Not shortlisted" : "All stocks"}
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              pinNoticeSource.current = "holdings";
-              setHoldingsFilter((value) => {
-                if (value === "") return "held";
-                if (value === "held") return "unheld";
-                return "";
-              });
-            }}
-            className={filterChipClass(holdingsFilter !== "", "green")}
-            aria-pressed={holdingsFilter !== ""}
-            aria-label="Filter watchlist by holdings"
-            title={
-              holdingsFilter === "held"
-                ? "Showing holdings. Tap to show names you do not hold."
-                : holdingsFilter === "unheld"
-                  ? "Showing names you do not hold. Tap to show all names."
-                  : "Showing all names. Tap to show holdings only."
-            }
-          >
-            {holdingsFilter === "held" ? "Holdings" : holdingsFilter === "unheld" ? "Not holdings" : "All names"}
-          </button>
+          <div className="relative">
+            {pinNotice && pinNoticeSource.current === "holdings" ? (
+              <p className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
+                {pinNotice}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => {
+                pinNoticeSource.current = "holdings";
+                setHoldingsFilter((value) => {
+                  if (value === "") return "held";
+                  if (value === "held") return "unheld";
+                  return "";
+                });
+              }}
+              className={filterChipClass(holdingsFilter !== "", "green")}
+              aria-pressed={holdingsFilter !== ""}
+              aria-label="Filter watchlist by holdings"
+              title={
+                holdingsFilter === "held"
+                  ? "Showing holdings. Tap to show names you do not hold."
+                  : holdingsFilter === "unheld"
+                    ? "Showing names you do not hold. Tap to show all names."
+                    : "Showing all names. Tap to show holdings only."
+              }
+            >
+              {holdingsFilter === "held" ? "Holdings" : holdingsFilter === "unheld" ? "Not holdings" : "All names"}
+            </button>
+          </div>
           <AddAssetButton
             idPrefix="watchlist-add"
             className={filterChipClass(false, "gold")}
