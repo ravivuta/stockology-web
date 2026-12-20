@@ -1,6 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
+import { isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
 import { postgrestInList } from "@/lib/postgrest-symbol";
 import { safeHttpUrlForHref } from "@/lib/safe-external-url";
+
+function isNewsSymbol(symbol: string): boolean {
+  const upper = symbol.trim().toUpperCase();
+  return Boolean(upper) && !upper.startsWith("$") && !isCashSymbol(upper) && !isSettingsSymbol(upper) && !isFixedIncomeSymbol(upper);
+}
 
 /** One article from `ai_sentiment_scores.news_sources` (matches iOS / edge function shape). */
 export type NewsSourceRow = {
@@ -45,6 +52,7 @@ function stableItemId(symbol: string, title: string, url: string | null, publish
 
 /**
  * Flatten `news_sources` from Supabase rows into a single timeline (same rules as iOS `NewsTabView`).
+ * Includes stored headlines older than 24 hours.
  */
 export function buildNewsFeedItems(
   rows: { symbol: string; news_sources: unknown }[],
@@ -126,7 +134,7 @@ export async function fetchNewsFeedFromSupabase(
   supabase: SupabaseClient,
   stocks: { symbol: string; name?: string }[]
 ): Promise<{ items: NewsFeedItem[]; error: string | null }> {
-  const upper = [...new Set(stocks.map((s) => s.symbol.trim().toUpperCase()).filter(Boolean))];
+  const upper = [...new Set(stocks.map((s) => s.symbol.trim().toUpperCase()).filter(isNewsSymbol))];
   const querySymbols = [...new Set([...upper, "MACRO"])];
 
   const symbolToCompany = new Map<string, string | null>();
@@ -152,7 +160,7 @@ export async function refreshNewsSentimentFromSupabase(
   supabase: SupabaseClient,
   stocks: { symbol: string }[]
 ): Promise<void> {
-  const symbols = [...new Set(stocks.map((s) => s.symbol.trim().toUpperCase()).filter(Boolean))];
+  const symbols = [...new Set(stocks.map((s) => s.symbol.trim().toUpperCase()).filter(isNewsSymbol))];
   if (symbols.length === 0) return;
 
   const { error } = await supabase.functions.invoke("refresh-ai-sentiment", {
