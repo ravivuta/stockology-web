@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Heart, Info, Pencil, PlusCircle, RefreshCw, Settings, X, XCircle } from "lucide-react";
+import { CheckCircle2, Info, Pencil, PlusCircle, RefreshCw, Settings, X, XCircle } from "lucide-react";
+import { ShortlistHeart } from "@/components/stock/ShortlistHeart";
 import {
   analystTargetSourceLabel,
   computeRecommendationFactors,
@@ -909,6 +910,21 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
   const excludeFromShortlist = stock?.excludeFromShortlist ?? false;
   const excludedFromRankedShortlist = excludeFromShortlist && autoShortlistedByRank;
   const includeInShortlist = stock?.includeInShortlist ?? false;
+  const heartHeld = (stock?.quantity ?? 0) > 0;
+  const heartShortlisted = !excludeFromShortlist && (includeInShortlist || autoShortlistedByRank);
+  const heartLabel = !heartShortlisted
+    ? excludeFromShortlist
+      ? `${heartHeld ? "Filled heart" : "Outline heart"} with a slash. You excluded this name from the shortlist.`
+      : `${heartHeld ? "Filled heart" : "Outline heart"} with a slash. Not shortlisted.`
+    : includeInShortlist
+      ? heartHeld && autoShortlistedByRank
+        ? `${heartHeld ? "Filled heart" : "Outline heart"}. Pinned on the shortlist. Risk and score would still shortlist this holding, so the pin can be removed.`
+        : heartHeld
+          ? "Filled heart. Pinned on the shortlist. Removing the pin takes this holding off the shortlist, and a slash is drawn over the heart."
+          : "Outline heart. Pinned on the shortlist."
+      : heartHeld
+        ? "Filled heart. Shortlisted by risk and score."
+        : "Outline heart. Shortlisted by risk and score.";
 
   useEffect(() => {
     if (!stockSymbol) {
@@ -1187,27 +1203,27 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         title: "Remove shortlist pin?",
         message:
           (stock?.quantity ?? 0) > 0 && autoShortlistedByRank
-            ? `${symbol} stays on the shortlist from risk and score. Removing the pin turns the heart green.`
+            ? `${symbol} stays on the shortlist from risk and score. Removing the pin keeps a heart without a slash.`
             : (stock?.quantity ?? 0) > 0
-              ? `${symbol} was pinned. Removing the pin takes this holding off the shortlist. The heart turns grey to show it is a holding outside the shortlist.`
-              : `${symbol} was pinned. Removing the pin lets risk and score decide. If it still qualifies, the heart stays green. If it does not, the heart uses the normal text color.`,
+              ? `${symbol} was pinned. Removing the pin takes this holding off the shortlist. A slash is drawn over the filled heart.`
+              : `${symbol} was pinned. Removing the pin lets risk and score decide. If it still qualifies, the heart stays without a slash. If it does not, a slash is drawn over the heart.`,
       }
     : excludedFromRankedShortlist
       ? {
           title: "Allow shortlisting again?",
-          message: `${symbol} was shortlisted by risk and score, then excluded. Allowing it again puts it back on that shortlist, and the heart turns green.`,
+          message: `${symbol} was shortlisted by risk and score, then excluded. Allowing it again puts it back on that shortlist, and the slash is removed from the heart.`,
         }
       : autoShortlistedByRank
         ? {
             title: "Remove from shortlist?",
             message:
               (stock?.quantity ?? 0) > 0
-                ? `${symbol} is a holding on the shortlist from risk and score. Excluding it keeps it out until you allow it again, and recommendations including SELL and REDUCE stop. The heart becomes a blue outline with a slash. This is saved with your portfolio.`
-                : `${symbol} is on the shortlist from risk and score. Excluding it keeps it out until you allow it again, and the heart becomes a blue outline with a slash. This is saved with your portfolio.`,
+                ? `${symbol} is a holding on the shortlist from risk and score. Excluding it keeps it out until you allow it again, and recommendations including SELL and REDUCE stop. The filled heart gets a slash. This is saved with your portfolio.`
+                : `${symbol} is on the shortlist from risk and score. Excluding it keeps it out until you allow it again, and the heart gets a slash. This is saved with your portfolio.`,
           }
         : {
             title: "Pin into shortlist?",
-            message: `Pinning adds ${symbol} to the shortlist. The heart turns blue, and the pin uses one stock slot when the shortlist limit is on.`,
+            message: `Pinning adds ${symbol} to the shortlist. The slash is removed from the heart, and the pin uses one stock slot when the shortlist limit is on.`,
           };
 
   function applyShortlistHeartToggle() {
@@ -1259,61 +1275,20 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               <button
                 type="button"
                 className={cn(
-                  "relative inline-flex items-center self-center",
-                  includeInShortlist || excludedFromRankedShortlist
-                    ? "text-blue-600"
-                    : autoShortlistedByRank && !includeInShortlist
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-foreground dark:text-white",
+                  "relative inline-flex items-center self-center text-foreground dark:text-white",
                   shortlistHeartCanToggle ? "cursor-pointer" : "cursor-default"
                 )}
-                title={
-                  excludedFromRankedShortlist
-                    ? "Blue heart with a slash. You excluded a name that risk and score had shortlisted."
-                    : includeInShortlist
-                      ? (stock.quantity ?? 0) > 0 && autoShortlistedByRank
-                        ? "Blue heart. Pinned on the shortlist. Risk and score would still shortlist this holding, so the pin can be removed."
-                        : (stock.quantity ?? 0) > 0
-                          ? "Blue heart. Pinned on the shortlist. Removing the pin takes this holding off the shortlist, and the heart turns grey."
-                          : "Blue heart. Pinned on the shortlist."
-                      : autoShortlistedByRank
-                        ? (stock.quantity ?? 0) > 0
-                          ? "Green filled heart. Shortlisted by risk and score."
-                          : "Green outline. Shortlisted by risk and score."
-                        : (stock.quantity ?? 0) > 0
-                          ? "Filled heart in the normal text color. This holding is outside the shortlist and is not pinned."
-                          : "Outline heart in the normal text color. Not shortlisted."
-                }
-                aria-label={
-                  excludedFromRankedShortlist
-                    ? "Blue heart with a slash. You excluded a name that risk and score had shortlisted."
-                    : includeInShortlist
-                      ? (stock.quantity ?? 0) > 0 && autoShortlistedByRank
-                        ? "Blue heart. Pinned on the shortlist. Risk and score would still shortlist this holding, so the pin can be removed."
-                        : (stock.quantity ?? 0) > 0
-                          ? "Blue heart. Pinned on the shortlist. Removing the pin takes this holding off the shortlist, and the heart turns grey."
-                          : "Blue heart. Pinned on the shortlist."
-                      : autoShortlistedByRank
-                        ? (stock.quantity ?? 0) > 0
-                          ? "Green filled heart. Shortlisted by risk and score."
-                          : "Green outline. Shortlisted by risk and score."
-                        : (stock.quantity ?? 0) > 0
-                          ? "Filled heart in the normal text color. This holding is outside the shortlist and is not pinned."
-                          : "Outline heart in the normal text color. Not shortlisted."
-                }
+                title={heartLabel}
+                aria-label={heartLabel}
                 onClick={() => {
                   if (shortlistHeartCanToggle) setShortlistConfirmOpen(true);
                 }}
               >
-                <Heart
-                  className={cn(
-                    dense ? "h-5 w-5" : "h-7 w-7",
-                    !excludedFromRankedShortlist && (stock.quantity ?? 0) > 0 && "fill-current"
-                  )}
+                <ShortlistHeart
+                  held={heartHeld}
+                  shortlisted={heartShortlisted}
+                  className={dense ? "h-5 w-5" : "h-7 w-7"}
                 />
-                {excludedFromRankedShortlist ? (
-                  <span className="pointer-events-none absolute left-1/2 top-1/2 h-[2px] w-[130%] -translate-x-1/2 -translate-y-1/2 rotate-[-35deg] bg-current" />
-                ) : null}
               </button>
               <h2
                 className={cn(

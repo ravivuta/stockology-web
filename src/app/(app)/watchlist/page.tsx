@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
-import { Heart } from "lucide-react";
+import { ShortlistHeart } from "@/components/stock/ShortlistHeart";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -778,7 +778,7 @@ export default function WatchlistPage() {
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
-              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green is shortlisted by risk and score. Blue is a name you pinned. Other names use the normal text color. The heart is filled when you hold the name and an outline when you do not." />
+              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green is shortlisted by risk and score. Blue is a name you pinned. Other names use the normal text color. The heart uses the standard heart color. It is filled when you hold the name and an outline when you do not. A slash on the heart means the name is not shortlisted." />
               <SortableHeaderCell
                 label="Last / Chg"
                 column="lastPrice"
@@ -854,14 +854,13 @@ export default function WatchlistPage() {
                         className={`ui-hover-text inline-flex max-w-full min-w-0 items-center justify-center gap-1 text-center hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "watchlist" })}`}
                       >
                         <span className="min-w-0 truncate">{s.symbol}</span>
-                        <Heart
-                          className={`h-2 w-2 shrink-0 ${
-                            s.includeInShortlist === true
-                              ? "text-blue-600 dark:text-blue-400"
-                              : shortlistedSymbols.has(s.symbol)
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-foreground dark:text-white"
-                          } ${s.quantity > 0 ? "fill-current" : ""}`}
+                        <ShortlistHeart
+                          held={s.quantity > 0}
+                          shortlisted={
+                            s.excludeFromShortlist !== true &&
+                            (s.includeInShortlist === true || shortlistedSymbols.has(s.symbol))
+                          }
+                          className="h-2 w-2"
                         />
                       </button>
                     </td>
