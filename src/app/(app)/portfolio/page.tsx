@@ -10,7 +10,7 @@ import { AddAssetButton } from "@/components/portfolio/AddAssetForm";
 import { PortfolioSimulateLink } from "@/components/nav/PortfolioSimulateLink";
 import { StockDetailModal } from "@/components/stock/StockDetailModal";
 import { ActionableFilterIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
-import { StockRowSummary } from "@/components/stock/StockRowSummary";
+import { StockRowSummary, stockRowSummarySurfaceClass } from "@/components/stock/StockRowSummary";
 import { SortableHeaderCell, type SortDirection } from "@/components/ui/SortableHeaderCell";
 import { formatCurrency, formatDecimal, formatPercent, formatWholeCurrency } from "@/lib/numberFormat";
 import { useOneYearChangePercents } from "@/hooks/useOneYearChangePercents";
@@ -706,11 +706,11 @@ export default function PortfolioPage() {
                       </td>
                     </tr>
                     {expanded ? (
-                      <tr className="bg-muted">
-                        <td colSpan={16} className="border-t border-border/60 bg-muted p-0 dark:border-white/[0.06]">
+                      <tr className={stockRowSummarySurfaceClass}>
+                        <td colSpan={16} className={`border-t border-sky-200/70 p-0 dark:border-sky-300/15 ${stockRowSummarySurfaceClass}`}>
                           <StockRowSummary
                             stock={s}
-                            yearPct={yearPct}
+                            holdingMode="portfolio"
                             holding={{
                               quantity: metrics.quantity,
                               averageCost: metrics.averageCost,

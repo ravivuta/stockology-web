@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { ShortlistHeart, shortlistHeartAppearance } from "@/components/stock/ShortlistHeart";
-import { StockRowSummary } from "@/components/stock/StockRowSummary";
+import { StockRowSummary, stockRowSummarySurfaceClass } from "@/components/stock/StockRowSummary";
 import { ActionableFilterIcon, HoldingsFilterBriefcaseIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
@@ -1030,11 +1030,11 @@ export default function WatchlistPage() {
                     </td>
                   </tr>
                   {expanded ? (
-                    <tr className="bg-muted">
-                      <td colSpan={15} className="border-t border-border/60 bg-muted p-0 dark:border-white/[0.06]">
+                    <tr className={stockRowSummarySurfaceClass}>
+                      <td colSpan={15} className={`border-t border-sky-200/70 p-0 dark:border-sky-300/15 ${stockRowSummarySurfaceClass}`}>
                         <StockRowSummary
                           stock={s}
-                          yearPct={yearPct}
+                          holdingMode="watchlist"
                           onOpenDetails={() => setDetailSymbol(s.symbol)}
                         />
                       </td>
