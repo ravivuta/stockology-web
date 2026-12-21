@@ -43,6 +43,7 @@ type Props = {
   allowedRanges?: ChartRange[];
   leadingSlot?: ReactNode;
   lineColor?: string;
+  plotShellClass?: string;
 };
 
 function chartRangeLabel(range: ChartRange): string {
@@ -82,6 +83,7 @@ export function StockHistoricalChart({
   allowedRanges,
   leadingSlot,
   lineColor = "var(--chart-portfolio-line)",
+  plotShellClass,
 }: Props) {
   const chart = useDashboardChartTheme();
   const rangeOptions = useMemo(() => {
@@ -277,7 +279,7 @@ export function StockHistoricalChart({
 
       {!loading && !error && chartData.length > 0 && (
         <div
-          className={`${chart.plotShellClass} w-full ${compact ? "h-[150px] sm:h-[165px]" : "h-[208px] sm:h-[224px]"}`}
+          className={`${plotShellClass ?? chart.plotShellClass} w-full ${compact ? "h-[150px] sm:h-[165px]" : "h-[208px] sm:h-[224px]"}`}
         >
           <div className={chart.gridLineClass} />
           <ResponsiveContainer width="100%" height="100%">

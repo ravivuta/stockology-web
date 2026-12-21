@@ -31,7 +31,13 @@ type StockNewsItem = {
 };
 
 const SUMMARY_SURFACE =
-  "bg-[linear-gradient(145deg,#e7f3fb_0%,#f7fbfe_38%,#d4e7f6_72%,#eef6fc_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] dark:bg-[linear-gradient(145deg,#163044_0%,#1b3144_45%,#122838_100%)] dark:shadow-[inset_0_1px_0_rgba(186,220,245,0.16)]";
+  "bg-[linear-gradient(145deg,#e3f1fb_0%,#f7fbfe_36%,#cfe6f6_70%,#eaf5fc_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.86)] dark:bg-[linear-gradient(145deg,#0b1824_0%,#102433_46%,#08131d_100%)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.14)]";
+
+const SUMMARY_PANE =
+  `${SUMMARY_SURFACE} rounded-xl border border-sky-200/90 dark:border-sky-300/20`;
+
+const SUMMARY_CHART_PLOT =
+  "relative overflow-hidden rounded-xl border border-sky-200/90 bg-[linear-gradient(165deg,#f4faff_0%,#d7ebf8_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] dark:border-sky-300/20 dark:bg-[linear-gradient(165deg,#0d1c2a_0%,#08141e_100%)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.12)]";
 
 export const stockRowSummarySurfaceClass = SUMMARY_SURFACE;
 
@@ -151,7 +157,7 @@ export function StockRowSummary({
       onClick={(event) => event.stopPropagation()}
     >
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(16rem,0.85fr)]">
-        <section className="min-w-0 rounded-xl border border-sky-200/80 bg-white/55 p-2 dark:border-sky-300/15 dark:bg-white/[0.04]">
+        <section className={`min-w-0 p-2 ${SUMMARY_PANE}`}>
           <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">Price chart</h3>
           <StockHistoricalChart
             symbol={stock.symbol}
@@ -163,6 +169,7 @@ export function StockRowSummary({
             loading={histLoading}
             error={histError}
             compact
+            plotShellClass={SUMMARY_CHART_PLOT}
           />
           <div className="mt-2 border-t border-sky-200/70 px-1 pt-2 dark:border-sky-300/15">
             <div className="mb-1 flex items-center gap-2">
@@ -178,7 +185,7 @@ export function StockRowSummary({
         </section>
 
         <div className="min-w-0 space-y-3">
-          <section className="rounded-xl border border-sky-200/80 bg-white/55 p-3 dark:border-sky-300/15 dark:bg-white/[0.04]">
+          <section className={`p-3 ${SUMMARY_PANE}`}>
             <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-subtle">Holding information</h3>
             {position ? (
               <div className="space-y-2">
@@ -210,7 +217,7 @@ export function StockRowSummary({
             )}
           </section>
 
-          <section className="rounded-xl border border-sky-200/80 bg-white/55 p-3 dark:border-sky-300/15 dark:bg-white/[0.04]">
+          <section className={`p-3 ${SUMMARY_PANE}`}>
             <div className="mb-2 flex items-center justify-between gap-3">
               <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle">News</h3>
               {newsLoading ? <span className="text-[10px] text-subtle">Loading…</span> : null}
@@ -218,7 +225,7 @@ export function StockRowSummary({
             {newsItems.length > 0 ? (
               <div className="space-y-2">
                 {newsItems.map((item) => (
-                  <div key={item.id} className="border-b border-sky-200/70 pb-2 last:border-b-0 last:pb-0 dark:border-white/[0.06]">
+                  <div key={item.id} className="border-b border-sky-200/80 pb-2 last:border-b-0 last:pb-0 dark:border-sky-300/15">
                     {item.url ? (
                       <a
                         href={item.url}
