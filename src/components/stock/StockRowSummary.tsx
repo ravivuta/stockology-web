@@ -163,28 +163,30 @@ export function StockRowSummary({
           <section className="rounded-xl border border-sky-200/80 bg-white/55 p-3 dark:border-sky-300/15 dark:bg-white/[0.04]">
             <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-subtle">Holding information</h3>
             {position ? (
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-                <SummaryItem label="Quantity" value={formatNumberMax2(position.quantity)} />
-                <SummaryItem label="Value" value={formatCurrency(position.value)} />
-                {holdingMode === "watchlist" ? (
-                  <>
-                    <SummaryItem label="Average cost" value={formatCurrency(position.averageCost)} />
-                    <SummaryItem label="Cost basis" value={formatCurrency(position.costBasis)} />
-                    <SummaryItem
-                      label="Gain"
-                      value={
-                        gain == null
-                          ? "—"
-                          : `${formatSignedCurrency(gain)}${
+              <div className="space-y-2">
+                <dl className="grid grid-cols-3 gap-x-3">
+                  <SummaryItem label="Qty" value={formatNumberMax2(position.quantity)} />
+                  <SummaryItem label="Value" value={formatCurrency(position.value)} />
+                  <SummaryItem
+                    label="Gain"
+                    value={
+                      gain == null
+                        ? "—"
+                        : holdingMode === "watchlist"
+                          ? `${formatSignedCurrency(gain)}${
                               gainPct == null ? "" : ` (${gainPct >= 0 ? "+" : ""}${Math.round(gainPct)}%)`
                             }`
-                      }
-                    />
-                  </>
-                ) : (
-                  <SummaryItem label="Gain $" value={gain == null ? "—" : formatSignedCurrency(gain)} />
-                )}
-              </dl>
+                          : formatSignedCurrency(gain)
+                    }
+                  />
+                </dl>
+                {holdingMode === "watchlist" ? (
+                  <dl className="grid grid-cols-2 gap-x-3">
+                    <SummaryItem label="Average cost" value={formatCurrency(position.averageCost)} />
+                    <SummaryItem label="Cost basis" value={formatCurrency(position.costBasis)} />
+                  </dl>
+                ) : null}
+              </div>
             ) : (
               <p className="text-xs text-subtle sm:text-sm">Not held.</p>
             )}
