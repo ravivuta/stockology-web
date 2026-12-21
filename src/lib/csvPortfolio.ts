@@ -1083,6 +1083,7 @@ export async function parsePortfolioCsv(
     const kDate = resolveMappedHeaderKey(headers, mapping, "purchaseDate", CSV_IMPORT_CANDIDATES.purchaseDate);
     const kAccount = resolveExplicitOptionalHeader("account", ["account", "Account", "profile", "profileName", "accountName"]);
     const kRetirement = resolveExplicitOptionalHeader("retirementAccount", ["retirementAccount", "retirement account", "accountType", "account type"]);
+    const kStatus = findHeaderKey(headers, ["status", "lot status", "lotStatus"]);
     if (!kSymbol || !kQty || !kAvg) {
       return { ok: false, error: "Extended CSV is missing Symbol, Quantity, or AverageCost." };
     }
@@ -1094,6 +1095,7 @@ export async function parsePortfolioCsv(
         skipped.push(sym);
         continue;
       }
+      const closedStatus = !!(kStatus && isClosedLotStatus(getCell(row, kStatus)));
       const qty = parseNumber(getCell(row, kQty)) ?? 0;
       const price = perSharePriceFromCell(parseNumber(getCell(row, kAvg)) ?? 0, Math.abs(qty), kAvg);
       const shortSMA = parseNumber(getCell(row, kSma ?? "")) ?? undefined;
@@ -1124,7 +1126,7 @@ export async function parsePortfolioCsv(
         validationErrors.push(`Invalid price ${price} for ${sym}.`);
         continue;
       }
-      if (qty < 0) {
+      if (closedStatus || qty < 0) {
         trades.push({
           symbol: sym,
           qty: Math.abs(qty),
