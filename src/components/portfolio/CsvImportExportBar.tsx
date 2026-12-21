@@ -24,6 +24,7 @@ import {
   suggestCsvColumnMapping,
   normalizeCsvHeader,
   extractCsvHeaders,
+  csvHasStatusColumn,
   exportPortfolioCsv,
   exportWatchlistCsv,
   downloadCsv,
@@ -563,7 +564,8 @@ export function CsvImportExportBar({
     defaults?: { defaultRetirementAccount?: boolean; defaultAccountName?: string },
     importedTrades: CsvImportTrade[] = [],
     rowErrors: string[] = [],
-    cashAdjustments: CsvCashAdjustment[] = []
+    cashAdjustments: CsvCashAdjustment[] = [],
+    hasStatusColumn = false
   ) {
     const importedSymbols = [...new Set(rows.map((row) => row.symbol.toUpperCase()))];
     const currentSymbols = new Set(storeStocks.map((stock) => stock.symbol.toUpperCase()));
@@ -626,7 +628,8 @@ export function CsvImportExportBar({
       importMode === "watchlist" ? importRows : normalizedWithDefaults,
       importMode,
       tradesWithDefaults,
-      cashWithDefaults
+      cashWithDefaults,
+      { hasStatusColumn }
     );
 
     let snapshotWarning: string | null = null;
@@ -748,7 +751,7 @@ export function CsvImportExportBar({
                 finishImportProgress();
                 return;
               }
-              await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments);
+              await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments, csvHasStatusColumn(text));
               updateImportProgress("Finishing import", 100);
               finishImportProgress();
               return;
@@ -791,7 +794,7 @@ export function CsvImportExportBar({
               finishImportProgress();
               return;
             }
-            await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments);
+            await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments, csvHasStatusColumn(text));
           }
           updateImportProgress("Finishing import", 100);
         } catch (error) {
@@ -1164,7 +1167,8 @@ export function CsvImportExportBar({
                     },
                     res.trades,
                     res.rowErrors,
-                    res.cashAdjustments
+                    res.cashAdjustments,
+                    csvHasStatusColumn(pendingMappingImport.text)
                   );
                   updateImportProgress("Finishing import", 100);
                   setPendingMappingImport(null);

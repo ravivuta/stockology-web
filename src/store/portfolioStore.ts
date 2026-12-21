@@ -236,7 +236,8 @@ type State = {
     rows: CsvImportRow[],
     mode: "portfolio" | "watchlist",
     trades?: CsvImportTrade[],
-    cashAdjustments?: Array<{ account: string; amount: number }>
+    cashAdjustments?: Array<{ account: string; amount: number }>,
+    options?: { hasStatusColumn?: boolean }
   ) => {
     importType: "holdings" | "watchlist";
     importedSymbols: string[];
@@ -807,6 +808,36 @@ function soldLotMatchesImportedTrade(
     Math.abs(lot.salePrice - trade.price) <= 0.01 &&
     lotDay === tradeDay
   );
+}
+
+function sellCoverageKey(account: string, symbol: string, tradeDate: string, price: number): string {
+  return `${normalizeAccountKey(account)}|${symbol.toUpperCase()}|${(tradeDate ?? "").slice(0, 10)}|${price.toFixed(2)}`;
+}
+
+function accountHasLotHistory(
+  lots: { open: TradeLot[]; sold: SoldLot[] } | undefined,
+  account: string
+): boolean {
+  if (!lots) return false;
+  const key = normalizeAccountKey(account);
+  if (lots.open.some((lot) => normalizeAccountKey(lot.account) === key && lot.quantity > 1e-6)) return true;
+  return lots.sold.some((lot) => normalizeAccountKey(lot.account) === key);
+}
+
+function hasOpenLotWithPurchase(
+  openLots: TradeLot[],
+  account: string,
+  purchaseDate: string | undefined,
+  price: number
+): boolean {
+  const key = normalizeAccountKey(account);
+  const day = purchaseDate?.trim() ? canonicalLotPurchaseDate(purchaseDate) : "";
+  return openLots.some((lot) => {
+    if (normalizeAccountKey(lot.account) !== key || lot.quantity <= 1e-6) return false;
+    if (Math.abs(lot.costBasis - price) > 0.01) return false;
+    if (!day) return true;
+    return canonicalLotPurchaseDate(lot.purchaseDate) === day;
+  });
 }
 
 function explicitSellKey(account: string, symbol: string): string {
@@ -2562,7 +2593,8 @@ export const usePortfolioStore = create<State>()(
         });
         return marked;
       },
-      importCsvRows: (rows, mode, trades = [], cashAdjustments = []) => {
+      importCsvRows: (rows, mode, trades = [], cashAdjustments = [], options) => {
+        const hasStatusColumn = options?.hasStatusColumn === true;
         // Cancel any in-flight optimizePendingStocks loop from a previous import.
         optimizationGeneration += 1;
         const accountLabels = collapseAccountLabels([
@@ -2674,6 +2706,19 @@ export const usePortfolioStore = create<State>()(
             };
           }
 
+          const priorLotAccountSymbols = new Set<string>();
+          const preImportSoldLotsBySymbol = new Map<string, SoldLot[]>();
+          for (const [symbol, lots] of Object.entries(lotsBySymbol)) {
+            const symbolKey = symbol.toUpperCase();
+            preImportSoldLotsBySymbol.set(symbolKey, lots.sold.map(cloneSoldLot));
+            for (const lot of lots.open) {
+              if (lot.quantity > 1e-6) priorLotAccountSymbols.add(`${normalizeAccountKey(canonicalAccount(lot.account, knownAccounts))}|${symbolKey}`);
+            }
+            for (const lot of lots.sold) {
+              priorLotAccountSymbols.add(`${normalizeAccountKey(canonicalAccount(lot.account, knownAccounts))}|${symbolKey}`);
+            }
+          }
+
           if (mode === "portfolio" && importedSymbolsByAccount.size > 0) {
             for (const [symbol, bundle] of Object.entries(lotsBySymbol)) {
               // Cash and fixed income are not stock rows. iOS never sells them as missing symbols.
@@ -2728,6 +2773,48 @@ export const usePortfolioStore = create<State>()(
                   averageCost: lotSummary.quantity > 0 ? lotSummary.averageCost : 0,
                 });
               }
+            }
+          }
+
+          const unusedSoldQtyByCoverage = new Map<string, number>();
+          for (const [symbol, soldLots] of preImportSoldLotsBySymbol.entries()) {
+            for (const sold of soldLots) {
+              const key = sellCoverageKey(canonicalAccount(sold.account, knownAccounts), symbol, sold.saleDate ?? "", sold.salePrice);
+              unusedSoldQtyByCoverage.set(key, (unusedSoldQtyByCoverage.get(key) ?? 0) + sold.quantity);
+            }
+          }
+          const uncoveredSells: Array<{ trade: CsvImportTrade; account: string; salePrice: number; quantity: number }> = [];
+          const sortedImportedTrades = [...trades].sort((lhs, rhs) => {
+            const leftDate = parseCsvIsoDateToEpoch(lhs.tradeDate) ?? Number.POSITIVE_INFINITY;
+            const rightDate = parseCsvIsoDateToEpoch(rhs.tradeDate) ?? Number.POSITIVE_INFINITY;
+            if (leftDate !== rightDate) return leftDate - rightDate;
+            return (lhs.sourceOrder ?? 0) - (rhs.sourceOrder ?? 0);
+          });
+          for (const trade of sortedImportedTrades) {
+            const symbol = trade.symbol.toUpperCase();
+            const qty = Math.max(0, trade.qty);
+            if (qty <= 0) continue;
+            const lastPrice = preImportStockMap.get(symbol)?.lastPrice ?? 0;
+            const salePrice = trade.price > 0 ? trade.price : lastPrice;
+            const sellAccount = canonicalAccount(
+              accountForImportedSell(trade, prePositionsByAccountSymbol, importedAccountsBySymbol),
+              knownAccounts
+            );
+            const coverageKey = sellCoverageKey(sellAccount, symbol, trade.tradeDate || defaultImportPurchaseDate(), salePrice);
+            const available = unusedSoldQtyByCoverage.get(coverageKey) ?? 0;
+            const covered = Math.min(qty, available);
+            unusedSoldQtyByCoverage.set(coverageKey, available - covered);
+            const uncovered = Math.max(0, qty - covered);
+            if (uncovered <= 1e-6) continue;
+            uncoveredSells.push({ trade, account: sellAccount, salePrice, quantity: uncovered });
+          }
+          const eventAccountSymbols = new Set<string>();
+          if (mode === "portfolio") {
+            for (const sell of uncoveredSells) {
+              const symbol = sell.trade.symbol.toUpperCase();
+              const key = `${normalizeAccountKey(sell.account)}|${symbol}`;
+              const hadPriorLots = priorLotAccountSymbols.has(key) || accountHasLotHistory(lotsBySymbol[symbol], sell.account);
+              if (hadPriorLots || !hasStatusColumn) eventAccountSymbols.add(key);
             }
           }
 
@@ -2790,6 +2877,12 @@ export const usePortfolioStore = create<State>()(
 
               for (const [accountKey, importedLots] of importedByAccount.entries()) {
                 if (importedLots.length <= 0) continue;
+                if (eventAccountSymbols.has(`${accountKey}|${symbol}`)) {
+                  mergedOpenLots.push(
+                    ...preservedOpenLots.filter((lot) => normalizeAccountKey(lot.account) === accountKey)
+                  );
+                  continue;
+                }
 
                 const existingAccountLots = preservedOpenLots
                   .filter((lot) => normalizeAccountKey(lot.account) === accountKey)
@@ -2943,42 +3036,106 @@ export const usePortfolioStore = create<State>()(
           }
 
           if (mode === "portfolio") {
-            const lastPriceBySymbol = new Map(
-              [...preImportStockMap.values()]
-                .filter((stock) => !isCashSymbol(stock.symbol))
-                .map((stock) => [stock.symbol.toUpperCase(), stock.lastPrice ?? 0] as const)
-            );
-            const sortedTrades = [...trades].sort((lhs, rhs) => {
-              const leftDate = parseCsvIsoDateToEpoch(lhs.tradeDate) ?? Number.POSITIVE_INFINITY;
-              const rightDate = parseCsvIsoDateToEpoch(rhs.tradeDate) ?? Number.POSITIVE_INFINITY;
-              if (leftDate !== rightDate) return leftDate - rightDate;
-              return (lhs.sourceOrder ?? 0) - (rhs.sourceOrder ?? 0);
+            type ImportEvent =
+              | { kind: "buy"; date: string; order: number; row: CsvImportRow }
+              | { kind: "sell"; date: string; order: number; sell: (typeof uncoveredSells)[number] };
+            const events: ImportEvent[] = [];
+            let eventOrder = 0;
+            for (const [symbol, symbolRows] of grouped.entries()) {
+              for (const row of symbolRows) {
+                const account = canonicalAccount(row.account, knownAccounts);
+                const key = `${normalizeAccountKey(account)}|${symbol}`;
+                if (!eventAccountSymbols.has(key) || Math.max(0, row.qty) <= 0) continue;
+                events.push({
+                  kind: "buy",
+                  date: canonicalLotPurchaseDate(row.purchaseDate),
+                  order: eventOrder,
+                  row: { ...row, symbol, account },
+                });
+                eventOrder += 1;
+              }
+            }
+            for (const sell of uncoveredSells) {
+              const symbol = sell.trade.symbol.toUpperCase();
+              const key = `${normalizeAccountKey(sell.account)}|${symbol}`;
+              if (!eventAccountSymbols.has(key)) continue;
+              events.push({
+                kind: "sell",
+                date: (sell.trade.tradeDate || defaultImportPurchaseDate()).slice(0, 10),
+                order: eventOrder,
+                sell,
+              });
+              eventOrder += 1;
+            }
+            events.sort((lhs, rhs) => {
+              if (lhs.date !== rhs.date) return lhs.date.localeCompare(rhs.date);
+              if (lhs.kind !== rhs.kind) return lhs.kind === "buy" ? -1 : 1;
+              return lhs.order - rhs.order;
             });
 
-            for (const trade of sortedTrades) {
-              const symbol = trade.symbol.toUpperCase();
-              const qty = Math.max(0, trade.qty);
-              if (qty <= 0) continue;
-              const lastPrice = lastPriceBySymbol.get(symbol) ?? 0;
-              const salePrice = trade.price > 0 ? trade.price : lastPrice;
-              const bundle = lotsBySymbol[symbol] ?? { open: [], sold: [] };
-              const sellAccount = accountForImportedSell(
-                trade,
-                prePositionsByAccountSymbol,
-                importedAccountsBySymbol
-              );
-              if (bundle.sold.some((lot) => soldLotMatchesImportedTrade(lot, { ...trade, price: salePrice }, sellAccount))) {
+            for (const event of events) {
+              if (event.kind === "buy") {
+                const symbol = event.row.symbol.toUpperCase();
+                const bundle = lotsBySymbol[symbol] ?? { open: [], sold: [] };
+                const account = displayAccount(event.row.account);
+                if (hasOpenLotWithPurchase(bundle.open, account, event.row.purchaseDate, event.row.price)) continue;
+                bundle.open.push({
+                  id: uid(),
+                  quantity: Math.max(0, event.row.qty),
+                  costBasis: Math.max(0, event.row.price),
+                  initialQuantity: Math.max(0, event.row.qty),
+                  purchaseDate: canonicalLotPurchaseDate(event.row.purchaseDate),
+                  account,
+                  isRetirementAccount: event.row.isRetirementAccount ?? null,
+                  status: "open",
+                });
+                bundle.open.sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate));
+                lotsBySymbol[symbol] = bundle;
                 continue;
               }
-              importedTradeCount += 1;
-              bundle.sold.unshift({
-                saleDate: trade.tradeDate || defaultImportPurchaseDate(),
-                quantity: qty,
-                salePrice: Math.max(0, salePrice),
-                realizedGainLoss: 0,
-                account: displayAccount(sellAccount),
-                isRetirementAccount: trade.isRetirementAccount ?? null,
-              });
+
+              const sell = event.sell;
+              const symbol = sell.trade.symbol.toUpperCase();
+              const bundle = lotsBySymbol[symbol] ?? { open: [], sold: [] };
+              const openQty = bundle.open
+                .filter((lot) => normalizeAccountKey(lot.account) === normalizeAccountKey(sell.account))
+                .reduce((sum, lot) => sum + Math.max(0, lot.quantity), 0);
+              if (openQty > 1e-6) {
+                const reduced = reduceOpenLotsFifoForAccount(bundle.open, sell.quantity, sell.account, {
+                  saleDate: sell.trade.tradeDate || defaultImportPurchaseDate(),
+                });
+                const soldQty = reduced.sold.reduce((sum, lot) => sum + lot.quantity, 0);
+                bundle.open = reduced.openLots;
+                for (const lot of reduced.sold) {
+                  bundle.sold.unshift({
+                    saleDate: sell.trade.tradeDate || defaultImportPurchaseDate(),
+                    quantity: lot.quantity,
+                    salePrice: Math.max(0, sell.salePrice),
+                    realizedGainLoss: (sell.salePrice - lot.costBasis) * lot.quantity,
+                    account: displayAccount(lot.account ?? sell.account),
+                    isRetirementAccount: lot.isRetirementAccount ?? sell.trade.isRetirementAccount ?? null,
+                  });
+                }
+                if (soldQty > 1e-6) {
+                  importedTradeCount += 1;
+                  const cashKey = explicitSellKey(reduced.sold[0]?.account ?? sell.account, symbol);
+                  explicitSoldQtyByAccountSymbol.set(cashKey, (explicitSoldQtyByAccountSymbol.get(cashKey) ?? 0) + soldQty);
+                  explicitSellProceedsByAccountSymbol.set(
+                    cashKey,
+                    (explicitSellProceedsByAccountSymbol.get(cashKey) ?? 0) + soldQty * sell.salePrice
+                  );
+                }
+              } else {
+                importedTradeCount += 1;
+                bundle.sold.unshift({
+                  saleDate: sell.trade.tradeDate || defaultImportPurchaseDate(),
+                  quantity: sell.quantity,
+                  salePrice: Math.max(0, sell.salePrice),
+                  realizedGainLoss: 0,
+                  account: displayAccount(sell.account),
+                  isRetirementAccount: sell.trade.isRetirementAccount ?? null,
+                });
+              }
               lotsBySymbol[symbol] = bundle;
               const summary = summarizeOpenLots(bundle.open);
               const stock = stockMap.get(symbol);
@@ -2988,7 +3145,34 @@ export const usePortfolioStore = create<State>()(
                   quantity: summary.quantity,
                   averageCost: summary.quantity > 0 ? summary.averageCost : 0,
                 });
+              } else {
+                stockMap.set(
+                  symbol,
+                  defaultStock({
+                    symbol,
+                    quantity: summary.quantity,
+                    averageCost: summary.quantity > 0 ? summary.averageCost : 0,
+                    pendingOptimization: true,
+                  })
+                );
               }
+            }
+
+            for (const sell of uncoveredSells) {
+              const symbol = sell.trade.symbol.toUpperCase();
+              const key = `${normalizeAccountKey(sell.account)}|${symbol}`;
+              if (eventAccountSymbols.has(key)) continue;
+              const bundle = lotsBySymbol[symbol] ?? { open: [], sold: [] };
+              importedTradeCount += 1;
+              bundle.sold.unshift({
+                saleDate: sell.trade.tradeDate || defaultImportPurchaseDate(),
+                quantity: sell.quantity,
+                salePrice: Math.max(0, sell.salePrice),
+                realizedGainLoss: 0,
+                account: displayAccount(sell.account),
+                isRetirementAccount: sell.trade.isRetirementAccount ?? null,
+              });
+              lotsBySymbol[symbol] = bundle;
             }
           }
 

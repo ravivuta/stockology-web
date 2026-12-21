@@ -13,14 +13,11 @@ export default function CsvHelpPage() {
         <p className="mt-2">
           Header: <code className="rounded bg-border/60 px-1 py-0.5 text-xs">purchaseDate,status,transaction,symbol,qty,price,account,retirementAccount</code>.{" "}
           <code className="rounded bg-border/60 px-1 py-0.5 text-xs">status</code> is <code className="rounded bg-border/60 px-1 py-0.5 text-xs">open</code> or{" "}
-          <code className="rounded bg-border/60 px-1 py-0.5 text-xs">closed</code>. Closed rows reimport as sold-lot history. Reimporting the same holdings file ignores lots that already exist.{" "}
+          <code className="rounded bg-border/60 px-1 py-0.5 text-xs">closed</code>. For each account and symbol, import reads buys and sells in date order. A SELL / SOLD / REDUCE row closes or reduces matching open lots FIFO, oldest first, even when an open row for that lot is also in the file. The sale stays on the account named on the row. Closed lots already stored from an earlier import are not reopened or processed again. The first import of an export that already lists remaining open lots and closed sales keeps those remaining lots and stores the closed rows as history. Reimporting that same export does not apply a buy or sell twice. Cash follows the sale once: the account is credited <code className="rounded bg-border/60 px-1 py-0.5 text-xs">qty × sale price</code>. A file without a status column that contains buys and sells is applied in date order on first import.{" "}
           <code className="rounded bg-border/60 px-1 py-0.5 text-xs">account</code> is the account/profile name on every row and{" "}
           <code className="rounded bg-border/60 px-1 py-0.5 text-xs">retirementAccount</code> accepts values like <code className="rounded bg-border/60 px-1 py-0.5 text-xs">yes</code>,{" "}
           <code className="rounded bg-border/60 px-1 py-0.5 text-xs">no</code>, <code className="rounded bg-border/60 px-1 py-0.5 text-xs">retirement</code>, or{" "}
-          <code className="rounded bg-border/60 px-1 py-0.5 text-xs">taxable</code>. BUY rows are preserved as
-          separate lots so account metadata and purchase dates remain visible in stock details. SELL / SOLD / REDUCE
-          rows with quantity and price record a sale: cash is credited <code className="rounded bg-border/60 px-1 py-0.5 text-xs">qty × sale price</code>{" "}
-          to that account. If a holding is reduced or omitted without a SELL row, remaining sold shares are credited at the current last price. Example:{" "}
+          <code className="rounded bg-border/60 px-1 py-0.5 text-xs">taxable</code>. BUY rows stay separate lots so account metadata and purchase dates remain visible in stock details. If a holding is reduced or omitted without a SELL row, remaining sold shares are credited at the current last price. Example:{" "}
           <code className="rounded bg-border/60 px-1 py-0.5 text-xs">2024-09-01,SELL,AAPL,20,190.00</code>.
         </p>
       </div>

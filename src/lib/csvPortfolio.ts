@@ -22,7 +22,7 @@ export const CSV_IMPORT_FIELDS: CsvImportField[] = [
   { key: "symbol", label: "Symbol", required: true, description: "Required ticker column." },
   { key: "qty", label: "Quantity", description: "Optional. Use with Price for holdings." },
   { key: "price", label: "Price", description: "Optional. Use with Quantity for holdings." },
-  { key: "transaction", label: "Transaction", description: "Optional. BUY/ADD creates holdings. SELL/SOLD/REDUCE records a sale and credits qty × sale price to that account. SPLIT restates qty and price with the same $ value and does not move cash. CREDIT/DEPOSIT/DIVIDEND credits cash and DEBIT/WITHDRAW debits cash on that row's account." },
+  { key: "transaction", label: "Transaction", description: "Optional. For each account and symbol, BUY/ADD opens a lot and SELL/SOLD/REDUCE closes open lots FIFO, oldest first, even if an open row for that lot is also in the file. A sale credits qty × sale price once to that account. Closed lots already stored from an earlier import are left unchanged. Reimporting the same file does not apply a buy or sell twice. SPLIT restates qty and price with the same $ value and does not move cash. CREDIT/DEPOSIT/DIVIDEND credits cash and DEBIT/WITHDRAW debits cash on that row's account." },
   { key: "purchaseDate", label: "Transaction Date", description: "Optional transaction date (buy or sell)." },
   { key: "account", label: "Account", description: "Optional account/profile name." },
   { key: "retirementAccount", label: "Retirement", description: "Optional tax-exempt yes/no column." },
@@ -557,6 +557,13 @@ function findHeaderKey(headers: string[], candidates: string[]): string | null {
     if (hit) return hit;
   }
   return null;
+}
+
+export function csvHasStatusColumn(text: string): boolean {
+  return extractCsvHeaders(text).some((header) => {
+    const key = compactHeaderKey(header);
+    return key === "status" || key === "lotstatus";
+  });
 }
 
 export function extractCsvHeaders(text: string): string[] {
