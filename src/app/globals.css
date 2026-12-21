@@ -47,10 +47,10 @@
     0 1px 0 color-mix(in srgb, var(--theme-foreground) 8%, transparent),
     0 12px 32px -10px color-mix(in srgb, var(--theme-foreground) 18%, transparent);
 
-  --dashboard-chart-surface-start: #c5dced;
-  --dashboard-chart-surface-sheen: #e4f0f8;
-  --dashboard-chart-surface-end: #a9cce4;
-  --dashboard-chart-surface-mid: #d2e6f3;
+  --dashboard-chart-surface-start: #9fc4de;
+  --dashboard-chart-surface-sheen: #b4d2e6;
+  --dashboard-chart-surface-end: #86b3d1;
+  --dashboard-chart-surface-mid: #a6c9e1;
   --dashboard-chart-tooltip-border: #3a7ca5;
   --dashboard-chart-center-text: #da8800;
   --dashboard-chart-center-value: #000000;

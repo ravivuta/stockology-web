@@ -31,7 +31,7 @@ type StockNewsItem = {
 };
 
 const SUMMARY_METAL =
-  "bg-[linear-gradient(145deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-sheen)_34%,var(--dashboard-chart-surface-end)_70%,var(--dashboard-chart-surface-mid)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.78),inset_0_-1px_0_rgba(74,122,164,0.16)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.16),inset_0_-1px_0_rgba(0,0,0,0.28)]";
+  "bg-[linear-gradient(145deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-sheen)_34%,var(--dashboard-chart-surface-end)_70%,var(--dashboard-chart-surface-mid)_100%)] shadow-[inset_0_1px_0_rgba(214,232,244,0.42),inset_0_-1px_0_rgba(58,104,146,0.22)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.16),inset_0_-1px_0_rgba(0,0,0,0.28)]";
 
 const SUMMARY_SURFACE = SUMMARY_METAL;
 
