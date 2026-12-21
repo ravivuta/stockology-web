@@ -67,6 +67,15 @@ function normalizeNewsItems(raw: unknown): StockNewsItem[] {
   return items.slice(0, 5);
 }
 
+function recommendationCommentClass(action: string | undefined): string {
+  const normalized = action?.toUpperCase() ?? "";
+  if (normalized === "SELL") return "text-red-700 dark:text-red-300";
+  if (normalized === "REDUCE") return "text-amber-800 dark:text-amber-300";
+  if (normalized.startsWith("WAIT")) return "text-foreground";
+  if (normalized) return "text-emerald-700 dark:text-emerald-300";
+  return "text-foreground";
+}
+
 function SummaryItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
@@ -171,16 +180,18 @@ export function StockRowSummary({
             compact
             plotShellClass={SUMMARY_CHART_PLOT}
           />
-          <div className="mt-2 border-t border-sky-200/70 px-1 pt-2 dark:border-sky-300/15">
-            <div className="mb-1 flex items-center gap-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Recommendation</h3>
+          <div className="mt-4 border-t border-sky-200/70 px-1 pt-3 dark:border-sky-300/15">
+            <div className="mb-1.5 flex items-center gap-2">
+              <h3 className="text-sm font-semibold tracking-wide text-foreground">Recommendation</h3>
               {rec ? (
-                <span className="text-[11px] font-bold uppercase tracking-wide text-foreground">
+                <span className={`text-sm font-bold uppercase tracking-wide ${recommendationCommentClass(rec.action)}`}>
                   {recommendationActionDisplay(rec.action)}
                 </span>
               ) : null}
             </div>
-            <p className="text-xs leading-snug text-foreground sm:text-sm">{recComment}</p>
+            <p className={`text-sm font-medium leading-snug sm:text-base ${recommendationCommentClass(rec?.action)}`}>
+              {recComment}
+            </p>
           </div>
         </section>
 
