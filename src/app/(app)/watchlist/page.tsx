@@ -609,13 +609,13 @@ export default function WatchlistPage() {
             aria-pressed={assetFilter !== "all"}
             title={
               assetFilter === "all"
-                ? "Showing all names. Tap to show ETFs only."
+                ? "Showing ETFs and stocks. Tap to show ETFs only."
                 : assetFilter === "etfs"
-                  ? "Showing ETFs only. Tap to show companies only."
-                  : "Showing companies only. Tap to show all names."
+                  ? "Showing ETFs only. Tap to show stocks only."
+                  : "Showing stocks only. Tap to show ETFs and stocks."
             }
           >
-            {assetFilter === "all" ? "All" : assetFilter === "etfs" ? "ETFs" : "Companies"}
+            {assetFilter === "all" ? "ETFs+Stocks" : assetFilter === "etfs" ? "ETFs" : "Stocks"}
           </button>
           <button
             type="button"

@@ -18,7 +18,7 @@ import { cashByAccount, displayAccount, isCashSymbol, preferredAccountLabel } fr
 
 type SortKey = "symbol" | "analyst" | "averageCost" | "costBasis" | "lastPrice" | "value" | "gainLoss" | "yield" | "peg" | "debt" | "upside" | "score" | "today" | "year" | "signal";
 
-/** Matches iOS `PortfolioAssetFilter`: All / Stocks / ETFs via `isETF`. */
+/** Matches iOS `PortfolioAssetFilter`: ETFs+Stocks / Stocks / ETFs via `isETF`. */
 type AssetFilter = "all" | "stocks" | "etfs";
 
 type OpenLotLike = { quantity: number; costBasis: number; account?: string };
@@ -434,13 +434,13 @@ export default function PortfolioPage() {
               aria-pressed={assetFilter !== "all"}
               title={
                 assetFilter === "all"
-                  ? "Showing all holdings. Tap to show ETFs only."
+                  ? "Showing ETFs and stocks. Tap to show ETFs only."
                   : assetFilter === "etfs"
-                    ? "Showing ETFs only. Tap to show companies only."
-                    : "Showing companies only. Tap to show all holdings."
+                    ? "Showing ETFs only. Tap to show stocks only."
+                    : "Showing stocks only. Tap to show ETFs and stocks."
               }
             >
-              {assetFilter === "all" ? "All" : assetFilter === "etfs" ? "ETFs" : "Companies"}
+              {assetFilter === "all" ? "ETFs+Stocks" : assetFilter === "etfs" ? "ETFs" : "Stocks"}
             </button>
             <button
               type="button"
