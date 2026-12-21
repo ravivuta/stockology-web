@@ -466,7 +466,10 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
       lot,
       index,
     }));
-    return [...opens, ...sold].sort((a, b) => b.date.localeCompare(a.date));
+    return [...opens, ...sold].sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === "open" ? -1 : 1;
+      return b.date.localeCompare(a.date);
+    });
   }, [lotSummary]);
   const shouldScrollLots = lotHistoryRows.length > 4;
   const editingLot = useMemo(
@@ -1412,6 +1415,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                         <thead className="border-b border-border/60 text-[11px] uppercase tracking-[0.12em] text-subtle dark:border-white/[0.06]">
                           <tr>
                             <th className="sticky top-0 z-10 bg-background/95 pb-2 pr-3 font-semibold backdrop-blur">Date</th>
+                            <th className="sticky top-0 z-10 bg-background/95 pb-2 pr-3 font-semibold backdrop-blur">Status</th>
                             <th className="sticky top-0 z-10 bg-background/95 pb-2 pr-3 text-right font-semibold backdrop-blur">Qty</th>
                             <th className="sticky top-0 z-10 bg-background/95 pb-2 pr-3 text-right font-semibold backdrop-blur">Price</th>
                             <th className="sticky top-0 z-10 bg-background/95 pb-2 pr-3 font-semibold backdrop-blur">Account</th>
@@ -1423,6 +1427,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                             row.kind === "open" ? (
                             <tr key={row.lot.id} className="border-b border-border/50 text-foreground last:border-b-0 dark:border-white/[0.06]">
                               <td className="py-2 pr-3 text-sm">{formatDateLabel(row.lot.purchaseDate)}</td>
+                              <td className="py-2 pr-3 text-sm">Open</td>
                               <td className="py-2 pr-3 text-right text-sm tabular-nums">{formatNumberMax2(row.lot.quantity)}</td>
                               <td className="py-2 pr-3 text-right text-sm tabular-nums">{formatCurrency(row.lot.costBasis)}</td>
                               <td className="py-2 pr-3 text-sm text-subtle">{row.lot.account?.trim() || "—"}</td>
@@ -1440,6 +1445,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                             ) : (
                             <tr key={`sold-${row.index}-${row.lot.saleDate}-${row.lot.quantity}-${row.lot.salePrice}`} className="border-b border-border/50 text-subtle last:border-b-0 dark:border-white/[0.06]">
                               <td className="py-2 pr-3 text-sm">{formatDateLabel(row.lot.saleDate)}</td>
+                              <td className="py-2 pr-3 text-sm">Closed</td>
                               <td className="py-2 pr-3 text-right text-sm tabular-nums">{formatNumberMax2(row.lot.quantity)}</td>
                               <td className="py-2 pr-3 text-right text-sm tabular-nums">{formatCurrency(row.lot.salePrice)}</td>
                               <td className="py-2 pr-3 text-sm">{row.lot.account?.trim() || "—"}</td>
