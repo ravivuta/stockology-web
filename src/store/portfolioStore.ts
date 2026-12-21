@@ -2708,11 +2708,16 @@ export const usePortfolioStore = create<State>()(
 
           const priorLotAccountSymbols = new Set<string>();
           const preImportSoldLotsBySymbol = new Map<string, SoldLot[]>();
+          const preImportOpenQtyByAccountSymbol = new Map<string, number>();
           for (const [symbol, lots] of Object.entries(lotsBySymbol)) {
             const symbolKey = symbol.toUpperCase();
             preImportSoldLotsBySymbol.set(symbolKey, lots.sold.map(cloneSoldLot));
             for (const lot of lots.open) {
-              if (lot.quantity > 1e-6) priorLotAccountSymbols.add(`${normalizeAccountKey(canonicalAccount(lot.account, knownAccounts))}|${symbolKey}`);
+              if (lot.quantity > 1e-6) {
+                const key = `${normalizeAccountKey(canonicalAccount(lot.account, knownAccounts))}|${symbolKey}`;
+                priorLotAccountSymbols.add(key);
+                preImportOpenQtyByAccountSymbol.set(key, (preImportOpenQtyByAccountSymbol.get(key) ?? 0) + lot.quantity);
+              }
             }
             for (const lot of lots.sold) {
               priorLotAccountSymbols.add(`${normalizeAccountKey(canonicalAccount(lot.account, knownAccounts))}|${symbolKey}`);
@@ -2783,6 +2788,21 @@ export const usePortfolioStore = create<State>()(
               unusedSoldQtyByCoverage.set(key, (unusedSoldQtyByCoverage.get(key) ?? 0) + sold.quantity);
             }
           }
+          const importedBuyQtyByAccountSymbol = new Map<string, number>();
+          for (const [symbol, symbolRows] of grouped.entries()) {
+            for (const row of symbolRows) {
+              if (Math.max(0, row.qty) <= 0) continue;
+              const account = canonicalAccount(row.account, knownAccounts);
+              const key = `${normalizeAccountKey(account)}|${symbol}`;
+              importedBuyQtyByAccountSymbol.set(key, (importedBuyQtyByAccountSymbol.get(key) ?? 0) + Math.max(0, row.qty));
+            }
+          }
+          const reflectedOpenSellQty = new Map<string, number>();
+          for (const [key, buyQty] of importedBuyQtyByAccountSymbol.entries()) {
+            const preOpen = preImportOpenQtyByAccountSymbol.get(key) ?? 0;
+            reflectedOpenSellQty.set(key, preOpen > 1e-6 ? Math.max(0, buyQty - preOpen) : 0);
+          }
+
           const uncoveredSells: Array<{ trade: CsvImportTrade; account: string; salePrice: number; quantity: number }> = [];
           const sortedImportedTrades = [...trades].sort((lhs, rhs) => {
             const leftDate = parseCsvIsoDateToEpoch(lhs.tradeDate) ?? Number.POSITIVE_INFINITY;
@@ -2800,6 +2820,16 @@ export const usePortfolioStore = create<State>()(
               accountForImportedSell(trade, prePositionsByAccountSymbol, importedAccountsBySymbol),
               knownAccounts
             );
+            const accountSymbolKey = `${normalizeAccountKey(sellAccount)}|${symbol}`;
+            if (trade.closedStatus !== true) {
+              const reflected = reflectedOpenSellQty.get(accountSymbolKey) ?? 0;
+              const alreadyReduced = Math.min(qty, reflected);
+              reflectedOpenSellQty.set(accountSymbolKey, reflected - alreadyReduced);
+              const stillOpen = Math.max(0, qty - alreadyReduced);
+              if (stillOpen <= 1e-6) continue;
+              uncoveredSells.push({ trade, account: sellAccount, salePrice, quantity: stillOpen });
+              continue;
+            }
             const coverageKey = sellCoverageKey(sellAccount, symbol, trade.tradeDate || defaultImportPurchaseDate(), salePrice);
             const available = unusedSoldQtyByCoverage.get(coverageKey) ?? 0;
             const covered = Math.min(qty, available);
@@ -2814,7 +2844,8 @@ export const usePortfolioStore = create<State>()(
               const symbol = sell.trade.symbol.toUpperCase();
               const key = `${normalizeAccountKey(sell.account)}|${symbol}`;
               const hadPriorLots = priorLotAccountSymbols.has(key) || accountHasLotHistory(lotsBySymbol[symbol], sell.account);
-              if (hadPriorLots || !hasStatusColumn) eventAccountSymbols.add(key);
+              const openStatusSell = sell.trade.closedStatus !== true;
+              if (openStatusSell || hadPriorLots || !hasStatusColumn) eventAccountSymbols.add(key);
             }
           }
 
@@ -3101,6 +3132,21 @@ export const usePortfolioStore = create<State>()(
                 .filter((lot) => normalizeAccountKey(lot.account) === normalizeAccountKey(sell.account))
                 .reduce((sum, lot) => sum + Math.max(0, lot.quantity), 0);
               if (openQty > 1e-6) {
+                if (sell.trade.closedStatus !== true) {
+                  const saleDay = (sell.trade.tradeDate || defaultImportPurchaseDate()).slice(0, 10);
+                  let remainingHistory = sell.quantity;
+                  bundle.sold = bundle.sold.filter((lot) => {
+                    if (remainingHistory <= 1e-6) return true;
+                    if (normalizeAccountKey(lot.account) !== normalizeAccountKey(sell.account)) return true;
+                    if ((lot.saleDate ?? "").slice(0, 10) !== saleDay) return true;
+                    if (Math.abs(lot.salePrice - sell.salePrice) > 0.01) return true;
+                    const historyOnly = Math.abs(lot.realizedGainLoss ?? 0) <= 0.01;
+                    if (!historyOnly) return true;
+                    if (lot.quantity - remainingHistory > 1e-6) return true;
+                    remainingHistory -= lot.quantity;
+                    return false;
+                  });
+                }
                 const reduced = reduceOpenLotsFifoForAccount(bundle.open, sell.quantity, sell.account, {
                   saleDate: sell.trade.tradeDate || defaultImportPurchaseDate(),
                 });
