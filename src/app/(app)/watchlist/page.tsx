@@ -1030,8 +1030,8 @@ export default function WatchlistPage() {
                     </td>
                   </tr>
                   {expanded ? (
-                    <tr className={stripe}>
-                      <td colSpan={15} className="border-t border-border/60 p-0 dark:border-white/[0.06]">
+                    <tr className="bg-muted">
+                      <td colSpan={15} className="border-t border-border/60 bg-muted p-0 dark:border-white/[0.06]">
                         <StockRowSummary
                           stock={s}
                           yearPct={yearPct}

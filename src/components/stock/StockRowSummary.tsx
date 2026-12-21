@@ -61,7 +61,7 @@ export function StockRowSummary({
   const rec = stock.recommendation;
 
   return (
-    <div className="space-y-3 px-3 py-3 text-left sm:px-4">
+    <div className="space-y-3 bg-muted px-3 py-3 text-left sm:px-4">
       <section>
         <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-subtle">Stock information</h3>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3 lg:grid-cols-4">
