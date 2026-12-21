@@ -368,12 +368,24 @@ body {
     linear-gradient(180deg, #9fc4dc 0%, #8fb6d0 100%);
 }
 
-.table-head-surface th {
-  background: transparent;
+.table-head-surface th,
+.table-scroll-frame thead th {
+  background-color: #8fb6d0;
+  background-image:
+    linear-gradient(180deg, rgba(214, 232, 244, 0.28) 0%, transparent 42%),
+    linear-gradient(180deg, #9fc4dc 0%, #8fb6d0 100%);
 }
 
 .dark .table-head-surface {
   background:
+    linear-gradient(180deg, rgba(148, 196, 230, 0.08) 0%, transparent 42%),
+    linear-gradient(180deg, #163044 0%, #132433 100%);
+}
+
+.dark .table-head-surface th,
+.dark .table-scroll-frame thead th {
+  background-color: #132433;
+  background-image:
     linear-gradient(180deg, rgba(148, 196, 230, 0.08) 0%, transparent 42%),
     linear-gradient(180deg, #163044 0%, #132433 100%);
 }
