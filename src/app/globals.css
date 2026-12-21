@@ -13,7 +13,7 @@
    * `text-yale`, `bg-cerulean`, etc. resolve to a cohesive UI without renaming every class.
    */
   --palette-yale: #18181b;
-  --palette-alice: #fafafa;
+  --palette-alice: #f4f7fb;
   --palette-cerulean: #15803d;
   --palette-baby: #86efac;
   --palette-battleship: #71717a;
@@ -24,14 +24,19 @@
   --theme-primary-foreground: #ffffff;
   --theme-accent: #22c55e;
   --theme-neutral: var(--palette-battleship);
-  --theme-background: #fafafa;
+  --theme-background: #f4f7fb;
   --theme-foreground: #18181b;
   --theme-text-secondary: #52525b;
-  --theme-surface: #f4f4f5;
-  --theme-surface-elevated: #ffffff;
-  --theme-muted: #e4e4e7;
-  --theme-border: #e4e4e7;
-  --theme-border-subtle: #f4f4f5;
+  --theme-surface: #e8f0f7;
+  --theme-surface-elevated: #fbfdff;
+  --theme-muted: #e3eef6;
+  --theme-border: #d3e2ee;
+  --theme-border-subtle: #eef4f9;
+  --theme-table-header: #d7e8f5;
+  --theme-table-header-border: #b7d0e4;
+  --theme-row: #fbfdff;
+  --theme-row-alt: #f1f7fc;
+  --theme-row-hover: #e4f0f9;
   --theme-ring-focus: color-mix(in srgb, var(--theme-primary) 45%, transparent);
   --theme-error: #dc2626;
   --theme-error-bg: color-mix(in srgb, var(--theme-error) 10%, var(--theme-background));
@@ -42,8 +47,8 @@
     0 1px 0 color-mix(in srgb, var(--theme-foreground) 8%, transparent),
     0 12px 32px -10px color-mix(in srgb, var(--theme-foreground) 18%, transparent);
 
-  --dashboard-chart-surface-start: #eceef2;
-  --dashboard-chart-surface-end: #d1d6e0;
+  --dashboard-chart-surface-start: #f4faff;
+  --dashboard-chart-surface-end: #d7ebf8;
   --dashboard-chart-tooltip-border: #3a7ca5;
   --dashboard-chart-center-text: #da8800;
   --dashboard-chart-center-value: #000000;
@@ -70,7 +75,7 @@
 .dark {
   /* Neutrals aligned with marketing: `LandingAmbientBackground`, tour `#101219`, section `#0f1219` */
   --palette-yale: #fafafa;
-  --palette-alice: #0a0c12;
+  --palette-alice: #070b12;
   --palette-cerulean: #4ade80;
   --palette-baby: #22c55e;
   --palette-battleship: #a1a1aa;
@@ -80,14 +85,19 @@
   --theme-primary-foreground: #0a0a0a;
   --theme-accent: #34d399;
   --theme-neutral: var(--palette-battleship);
-  --theme-background: #0a0c12;
+  --theme-background: #070b12;
   --theme-foreground: #fafafa;
   --theme-text-secondary: #a1a1aa;
-  --theme-surface: #101219;
-  --theme-surface-elevated: #151a24;
-  --theme-muted: #1e212b;
-  --theme-border: #2a3140;
-  --theme-border-subtle: #171d28;
+  --theme-surface: #0a121c;
+  --theme-surface-elevated: #101a27;
+  --theme-muted: #162433;
+  --theme-border: #24384c;
+  --theme-border-subtle: #101a26;
+  --theme-table-header: #132433;
+  --theme-table-header-border: #2a455c;
+  --theme-row: #0e1824;
+  --theme-row-alt: #0b1420;
+  --theme-row-hover: #152536;
   --theme-ring-focus: color-mix(in srgb, var(--theme-primary) 50%, transparent);
   --theme-error-bg: color-mix(in srgb, var(--theme-error) 14%, var(--theme-surface));
   --theme-shadow-card:
@@ -99,8 +109,8 @@
     0 16px 48px -12px rgba(0, 0, 0, 0.72),
     0 0 0 1px color-mix(in srgb, var(--theme-primary) 12%, transparent);
 
-  --dashboard-chart-surface-start: #10284d;
-  --dashboard-chart-surface-end: #1a3359;
+  --dashboard-chart-surface-start: #0d1c2a;
+  --dashboard-chart-surface-end: #08141e;
   --dashboard-chart-tooltip-border: #66abf5;
   --dashboard-chart-center-text: #facc15;
   --dashboard-chart-center-value: #ffffff;
@@ -291,6 +301,36 @@ body {
 .dark ::selection {
   background-color: color-mix(in srgb, var(--theme-primary) 40%, transparent);
   color: var(--theme-foreground);
+}
+
+.app-sidebar {
+  background: linear-gradient(180deg, #eef5fb 0%, #e4eef7 100%);
+}
+
+.dark .app-sidebar {
+  background: linear-gradient(180deg, #0a121c 0%, #081018 100%);
+}
+
+.table-head-surface {
+  border-color: var(--theme-table-header-border);
+  background: var(--theme-table-header);
+}
+
+.table-head-surface th {
+  background: var(--theme-table-header);
+}
+
+.table-row {
+  background: var(--theme-row);
+}
+
+.table-row-alt {
+  background: var(--theme-row-alt);
+}
+
+.table-row:hover,
+.table-row-alt:hover {
+  background: var(--theme-row-hover);
 }
 
 /* Authenticated layout: main content inset for fixed left sidebar (Haptimize-style) */

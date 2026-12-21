@@ -808,7 +808,7 @@ export default function WatchlistPage() {
             <col />
             <col className="hidden md:table-column" />
           </colgroup>
-          <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
+          <thead className="table-head-surface border-b text-xs font-semibold uppercase tracking-wide text-subtle">
             <tr>
               <th scope="col" className="px-1 py-2.5 sm:py-3">
                 <span className="sr-only">Expand</span>
@@ -874,13 +874,11 @@ export default function WatchlistPage() {
                 const rating = s.analystAvg?.trim();
                 const yearPct = yearChangeBySymbol[s.symbol] ?? null;
                 const expanded = expandedSymbols.has(s.symbol);
-                const stripe = index % 2 === 0
-                  ? "bg-white/90 dark:bg-[#171c26]"
-                  : "bg-zinc-50/90 dark:bg-[#111827]";
+                const stripe = index % 2 === 0 ? "table-row" : "table-row-alt";
                 return (
                   <Fragment key={s.symbol}>
                   <tr
-                    className={`cursor-pointer transition-colors duration-150 hover:bg-muted/50 dark:hover:bg-white/[0.04] ${stripe}`}
+                    className={`cursor-pointer transition-colors duration-150 ${stripe}`}
                     onClick={() => setDetailSymbol(s.symbol)}
                   >
                     <td className="px-1 py-2.5 align-middle sm:py-3">

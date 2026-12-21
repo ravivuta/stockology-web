@@ -31,7 +31,7 @@ type StockNewsItem = {
 };
 
 const SUMMARY_SURFACE =
-  "bg-[linear-gradient(145deg,#e3f1fb_0%,#f7fbfe_36%,#cfe6f6_70%,#eaf5fc_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.86)] dark:bg-[linear-gradient(145deg,#0b1824_0%,#102433_46%,#08131d_100%)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.14)]";
+  "bg-[linear-gradient(145deg,#e3f1fb_0%,#f7fbfe_36%,#cfe6f6_70%,#eaf5fc_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.86)] dark:bg-[linear-gradient(145deg,#0d1c2a_0%,#102433_46%,#08141e_100%)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.14)]";
 
 const SUMMARY_PANE =
   `${SUMMARY_SURFACE} rounded-xl border border-sky-200/90 dark:border-sky-300/20`;
