@@ -2292,6 +2292,41 @@ export const usePortfolioStore = create<State>()(
             cleared.add(symbol.trim().toUpperCase());
           }
 
+          const creditedSymbols = new Set<string>();
+          const creditOpenLots = (
+            symbol: string,
+            open: TradeLot[],
+            holdingQty: number,
+            lastPrice: number,
+            averageCost: number
+          ) => {
+            const lotQty = open.reduce((sum, lot) => sum + Math.max(0, lot.quantity), 0);
+            const fallbackPrice = lastPrice > 0 ? lastPrice : Math.max(0, averageCost);
+            const sharesByAccount = new Map<string, number>();
+            const proceedsByAccount = new Map<string, number>();
+            for (const lot of open) {
+              const shares = Math.max(0, lot.quantity);
+              if (shares <= 0) continue;
+              const price = fallbackPrice > 0 ? fallbackPrice : Math.max(0, lot.costBasis);
+              if (!(price > 0)) continue;
+              const account = displayAccount(lot.account);
+              sharesByAccount.set(account, (sharesByAccount.get(account) ?? 0) + shares);
+              proceedsByAccount.set(account, (proceedsByAccount.get(account) ?? 0) + shares * price);
+            }
+            const unaccounted = holdingQty - lotQty;
+            if (unaccounted > 0.0001 && fallbackPrice > 0) {
+              const lotAccounts = [...sharesByAccount.keys()];
+              const account = lotAccounts.length === 1 ? lotAccounts[0] : DEFAULT_ACCOUNT;
+              proceedsByAccount.set(account, (proceedsByAccount.get(account) ?? 0) + unaccounted * fallbackPrice);
+            } else if (lotQty <= 0 && holdingQty > 0 && fallbackPrice > 0) {
+              proceedsByAccount.set(DEFAULT_ACCOUNT, holdingQty * fallbackPrice);
+            }
+            for (const [account, proceeds] of proceedsByAccount) {
+              lots = applyCashDelta(lots, account, proceeds, { confineToAccount: true });
+            }
+            creditedSymbols.add(symbol);
+          };
+
           for (const stock of st.stocks) {
             if (isCashSymbol(stock.symbol) || isFixedIncomeSymbol(stock.symbol)) continue;
             const symbol = stock.symbol.trim().toUpperCase();
@@ -2299,33 +2334,16 @@ export const usePortfolioStore = create<State>()(
             const lotQty = open.reduce((sum, lot) => sum + Math.max(0, lot.quantity), 0);
             const holdingQty = Math.max(0, stock.quantity);
             if (lotQty <= 0 && holdingQty <= 0 && !cleared.has(symbol)) continue;
-
-            const price = (stock.lastPrice ?? 0) > 0 ? (stock.lastPrice ?? 0) : Math.max(0, stock.averageCost);
-            if (price > 0) {
-              if (lotQty > 0) {
-                const sharesByAccount = new Map<string, number>();
-                for (const lot of open) {
-                  const shares = Math.max(0, lot.quantity);
-                  if (shares <= 0) continue;
-                  const account = displayAccount(lot.account);
-                  sharesByAccount.set(account, (sharesByAccount.get(account) ?? 0) + shares);
-                }
-                const unaccounted = holdingQty - lotQty;
-                if (unaccounted > 0.0001) {
-                  sharesByAccount.set(
-                    DEFAULT_ACCOUNT,
-                    (sharesByAccount.get(DEFAULT_ACCOUNT) ?? 0) + unaccounted
-                  );
-                }
-                for (const [account, shares] of sharesByAccount) {
-                  lots = applyCashDelta(lots, account, shares * price);
-                }
-              } else {
-                lots = applyCashDelta(lots, undefined, holdingQty * price);
-              }
-            }
-
+            creditOpenLots(symbol, open, holdingQty, stock.lastPrice ?? 0, stock.averageCost);
             cleared.add(symbol);
+          }
+
+          for (const symbol of cleared) {
+            if (creditedSymbols.has(symbol)) continue;
+            const open = lots[symbol]?.open ?? [];
+            if (open.length === 0) continue;
+            const stock = st.stocks.find((item) => item.symbol.trim().toUpperCase() === symbol);
+            creditOpenLots(symbol, open, 0, stock?.lastPrice ?? 0, stock?.averageCost ?? 0);
           }
 
           for (const symbol of Object.keys(lots)) {
