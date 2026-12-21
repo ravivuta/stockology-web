@@ -41,7 +41,7 @@ export function useDashboardChartTheme(): DashboardChartTheme {
       legendBg: "rgba(24,24,27,0.92)",
       legendText: "#fafafa",
       plotShellClass:
-        "relative overflow-hidden rounded-xl border border-[color:color-mix(in_srgb,var(--dashboard-chart-cost-basis)_20%,var(--theme-border))] bg-[linear-gradient(165deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-end)_100%)] shadow-inner",
+        "relative overflow-hidden rounded-xl border border-[color:color-mix(in_srgb,var(--dashboard-chart-cost-basis)_20%,var(--theme-border))] bg-[linear-gradient(145deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-sheen)_34%,var(--dashboard-chart-surface-end)_70%,var(--dashboard-chart-surface-mid)_100%)] shadow-[inset_0_1px_0_rgba(148,196,230,0.16)]",
       gridLineClass: gridDark,
     };
   }
@@ -58,7 +58,7 @@ export function useDashboardChartTheme(): DashboardChartTheme {
       legendBg: "rgba(16,40,77,0.86)",
       legendText: "#fafafa",
       plotShellClass:
-        "relative overflow-hidden rounded-xl border border-[color:color-mix(in_srgb,var(--dashboard-chart-cost-basis)_24%,var(--theme-border))] bg-[linear-gradient(165deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-end)_100%)] shadow-inner",
+        "relative overflow-hidden rounded-xl border border-[color:color-mix(in_srgb,var(--dashboard-chart-cost-basis)_24%,var(--theme-border))] bg-[linear-gradient(145deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-sheen)_34%,var(--dashboard-chart-surface-end)_70%,var(--dashboard-chart-surface-mid)_100%)] shadow-[inset_0_1px_0_rgba(148,196,230,0.16)]",
       gridLineClass: gridDark,
     };
   }
@@ -74,7 +74,7 @@ export function useDashboardChartTheme(): DashboardChartTheme {
     legendBg: "rgba(255,255,255,0.88)",
     legendText: "#18181b",
     plotShellClass:
-      "relative overflow-hidden rounded-xl border border-[color:color-mix(in_srgb,var(--dashboard-chart-cost-basis)_18%,var(--theme-border))] bg-[linear-gradient(165deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-end)_100%)] shadow-inner",
+      "relative overflow-hidden rounded-xl border border-[color:color-mix(in_srgb,var(--dashboard-chart-cost-basis)_18%,var(--theme-border))] bg-[linear-gradient(145deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-sheen)_34%,var(--dashboard-chart-surface-end)_70%,var(--dashboard-chart-surface-mid)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.72)]",
     gridLineClass: gridLight,
   };
 }

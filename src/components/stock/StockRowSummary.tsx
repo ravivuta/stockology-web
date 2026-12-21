@@ -30,14 +30,16 @@ type StockNewsItem = {
   publishedAt: Date;
 };
 
-const SUMMARY_SURFACE =
-  "bg-[linear-gradient(145deg,#e3f1fb_0%,#f7fbfe_36%,#cfe6f6_70%,#eaf5fc_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.86)] dark:bg-[linear-gradient(145deg,#0d1c2a_0%,#102433_46%,#08141e_100%)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.14)]";
+const SUMMARY_METAL =
+  "bg-[linear-gradient(145deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-sheen)_34%,var(--dashboard-chart-surface-end)_70%,var(--dashboard-chart-surface-mid)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.78),inset_0_-1px_0_rgba(74,122,164,0.16)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.16),inset_0_-1px_0_rgba(0,0,0,0.28)]";
+
+const SUMMARY_SURFACE = SUMMARY_METAL;
 
 const SUMMARY_PANE =
-  `${SUMMARY_SURFACE} rounded-xl border border-sky-200/90 dark:border-sky-300/20`;
+  `${SUMMARY_SURFACE} rounded-xl border border-sky-300/80 dark:border-sky-300/20`;
 
 const SUMMARY_CHART_PLOT =
-  "relative overflow-hidden rounded-xl border border-sky-200/90 bg-[linear-gradient(165deg,#f4faff_0%,#d7ebf8_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] dark:border-sky-300/20 dark:bg-[linear-gradient(165deg,#0d1c2a_0%,#08141e_100%)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.12)]";
+  `relative overflow-hidden rounded-xl border border-sky-300/80 ${SUMMARY_METAL} dark:border-sky-300/20`;
 
 export const stockRowSummarySurfaceClass = SUMMARY_SURFACE;
 
