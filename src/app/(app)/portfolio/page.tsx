@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
@@ -9,6 +10,7 @@ import { AddAssetButton } from "@/components/portfolio/AddAssetForm";
 import { PortfolioSimulateLink } from "@/components/nav/PortfolioSimulateLink";
 import { StockDetailModal } from "@/components/stock/StockDetailModal";
 import { ActionableFilterIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
+import { StockRowSummary } from "@/components/stock/StockRowSummary";
 import { SortableHeaderCell, type SortDirection } from "@/components/ui/SortableHeaderCell";
 import { formatCurrency, formatDecimal, formatPercent, formatWholeCurrency } from "@/lib/numberFormat";
 import { useOneYearChangePercents } from "@/hooks/useOneYearChangePercents";
@@ -157,6 +159,7 @@ export default function PortfolioPage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<string>("__all__");
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
+  const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(() => new Set());
 
   const shortlistedSymbols = useMemo(
     () =>
@@ -521,6 +524,7 @@ export default function PortfolioPage() {
         <div className="table-scroll-frame ui-hover-lift overflow-x-hidden rounded-2xl border border-border bg-elevated">
             <table className="w-full table-fixed text-xs sm:text-sm">
               <colgroup>
+                <col className="w-8" />
                 <col />
                 <col className="md:hidden" />
                 <col className="hidden md:table-column" />
@@ -539,6 +543,9 @@ export default function PortfolioPage() {
               </colgroup>
               <thead className="border-b border-zinc-400/70 bg-zinc-300 text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
                 <tr>
+                  <th scope="col" className="px-1 pb-2 pt-2.5 md:pt-3">
+                    <span className="sr-only">Expand</span>
+                  </th>
                   <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:px-2 md:pt-3" title="Green ticker is a holding shortlisted by risk and score. Blue ticker is a holding you pinned, or a holding you removed from the auto shortlist. Other holdings use the normal text color. Open a holding to see the heart. The heart is filled when you hold the name and an outline when you do not. A blue heart with no slash is pinned. A green heart with no slash is shortlisted by risk and score. A heart in the normal text color with a slash is not shortlisted. A blue heart with a slash is a holding you removed from the auto shortlist." />
                   <SortableHeaderCell label="Last / Chg" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 pb-2 pt-2.5 md:hidden" />
                   <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 pb-2 pt-3 md:table-cell" />
@@ -558,7 +565,7 @@ export default function PortfolioPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.flatMap((s) => {
+                {rows.flatMap((s, index) => {
                   const metrics = positionMetrics(s, lotsBySymbol[s.symbol]?.open, selectedAccount);
                   const value = metrics.value;
                   const costBasis = metrics.costBasis;
@@ -567,12 +574,35 @@ export default function PortfolioPage() {
                   const upside = analystTargetUpsidePct(s.lastPrice, selectedAnalystTarget(s).value);
                   const d = s.dailyChangePercent;
                   const yearPct = yearChangeBySymbol[s.symbol] ?? null;
+                  const expanded = expandedSymbols.has(s.symbol);
+                  const stripe = index % 2 === 0
+                    ? "bg-white/90 dark:bg-[#171c26]"
+                    : "bg-zinc-50/90 dark:bg-[#111827]";
                   return (
+                    <Fragment key={s.symbol}>
                     <tr
-                      key={s.symbol}
-                      className="cursor-pointer transition-colors duration-150 odd:bg-white/90 even:bg-zinc-50/90 hover:bg-muted/50 dark:odd:bg-[#171c26] dark:even:bg-[#111827] dark:hover:bg-white/[0.04]"
+                      className={`cursor-pointer transition-colors duration-150 hover:bg-muted/50 dark:hover:bg-white/[0.04] ${stripe}`}
                       onClick={() => setDetailSymbol(s.symbol)}
                     >
+                      <td className="px-1 py-2.5 align-middle md:py-3">
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          aria-label={expanded ? `Fold ${s.symbol}` : `Expand ${s.symbol}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setExpandedSymbols((current) => {
+                              const next = new Set(current);
+                              if (next.has(s.symbol)) next.delete(s.symbol);
+                              else next.add(s.symbol);
+                              return next;
+                            });
+                          }}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-subtle hover:text-foreground"
+                        >
+                          <ChevronRight className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-90" : ""}`} />
+                        </button>
+                      </td>
                       <td className="min-w-0 px-1 py-2.5 align-middle text-center md:px-2 md:py-3">
                         <div className="min-w-0">
                           <button
@@ -675,6 +705,24 @@ export default function PortfolioPage() {
                         )}
                       </td>
                     </tr>
+                    {expanded ? (
+                      <tr className={stripe}>
+                        <td colSpan={16} className="border-t border-border/60 p-0 dark:border-white/[0.06]">
+                          <StockRowSummary
+                            stock={s}
+                            yearPct={yearPct}
+                            holding={{
+                              quantity: metrics.quantity,
+                              averageCost: metrics.averageCost,
+                              costBasis,
+                              value,
+                            }}
+                            onOpenDetails={() => setDetailSymbol(s.symbol)}
+                          />
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   );
                 })}
               </tbody>

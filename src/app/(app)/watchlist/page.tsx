@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useMemo, useState } from "react";
+import { Fragment, useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { ShortlistHeart, shortlistHeartAppearance } from "@/components/stock/ShortlistHeart";
+import { StockRowSummary } from "@/components/stock/StockRowSummary";
 import { ActionableFilterIcon, HoldingsFilterBriefcaseIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
@@ -232,6 +234,7 @@ export default function WatchlistPage() {
 
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
+  const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(() => new Set());
   const [qualifiedPickerOpen, setQualifiedPickerOpen] = useState(false);
   const [qualifiedPickerMode, setQualifiedPickerMode] = useState<CandidatePickerMode>("stocks");
   const [loadingQualified, setLoadingQualified] = useState(false);
@@ -789,6 +792,7 @@ export default function WatchlistPage() {
       <div className="table-scroll-frame w-full overflow-x-hidden rounded-2xl border border-border bg-elevated">
         <table className="w-full table-fixed text-xs sm:text-sm">
           <colgroup>
+            <col className="w-8" />
             <col />
             <col className="md:hidden" />
             <col className="hidden md:table-column" />
@@ -806,6 +810,9 @@ export default function WatchlistPage() {
           </colgroup>
           <thead className="border-b border-zinc-400/70 bg-zinc-300 text-xs font-semibold uppercase tracking-wide text-subtle dark:border-zinc-600 dark:bg-zinc-700 [&_th]:bg-zinc-300 dark:[&_th]:bg-zinc-700">
             <tr>
+              <th scope="col" className="px-1 py-2.5 sm:py-3">
+                <span className="sr-only">Expand</span>
+              </th>
               <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green ticker is shortlisted by risk and score. Blue ticker is a name you pinned, or a name you removed from the auto shortlist. Other tickers use the normal text color. The heart is filled when you hold the name and an outline when you do not. A blue heart with no slash is pinned. A green heart with no slash is shortlisted by risk and score. A heart in the normal text color with a slash is not shortlisted. A blue heart with a slash is a name you removed from the auto shortlist." />
               <SortableHeaderCell
                 label="Last / Chg"
@@ -838,7 +845,7 @@ export default function WatchlistPage() {
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-subtle md:hidden">
+                <td colSpan={8} className="px-4 py-8 text-center text-subtle md:hidden">
                   {(shortlistFilter !== "" || holdingsFilter !== "") && assetFilter === "all" && !showActionable && query.trim().length === 0
                     ? "Nothing matches these filters."
                     : assetFilter !== "all" && !showActionable && shortlistFilter === "" && holdingsFilter === "" && query.trim().length === 0
@@ -849,7 +856,7 @@ export default function WatchlistPage() {
                     ? "No symbols match the current filters. Reset the asset, Actionable, shortlist, or holdings filter to see every tracked name."
                     : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
                 </td>
-                <td colSpan={14} className="hidden px-4 py-8 text-center text-subtle md:table-cell sm:px-5">
+                <td colSpan={15} className="hidden px-4 py-8 text-center text-subtle md:table-cell sm:px-5">
                   {(shortlistFilter !== "" || holdingsFilter !== "") && assetFilter === "all" && !showActionable && query.trim().length === 0
                     ? "Nothing matches these filters."
                     : assetFilter !== "all" && !showActionable && shortlistFilter === "" && holdingsFilter === "" && query.trim().length === 0
@@ -862,16 +869,39 @@ export default function WatchlistPage() {
                 </td>
               </tr>
             ) : (
-              rows.map((s) => {
+              rows.map((s, index) => {
                 const upside = analystTargetUpsidePct(s.lastPrice, selectedAnalystTarget(s).value);
                 const rating = s.analystAvg?.trim();
                 const yearPct = yearChangeBySymbol[s.symbol] ?? null;
+                const expanded = expandedSymbols.has(s.symbol);
+                const stripe = index % 2 === 0
+                  ? "bg-white/90 dark:bg-[#171c26]"
+                  : "bg-zinc-50/90 dark:bg-[#111827]";
                 return (
+                  <Fragment key={s.symbol}>
                   <tr
-                    key={s.symbol}
-                    className="cursor-pointer transition-colors duration-150 odd:bg-white/90 even:bg-zinc-50/90 hover:bg-muted/50 dark:odd:bg-[#171c26] dark:even:bg-[#111827] dark:hover:bg-white/[0.04]"
+                    className={`cursor-pointer transition-colors duration-150 hover:bg-muted/50 dark:hover:bg-white/[0.04] ${stripe}`}
                     onClick={() => setDetailSymbol(s.symbol)}
                   >
+                    <td className="px-1 py-2.5 align-middle sm:py-3">
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-label={expanded ? `Fold ${s.symbol}` : `Expand ${s.symbol}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setExpandedSymbols((current) => {
+                            const next = new Set(current);
+                            if (next.has(s.symbol)) next.delete(s.symbol);
+                            else next.add(s.symbol);
+                            return next;
+                          });
+                        }}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-subtle hover:text-foreground"
+                      >
+                        <ChevronRight className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-90" : ""}`} />
+                      </button>
+                    </td>
                     <td className="min-w-0 px-1.5 py-2.5 align-middle font-medium text-foreground sm:px-2 sm:py-3">
                       <button
                         type="button"
@@ -999,6 +1029,18 @@ export default function WatchlistPage() {
                       ) : null}
                     </td>
                   </tr>
+                  {expanded ? (
+                    <tr className={stripe}>
+                      <td colSpan={15} className="border-t border-border/60 p-0 dark:border-white/[0.06]">
+                        <StockRowSummary
+                          stock={s}
+                          yearPct={yearPct}
+                          onOpenDetails={() => setDetailSymbol(s.symbol)}
+                        />
+                      </td>
+                    </tr>
+                  ) : null}
+                  </Fragment>
                 );
               })
             )}
