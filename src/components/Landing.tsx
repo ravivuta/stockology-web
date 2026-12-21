@@ -78,7 +78,7 @@ function LandingMarketingTopChrome({
         aria-hidden
       />
       <header
-        className="pointer-events-auto border-b border-white/[0.05] bg-[#101219]/55 backdrop-blur-xl supports-[backdrop-filter]:bg-[#101219]/45"
+        className="pointer-events-auto border-b border-white/[0.05] bg-[#070b12]/55 backdrop-blur-xl supports-[backdrop-filter]:bg-[#070b12]/45"
         role="banner"
       >
         <div className="mx-auto flex h-10 max-w-6xl items-center justify-between gap-3 px-4 sm:h-11 sm:px-6">
@@ -175,7 +175,7 @@ export function Landing({ hasSession }: { hasSession: boolean }) {
 
           {/* Vignette: center readable; edges a touch lighter for flanking UI */}
           <div
-            className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-[#101219]/78 via-[#101219]/42 via-48% to-[#101219]/90"
+            className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-[#070b12]/78 via-[#070b12]/42 via-48% to-[#070b12]/90"
             aria-hidden
           />
           <div
@@ -208,7 +208,7 @@ export function Landing({ hasSession }: { hasSession: boolean }) {
                 </motion.h1>
 
                 <motion.div
-                  className="relative mx-auto mt-7 w-full max-w-xl rounded-2xl border border-white/[0.09] bg-[#1a1d28]/65 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_80px_-20px_rgba(10,12,18,0.65)] backdrop-blur-xl sm:mt-8 sm:p-6"
+                  className="relative mx-auto mt-7 w-full max-w-xl rounded-2xl border border-white/[0.09] bg-[#102033]/65 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_80px_-20px_rgba(10,12,18,0.65)] backdrop-blur-xl sm:mt-8 sm:p-6"
                   initial={reduce ? false : { opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.62, ease, delay: 0.12 }}
@@ -254,7 +254,7 @@ export function Landing({ hasSession }: { hasSession: boolean }) {
         {!reduce && (
           <section className="relative z-10 overflow-hidden border-y border-white/[0.04] bg-gradient-to-b from-[#0e1118]/95 via-[#0b0e15]/92 to-[#0a0d12]/95 py-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-[6px] sm:py-6">
             <div
-              className="pointer-events-none absolute inset-x-0 -top-14 h-14 bg-gradient-to-b from-[#101219] to-transparent opacity-90"
+              className="pointer-events-none absolute inset-x-0 -top-14 h-14 bg-gradient-to-b from-[#070b12] to-transparent opacity-90"
               aria-hidden
             />
             <div className="landing-marquee-atmosphere" aria-hidden />
@@ -282,7 +282,7 @@ export function Landing({ hasSession }: { hasSession: boolean }) {
         )}
 
         {/* ── Company overview ── quick entry point before the long product story */}
-        <section id="about-summary" className="relative z-10 border-b border-white/[0.05] bg-[#0d1018]/90 py-14 sm:py-20">
+        <section id="about-summary" className="relative z-10 border-b border-white/[0.05] bg-[#08131e]/90 py-14 sm:py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="grid gap-10 md:grid-cols-2 md:gap-16">
               <div>
@@ -573,7 +573,7 @@ export function Landing({ hasSession }: { hasSession: boolean }) {
       </div>
 
       {/* ── Site footer — outside scroll-lock root so it's always reachable ── */}
-      <footer className="border-t border-white/[0.06] bg-[#0b0d13] py-12">
+      <footer className="border-t border-white/[0.06] bg-[#050910] py-12">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="grid gap-8 sm:grid-cols-3">
             <div>

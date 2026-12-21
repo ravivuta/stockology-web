@@ -80,7 +80,7 @@ const accentGlow: Record<(typeof steps)[number]["accent"], string> = {
 
 /** Outcomes chart card chrome only — height follows the image. */
 const outcomesChartShell =
-  "relative w-full overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#080b10] leading-none shadow-[0_32px_100px_-40px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.04]";
+  "relative w-full overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#071018] leading-none shadow-[0_32px_100px_-40px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.04]";
 
 function StepShot({
   src,
@@ -113,7 +113,7 @@ function StepShot({
         aria-hidden
       />
       <motion.div
-        className="relative overflow-hidden rounded-[20px] border border-white/[0.09] bg-[#080b10] leading-none shadow-[0_28px_90px_-32px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-white/[0.05] will-change-transform"
+        className="relative overflow-hidden rounded-[20px] border border-white/[0.09] bg-[#071018] leading-none shadow-[0_28px_90px_-32px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.05)] ring-1 ring-white/[0.05] will-change-transform"
         whileHover={
           reduce
             ? undefined
@@ -294,7 +294,7 @@ export function LandingTutorialJourney({ reduce }: { reduce: boolean }) {
         <section className="relative overflow-hidden px-4 pb-28 pt-2 sm:px-6 md:pb-32">
           <div className="landing-seam-down opacity-80" aria-hidden />
           <div
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0a0d12]/40 via-[#080b10]/95 to-[#06080d]/98"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0a0d12]/40 via-[#071018]/95 to-[#06080d]/98"
             aria-hidden
           />
           <div className="landing-outcomes-veil" aria-hidden />

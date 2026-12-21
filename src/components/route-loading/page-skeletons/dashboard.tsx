@@ -18,7 +18,7 @@ export function DashboardPageSkeleton() {
       </div>
 
       <section className="dashboard-panel p-5 text-foreground sm:p-6">
-        <div className="flex w-full gap-1 rounded-full border border-white/50 bg-white/25 p-1 dark:border-white/15 dark:bg-white/[0.07]">
+        <div className="flex w-full gap-1 rounded-full border border-border bg-elevated/80 p-1 dark:border-white/15 dark:bg-white/[0.07]">
             <Sk className="h-9 flex-1 rounded-full" />
             <Sk className="h-9 flex-1 rounded-full" />
           </div>

@@ -266,7 +266,7 @@ export function LandingScrollStages({
   ] as const;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#101219]">
+    <div className="relative h-full w-full overflow-hidden bg-[#070b12]">
       <div
         className="pointer-events-none absolute inset-0 opacity-[0.14] [background-image:linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] [background-size:48px_48px]"
         aria-hidden
@@ -322,7 +322,7 @@ export function LandingScrollStages({
                 className="relative mx-auto w-full max-w-md [transform-style:preserve-3d] lg:mx-0 lg:ml-auto"
                 style={{ y: p0CardY, rotateX: p0CardTiltX }}
               >
-                <div className="rounded-[22px] border border-white/[0.09] bg-gradient-to-br from-zinc-900/90 via-zinc-900/95 to-[#1a1f2c]/96 p-5 shadow-[0_28px_70px_-32px_rgba(10,12,18,0.72),inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-6">
+                <div className="rounded-[22px] border border-white/[0.09] bg-gradient-to-br from-zinc-900/90 via-zinc-900/95 to-[#122436]/96 p-5 shadow-[0_28px_70px_-32px_rgba(10,12,18,0.72),inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-6">
                   <div className="flex items-center justify-between border-b border-white/[0.05] pb-3">
                     <span className="text-xs font-medium text-zinc-500">Live signal</span>
                     <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-emerald-200/85">
@@ -344,7 +344,7 @@ export function LandingScrollStages({
                     ].map((x, i) => (
                       <motion.div
                         key={x.k}
-                        className="rounded-xl border border-white/[0.06] bg-[#1a1d28]/55 px-2 py-2"
+                        className="rounded-xl border border-white/[0.06] bg-[#102033]/55 px-2 py-2"
                         style={{ y: p0StatY[i] }}
                       >
                         <p className="text-[9px] font-semibold uppercase tracking-wider text-zinc-500">{x.k}</p>
@@ -385,7 +385,7 @@ export function LandingScrollStages({
                   className="flex h-2.5 origin-left overflow-hidden rounded-full bg-zinc-900/90 p-px ring-1 ring-white/[0.05] will-change-transform sm:h-3"
                   style={{ scaleX: p1BarScaleX }}
                 >
-                  <div className="flex h-full w-full flex-1 overflow-hidden rounded-full bg-[#252831]/65">
+                  <div className="flex h-full w-full flex-1 overflow-hidden rounded-full bg-[#1a2c3e]/65">
                     {allocMeta.map((x) => (
                       <div
                         key={x.label}
@@ -401,7 +401,7 @@ export function LandingScrollStages({
                   {allocMeta.map((x) => (
                     <li
                       key={x.label}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#1a1d28]/50 px-2 py-0.5 text-[10px] text-zinc-300 sm:text-[11px]"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.07] bg-[#102033]/50 px-2 py-0.5 text-[10px] text-zinc-300 sm:text-[11px]"
                     >
                       <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", x.c)} aria-hidden />
                       <span className="font-medium text-zinc-200">{x.label}</span>
@@ -487,7 +487,7 @@ export function LandingScrollStages({
                       <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-zinc-500 min-[1100px]:text-[10px]">Search</p>
                       <div className="relative mt-1 min-[1100px]:mt-2">
                         <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-zinc-600 min-[1100px]:left-2.5 min-[1100px]:h-3.5 min-[1100px]:w-3.5" aria-hidden />
-                        <div className="w-full rounded-lg border border-white/10 bg-[#1a1d28]/55 py-2 pl-7 pr-2 text-left text-[10px] text-zinc-500 min-[1100px]:rounded-xl min-[1100px]:py-2.5 min-[1100px]:pl-9 min-[1100px]:text-xs">
+                        <div className="w-full rounded-lg border border-white/10 bg-[#102033]/55 py-2 pl-7 pr-2 text-left text-[10px] text-zinc-500 min-[1100px]:rounded-xl min-[1100px]:py-2.5 min-[1100px]:pl-9 min-[1100px]:text-xs">
                           Symbol, headline…
                         </div>
                       </div>
@@ -514,7 +514,7 @@ export function LandingScrollStages({
                             >
                               {n.sym === "MACRO" ? "Macro" : n.sym}
                             </span>
-                            <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#1a1d28]/55 px-2 py-0.5 text-[10px] font-medium text-zinc-300">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#102033]/55 px-2 py-0.5 text-[10px] font-medium text-zinc-300">
                               <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", sentimentDotClass(n.tone))} aria-hidden />
                               {tourSentimentLabel(n.tone)}
                             </span>
@@ -551,7 +551,7 @@ export function LandingScrollStages({
           </motion.div>
         </div>
 
-        <div className="relative z-20 shrink-0 space-y-2 border-t border-white/[0.05] bg-gradient-to-t from-[#101219] via-[#101219]/98 to-transparent pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] pt-3 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))]">
+        <div className="relative z-20 shrink-0 space-y-2 border-t border-white/[0.05] bg-gradient-to-t from-[#070b12] via-[#070b12]/98 to-transparent pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] pt-3 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))]">
           <NarrativeProgressChrome p={p} />
           <p className="mx-auto max-w-md px-2 text-center text-[9px] leading-snug text-zinc-600 sm:px-3 sm:text-[10px]">
             {interactionHint === "scroll"

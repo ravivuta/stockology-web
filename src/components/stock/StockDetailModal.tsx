@@ -27,7 +27,7 @@ export function StockDetailModal({ symbol, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="absolute right-3 top-3 z-10 rounded-full border border-border/80 bg-elevated/95 p-2 text-subtle shadow-sm backdrop-blur hover:border-border hover:text-foreground dark:border-white/[0.08] dark:bg-[#11161f]/95 dark:hover:border-white/[0.12] sm:right-4 sm:top-4"
+            className="absolute right-3 top-3 z-10 rounded-full border border-border/80 bg-elevated/95 p-2 text-subtle shadow-sm backdrop-blur hover:border-border hover:text-foreground dark:border-white/[0.08] dark:bg-[#101a27]/95 dark:hover:border-white/[0.12] sm:right-4 sm:top-4"
             aria-label="Close stock details"
           >
             <X className="h-5 w-5" />

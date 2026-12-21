@@ -13,7 +13,7 @@
    * `text-yale`, `bg-cerulean`, etc. resolve to a cohesive UI without renaming every class.
    */
   --palette-yale: #18181b;
-  --palette-alice: #f4f7fb;
+  --palette-alice: #c5d9ea;
   --palette-cerulean: #15803d;
   --palette-baby: #86efac;
   --palette-battleship: #71717a;
@@ -24,19 +24,19 @@
   --theme-primary-foreground: #ffffff;
   --theme-accent: #22c55e;
   --theme-neutral: var(--palette-battleship);
-  --theme-background: #f4f7fb;
-  --theme-foreground: #18181b;
-  --theme-text-secondary: #52525b;
-  --theme-surface: #e8f0f7;
-  --theme-surface-elevated: #fbfdff;
-  --theme-muted: #e3eef6;
-  --theme-border: #d3e2ee;
-  --theme-border-subtle: #eef4f9;
-  --theme-table-header: #d7e8f5;
-  --theme-table-header-border: #b7d0e4;
-  --theme-row: #fbfdff;
-  --theme-row-alt: #f1f7fc;
-  --theme-row-hover: #e4f0f9;
+  --theme-background: #c5d9ea;
+  --theme-foreground: #14202c;
+  --theme-text-secondary: #3d5163;
+  --theme-surface: #b7d0e3;
+  --theme-surface-elevated: #d5e6f2;
+  --theme-muted: #bdd4e6;
+  --theme-border: #8eb4ce;
+  --theme-border-subtle: #b7d0e3;
+  --theme-table-header: #8fb6d0;
+  --theme-table-header-border: #739fbe;
+  --theme-row: #cfe3f0;
+  --theme-row-alt: #c0d8e9;
+  --theme-row-hover: #aecde2;
   --theme-ring-focus: color-mix(in srgb, var(--theme-primary) 45%, transparent);
   --theme-error: #dc2626;
   --theme-error-bg: color-mix(in srgb, var(--theme-error) 10%, var(--theme-background));
@@ -47,10 +47,10 @@
     0 1px 0 color-mix(in srgb, var(--theme-foreground) 8%, transparent),
     0 12px 32px -10px color-mix(in srgb, var(--theme-foreground) 18%, transparent);
 
-  --dashboard-chart-surface-start: #9fc4de;
-  --dashboard-chart-surface-sheen: #b4d2e6;
-  --dashboard-chart-surface-end: #86b3d1;
-  --dashboard-chart-surface-mid: #a6c9e1;
+  --dashboard-chart-surface-start: #8aafd0;
+  --dashboard-chart-surface-sheen: #96b9d6;
+  --dashboard-chart-surface-end: #7aa6c4;
+  --dashboard-chart-surface-mid: #8eb4d2;
   --dashboard-chart-tooltip-border: #3a7ca5;
   --dashboard-chart-center-text: #da8800;
   --dashboard-chart-center-value: #000000;
@@ -75,7 +75,7 @@
 }
 
 .dark {
-  /* Neutrals aligned with marketing: `LandingAmbientBackground`, tour `#101219`, section `#0f1219` */
+  /* Neutrals aligned with marketing: `LandingAmbientBackground`, tour `#070b12`, section `#08111a` */
   --palette-yale: #fafafa;
   --palette-alice: #070b12;
   --palette-cerulean: #4ade80;
@@ -111,10 +111,10 @@
     0 16px 48px -12px rgba(0, 0, 0, 0.72),
     0 0 0 1px color-mix(in srgb, var(--theme-primary) 12%, transparent);
 
-  --dashboard-chart-surface-start: #0d1c2a;
-  --dashboard-chart-surface-sheen: #102433;
-  --dashboard-chart-surface-end: #08141e;
-  --dashboard-chart-surface-mid: #0a1824;
+  --dashboard-chart-surface-start: #0e2030;
+  --dashboard-chart-surface-sheen: #122838;
+  --dashboard-chart-surface-end: #0a1824;
+  --dashboard-chart-surface-mid: #0f2434;
   --dashboard-chart-tooltip-border: #66abf5;
   --dashboard-chart-center-text: #facc15;
   --dashboard-chart-center-value: #ffffff;
@@ -139,12 +139,22 @@
 }
 
 body {
-  background: var(--theme-background);
+  background-color: var(--theme-background);
+  background-image:
+    radial-gradient(ellipse 90% 55% at 50% -12%, rgba(180, 210, 230, 0.22), transparent 58%),
+    linear-gradient(180deg, #c9dced 0%, #bdd4e6 48%, #b0cbe0 100%);
+  background-attachment: fixed;
   color: var(--theme-foreground);
-  letter-spacing: -0.07em;
+  letter-spacing: -0.04em;
   transition:
     background-color 220ms ease,
     color 220ms ease;
+}
+
+.dark body {
+  background-image:
+    radial-gradient(ellipse 80% 48% at 50% -10%, rgba(102, 171, 245, 0.08), transparent 56%),
+    linear-gradient(180deg, #0a1420 0%, #070b12 52%, #050910 100%);
 }
 
 /* Form values stay dark on a light field. The class lives outside Tailwind's scan
@@ -308,20 +318,61 @@ body {
 }
 
 .app-sidebar {
-  background: linear-gradient(180deg, #eef5fb 0%, #e4eef7 100%);
+  background:
+    linear-gradient(180deg, rgba(180, 210, 230, 0.28) 0%, transparent 24%),
+    linear-gradient(180deg, #c5d9ea 0%, #b3cde0 58%, #a3c3d8 100%);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.18);
 }
 
 .dark .app-sidebar {
-  background: linear-gradient(180deg, #0a121c 0%, #081018 100%);
+  background:
+    linear-gradient(180deg, rgba(148, 196, 230, 0.08) 0%, transparent 26%),
+    linear-gradient(180deg, #0c1824 0%, #081018 100%);
+  box-shadow: inset -1px 0 0 rgba(148, 196, 230, 0.08);
+}
+
+.bg-elevated,
+.dashboard-panel {
+  background-color: var(--theme-surface-elevated);
+  background-image:
+    linear-gradient(180deg, rgba(180, 210, 230, 0.28) 0%, rgba(180, 210, 230, 0) 28%),
+    linear-gradient(155deg, #d5e6f2 0%, #c9dced 52%, #b9d2e4 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(214, 232, 244, 0.45),
+    var(--theme-shadow-card);
+}
+
+.dark .bg-elevated,
+.dark .dashboard-panel {
+  background-color: var(--theme-surface-elevated);
+  background-image:
+    linear-gradient(180deg, rgba(148, 196, 230, 0.1) 0%, transparent 28%),
+    linear-gradient(155deg, #142838 0%, #101a27 52%, #0d1c2a 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(148, 196, 230, 0.12),
+    var(--theme-shadow-card);
+}
+
+.dark [class*="dark:bg-white"] {
+  background-color: color-mix(in srgb, var(--theme-muted) 78%, var(--theme-surface-elevated));
+  background-image: none;
 }
 
 .table-head-surface {
   border-color: var(--theme-table-header-border);
-  background: var(--theme-table-header);
+  background:
+    linear-gradient(180deg, rgba(214, 232, 244, 0.28) 0%, transparent 42%),
+    linear-gradient(180deg, #9fc4dc 0%, #8fb6d0 100%);
 }
 
 .table-head-surface th {
-  background: var(--theme-table-header);
+  background: transparent;
+}
+
+.dark .table-head-surface {
+  background:
+    linear-gradient(180deg, rgba(148, 196, 230, 0.08) 0%, transparent 42%),
+    linear-gradient(180deg, #163044 0%, #132433 100%);
 }
 
 .table-row {
@@ -717,8 +768,6 @@ body {
   border-radius: 0.75rem;
   border-width: 1px;
   border-color: var(--theme-border);
-  background: var(--theme-surface-elevated);
-  box-shadow: var(--theme-shadow-card);
   transition:
     box-shadow 280ms ease,
     border-color 200ms ease,
@@ -727,8 +776,6 @@ body {
 
 .dark .dashboard-panel {
   border-color: var(--theme-border);
-  background: var(--theme-surface-elevated);
-  box-shadow: var(--theme-shadow-card);
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {

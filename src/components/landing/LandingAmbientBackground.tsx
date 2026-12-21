@@ -12,11 +12,11 @@ export function LandingAmbientBackground() {
         style={{
           background: `linear-gradient(
             168deg,
-            #161a22 0%,
-            #12151c 18%,
-            #0f1218 42%,
-            #0c0f15 68%,
-            #0a0c12 100%
+            #101c2a 0%,
+            #0c1622 18%,
+            #0a121c 42%,
+            #081018 68%,
+            #060a10 100%
           )`,
         }}
       />

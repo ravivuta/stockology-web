@@ -67,7 +67,7 @@ function StrategyAdaptPreviewCard({ className, tourDense }: { className?: string
     return (
       <div
         className={cn(
-          "relative overflow-hidden rounded-2xl border border-white/[0.09] bg-gradient-to-br from-zinc-900/95 via-zinc-900/98 to-[#1a1f2c] shadow-[0_20px_50px_-36px_rgba(10,12,18,0.72),inset_0_1px_0_rgba(255,255,255,0.05)]",
+          "relative overflow-hidden rounded-2xl border border-white/[0.09] bg-gradient-to-br from-zinc-900/95 via-zinc-900/98 to-[#122436] shadow-[0_20px_50px_-36px_rgba(10,12,18,0.72),inset_0_1px_0_rgba(255,255,255,0.05)]",
           className
         )}
       >
@@ -119,7 +119,7 @@ function StrategyAdaptPreviewCard({ className, tourDense }: { className?: string
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-br from-zinc-900/95 via-zinc-900/98 to-[#1a1f2c] shadow-[0_32px_90px_-40px_rgba(10,12,18,0.75),inset_0_1px_0_rgba(255,255,255,0.05)]",
+        "relative overflow-hidden rounded-3xl border border-white/[0.09] bg-gradient-to-br from-zinc-900/95 via-zinc-900/98 to-[#122436] shadow-[0_32px_90px_-40px_rgba(10,12,18,0.75),inset_0_1px_0_rgba(255,255,255,0.05)]",
         className
       )}
     >
@@ -159,7 +159,7 @@ function StrategyAdaptPreviewCard({ className, tourDense }: { className?: string
         <div className="mt-4 flex flex-col items-stretch gap-2 sm:flex-row sm:items-stretch sm:justify-between sm:gap-2" aria-hidden>
           {flowNodes.map((n, i) => (
             <Fragment key={n.label}>
-              <div className="min-w-0 flex-1 rounded-2xl border border-white/[0.08] bg-[#1a1d28]/55 px-3 py-2.5 text-left sm:px-3.5">
+              <div className="min-w-0 flex-1 rounded-2xl border border-white/[0.08] bg-[#102033]/55 px-3 py-2.5 text-left sm:px-3.5">
                 <p className="text-xs font-semibold text-zinc-100">{n.label}</p>
                 <p className="mt-0.5 text-[10px] leading-snug text-zinc-500">{n.sub}</p>
               </div>
@@ -241,7 +241,7 @@ function TimelineSteps({
             >
               {!compact && (
                 <span
-                  className="absolute -left-1 top-1/2 hidden h-2.5 w-2.5 -translate-y-1/2 rounded-full border-2 border-[#101219] bg-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.45)] sm:block sm:-left-[0.05rem]"
+                  className="absolute -left-1 top-1/2 hidden h-2.5 w-2.5 -translate-y-1/2 rounded-full border-2 border-[#070b12] bg-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.45)] sm:block sm:-left-[0.05rem]"
                   aria-hidden
                 />
               )}

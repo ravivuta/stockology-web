@@ -1492,7 +1492,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               type="button"
               onClick={onClose}
               className={cn(
-                "rounded-xl border border-transparent bg-transparent text-subtle hover:border-border/80 hover:bg-white/55 hover:text-foreground dark:hover:border-white/[0.08] dark:hover:bg-white/[0.06]",
+                "rounded-xl border border-transparent bg-transparent text-subtle hover:border-border/80 hover:bg-elevated hover:text-foreground dark:hover:border-white/[0.08] dark:hover:bg-white/[0.06]",
                 dense ? "p-1.5" : "p-2.5"
               )}
               aria-label="Close stock details"
@@ -1753,7 +1753,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                       type="button"
                       onClick={() => setStrategyOpen(true)}
                       className={cn(
-                          "ui-hover-pop inline-flex items-center gap-1.5 border border-white/45 bg-white/75 font-semibold text-foreground shadow-sm backdrop-blur-lg dark:border-white/10 dark:bg-white/[0.06] sm:gap-2",
+                          "ui-hover-pop inline-flex items-center gap-1.5 border border-border bg-elevated font-semibold text-foreground shadow-sm backdrop-blur-lg dark:border-white/10 dark:bg-white/[0.06] sm:gap-2",
                           dense ? "rounded-lg px-2 py-1 text-[10px]" : "rounded-lg px-2.5 py-1.5 text-xs"
                         )}
                         aria-label="Strategy"
@@ -1963,7 +1963,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
           <button
             type="button"
             onClick={() => setTradeModalOpen(false)}
-            className="rounded-lg border border-transparent p-2 text-subtle hover:border-border/80 hover:bg-white/55 hover:text-foreground dark:hover:border-white/[0.08] dark:hover:bg-white/[0.06]"
+            className="rounded-lg border border-transparent p-2 text-subtle hover:border-border/80 hover:bg-elevated hover:text-foreground dark:hover:border-white/[0.08] dark:hover:bg-white/[0.06]"
             aria-label="Close trade dialog"
           >
             <X className="h-4 w-4" />

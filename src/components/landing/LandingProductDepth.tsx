@@ -283,7 +283,7 @@ function SectionRecommendations({ reduce }: { reduce: boolean }) {
             />
 
             <motion.div
-              className="relative mx-auto max-w-md rounded-[26px] border border-white/[0.09] bg-gradient-to-br from-zinc-900/90 via-zinc-900/95 to-[#1a1f2c]/96 p-6 shadow-[0_32px_80px_-36px_rgba(10,12,18,0.72),inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-[2px] sm:p-7 lg:mx-0 lg:ml-auto"
+              className="relative mx-auto max-w-md rounded-[26px] border border-white/[0.09] bg-gradient-to-br from-zinc-900/90 via-zinc-900/95 to-[#122436]/96 p-6 shadow-[0_32px_80px_-36px_rgba(10,12,18,0.72),inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-[2px] sm:p-7 lg:mx-0 lg:ml-auto"
               style={
                 reduce
                   ? undefined
@@ -310,7 +310,7 @@ function SectionRecommendations({ reduce }: { reduce: boolean }) {
                 {metrics.map((x) => (
                   <div
                     key={x.k}
-                    className="rounded-xl border border-white/[0.06] bg-[#1a1d28]/55 px-2.5 py-2.5 text-left"
+                    className="rounded-xl border border-white/[0.06] bg-[#102033]/55 px-2.5 py-2.5 text-left"
                   >
                     <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-500">{x.k}</p>
                     <p className="mt-1 text-sm font-semibold tabular-nums text-white">{x.v}</p>
@@ -385,7 +385,7 @@ function SectionAllocation({ reduce }: { reduce: boolean }) {
             <div>
               <p className="mb-3 text-center text-[13px] font-medium text-zinc-500 lg:text-left">By sleeve</p>
               <div className="flex h-[14px] overflow-hidden rounded-full bg-zinc-900/90 p-[3px] ring-1 ring-white/[0.05]">
-                <div className="flex h-full flex-1 overflow-hidden rounded-full bg-[#252831]/65">
+                <div className="flex h-full flex-1 overflow-hidden rounded-full bg-[#1a2c3e]/65">
                   {allocMeta.map((x, i) => (
                     <div
                       key={x.label}
@@ -414,7 +414,7 @@ function SectionAllocation({ reduce }: { reduce: boolean }) {
                             y: chipYs[i] ?? chipY0,
                           }
                     }
-                    className="inline-flex items-center gap-2 rounded-full border border-white/[0.07] bg-[#1a1d28]/50 px-3 py-1.5 text-xs text-zinc-300"
+                    className="inline-flex items-center gap-2 rounded-full border border-white/[0.07] bg-[#102033]/50 px-3 py-1.5 text-xs text-zinc-300"
                   >
                     <span className={`h-2 w-2 shrink-0 rounded-full ${x.c} shadow-[0_0_10px_-2px_rgba(255,255,255,0.2)]`} aria-hidden />
                     <span className="font-medium text-zinc-200">{x.label}</span>
@@ -538,7 +538,7 @@ function LandingNewsPreviewCard({
         >
           {isMacro ? "Macro" : symbol}
         </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#1a1d28]/55 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#102033]/55 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
           <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", sentimentDotClass(sentiment))} aria-hidden />
           {tone}
         </span>
@@ -895,7 +895,7 @@ export function LandingProductDepth({
     <div className="relative border-t border-white/[0.03]">
       {/* One slow vertical wash so child sections read as one surface (no per-section color blocks). */}
       <div
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,#0f1219_0%,#12151e_18%,#151a24_38%,#151a24_62%,#12151e_82%,#0f1219_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,#08111a_0%,#0a1420_18%,#0e1a28_38%,#0e1a28_62%,#0a1420_82%,#08111a_100%)]"
         aria-hidden
       />
       <div

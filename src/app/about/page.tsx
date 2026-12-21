@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-[#101219] text-zinc-100">
-      <header className="border-b border-white/[0.06] bg-[#101219]/90 backdrop-blur-xl">
+    <div className="min-h-screen bg-[#070b12] text-zinc-100">
+      <header className="border-b border-white/[0.06] bg-[#070b12]/90 backdrop-blur-xl">
         <div className="mx-auto flex h-12 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2 no-underline">
             <span className="text-base font-semibold text-white">

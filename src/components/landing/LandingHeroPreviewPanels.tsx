@@ -405,7 +405,7 @@ export function LandingHeroPreviewHoldingsTargetsSection() {
           {holdings.map((h, i) => (
             <motion.li
               key={h.sym}
-              className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.05] bg-[#1a1d28]/55 px-2.5 py-1.5"
+              className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.05] bg-[#102033]/55 px-2.5 py-1.5"
               initial={reduce ? false : { opacity: 0, x: 10 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.4, ease: chartEase, delay: reduce ? 0 : 0.08 + i * 0.07 }}

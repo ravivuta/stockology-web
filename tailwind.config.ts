@@ -40,14 +40,14 @@ export default {
         "neutral-light": "var(--theme-background)",
         error: "var(--theme-error)",
         "error-bg": "var(--theme-error-bg)",
-        /* Marketing + app dark theme — same tokens as `globals.css` `.dark` / scroll tour `#101219` */
+        /* Marketing + app dark theme — same tokens as `globals.css` `.dark` / scroll tour `#070b12` */
         landing: {
-          void: "#0a0c12",
-          deep: "#0f1219",
-          surface: "#101219",
-          raised: "#151a24",
-          card: "#1a1f2c",
-          border: "#2a3140",
+          void: "#060a10",
+          deep: "#08111a",
+          surface: "#070b12",
+          raised: "#0e1a28",
+          card: "#122436",
+          border: "#24384c",
           line: "#3f3f46",
           fg: "#fafafa",
           muted: "#a1a1aa",
@@ -69,8 +69,8 @@ export default {
       },
       fontSize: {
         /* Slightly roomier than Tailwind defaults — tiny copy was too tight with global -0.07em body tracking. */
-        xs: ["0.75rem", { lineHeight: "1.1875rem", letterSpacing: "-0.03em" }],
-        sm: ["0.875rem", { lineHeight: "1.4rem", letterSpacing: "-0.055em" }],
+        xs: ["0.75rem", { lineHeight: "1.2rem", letterSpacing: "-0.02em" }],
+        sm: ["0.875rem", { lineHeight: "1.4rem", letterSpacing: "-0.03em" }],
       },
       keyframes: {
         "landing-marquee-l": {

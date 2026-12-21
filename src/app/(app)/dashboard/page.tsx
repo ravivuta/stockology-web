@@ -72,7 +72,7 @@ function SummaryStackedTrack({
   return (
     <div className="flex items-center gap-1.5">
       <span className="w-[5.75rem] shrink-0 text-[9px] font-semibold leading-tight text-subtle">{label}</span>
-      <div className="flex h-3 min-w-0 flex-1 overflow-hidden rounded-[3px] bg-white/20 dark:bg-white/10">
+      <div className="flex h-3 min-w-0 flex-1 overflow-hidden rounded-[3px] bg-muted/80 dark:bg-muted">
         {items.map((item) => {
           const widthPct = Math.max(0, item[percentKey]) * scale;
           if (widthPct < 0.1) return null;
@@ -522,7 +522,7 @@ export default function DashboardPage() {
       >
         <div className="flex items-center gap-3">
           <div
-              className="flex w-full gap-1 rounded-full border border-white/50 bg-white/25 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] backdrop-blur-xl dark:border-white/15 dark:bg-white/[0.07] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+              className="flex w-full gap-1 rounded-full border border-border bg-elevated/80 p-1 shadow-[inset_0_1px_0_rgba(180,210,230,0.35)] backdrop-blur-xl dark:border-border dark:bg-muted/70 dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.12)]"
               role="tablist"
               aria-label="Portfolio section"
             >
@@ -540,8 +540,8 @@ export default function DashboardPage() {
                   onClick={() => setSummaryTab(tab.id)}
                   className={
                     summaryTab === tab.id
-                      ? "flex-1 rounded-full border border-white/70 bg-white/60 px-4 py-2 text-sm font-semibold text-foreground shadow-[0_6px_18px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-md dark:border-white/25 dark:bg-white/15 dark:shadow-[0_8px_20px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.22)]"
-                      : "flex-1 rounded-full px-4 py-2 text-sm font-semibold text-subtle transition-colors hover:bg-white/25 hover:text-foreground dark:hover:bg-white/10"
+                      ? "flex-1 rounded-full border border-border bg-elevated px-4 py-2 text-sm font-semibold text-foreground shadow-[0_6px_18px_rgba(20,40,60,0.1),inset_0_1px_0_rgba(180,210,230,0.4)] backdrop-blur-md dark:border-border dark:bg-muted dark:shadow-[0_8px_20px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(148,196,230,0.14)]"
+                      : "flex-1 rounded-full px-4 py-2 text-sm font-semibold text-subtle transition-colors hover:bg-elevated/80 hover:text-foreground dark:hover:bg-muted/80"
                   }
                 >
                   {tab.label}
@@ -576,7 +576,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setCashEditorOpen(true)}
-                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-white/50 hover:text-foreground dark:hover:bg-white/10"
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-elevated hover:text-foreground dark:hover:bg-muted"
                 aria-label="Edit cash"
                 title="Edit cash"
               >
@@ -596,7 +596,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setFixedIncomeEditorOpen(true)}
-                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-white/50 hover:text-foreground dark:hover:bg-white/10"
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-elevated hover:text-foreground dark:hover:bg-muted"
                 aria-label="Edit bonds and CDs"
                 title="Edit bonds and CDs"
               >
@@ -746,7 +746,7 @@ export default function DashboardPage() {
           </div>
         </div>
         {summaryComparisonSegments.length > 0 ? (
-          <div className="-mx-3 mt-4 w-[calc(100%+1.5rem)] rounded-lg bg-white/32 px-1.5 py-2 dark:bg-white/[0.045] sm:-mx-0 sm:w-full">
+          <div className="-mx-3 mt-4 w-[calc(100%+1.5rem)] rounded-lg bg-elevated/80 px-1.5 py-2 dark:bg-muted/70 sm:-mx-0 sm:w-full">
             <p className="text-xs font-semibold text-foreground">
               Allocation vs target
             </p>
