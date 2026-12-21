@@ -52,7 +52,7 @@ const SECTIONS: Section[] = [
   {
     category: "stock-detail",
     title: "Stock Detail Tabs",
-    body: "Tap any stock card to view detailed information in 4 organized tabs: Recommendation (current action and analysis), Snapshot (price and market data), Holdings (position details and trade recording), Strategy (read-only parameters that can only be updated via optimization). On the web, Portfolio and Watchlist rows start folded. Expand a row to see the price chart with its range options, holding information, and latest news. Tap the ticker to open the full stock detail.",
+    body: "Tap any stock card to view detailed information in 4 organized tabs: Recommendation (current action and analysis), Snapshot (price and market data), Holdings (position details and trade recording), Strategy (read-only parameters that can only be updated via optimization). On the web, Portfolio and Watchlist rows start folded. Expand a row to see the price chart with its range options, the recommendation comment under the chart, holding information, and latest news. Tap the ticker to open the full stock detail.",
   },
   {
     category: "portfolio",

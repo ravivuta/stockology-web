@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSupabaseStockHistory } from "@/hooks/useSupabaseStockHistory";
 import { formatNewsRelativeDate, parseNewsPublishedAt, sentimentDotClass, type NewsSourceRow } from "@/lib/news-feed";
 import { formatCurrency, formatNumberMax2, formatSignedCurrency } from "@/lib/numberFormat";
+import { recommendationActionDisplay } from "@/lib/recommendation";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
 import { safeHttpUrlForHref } from "@/lib/safe-external-url";
 import { appendOrReplaceIntradayPricePoint } from "@/lib/stock-chart";
@@ -106,6 +107,12 @@ export function StockRowSummary({
   const gainPct = position && position.costBasis > 0 && gain != null ? (gain / position.costBasis) * 100 : null;
   const chartAverageCost =
     position && position.averageCost > 0 ? position.averageCost : stock.quantity > 0 && stock.averageCost > 0 ? stock.averageCost : null;
+  const rec = stock.recommendation;
+  const recComment = rec?.comments?.trim()
+    ? rec.comments.trim()
+    : stock.excludeFromShortlist
+      ? "Excluded from the shortlist, so no recommendation is generated."
+      : "No current recommendation.";
 
   const [newsItems, setNewsItems] = useState<StockNewsItem[]>([]);
   const [newsLoading, setNewsLoading] = useState(true);
@@ -157,6 +164,17 @@ export function StockRowSummary({
             error={histError}
             compact
           />
+          <div className="mt-2 border-t border-sky-200/70 px-1 pt-2 dark:border-sky-300/15">
+            <div className="mb-1 flex items-center gap-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle">Recommendation</h3>
+              {rec ? (
+                <span className="text-[11px] font-bold uppercase tracking-wide text-foreground">
+                  {recommendationActionDisplay(rec.action)}
+                </span>
+              ) : null}
+            </div>
+            <p className="text-xs leading-snug text-foreground sm:text-sm">{recComment}</p>
+          </div>
         </section>
 
         <div className="min-w-0 space-y-3">
