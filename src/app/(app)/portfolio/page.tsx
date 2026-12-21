@@ -8,6 +8,7 @@ import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
 import { AddAssetButton } from "@/components/portfolio/AddAssetForm";
 import { PortfolioSimulateLink } from "@/components/nav/PortfolioSimulateLink";
 import { StockDetailModal } from "@/components/stock/StockDetailModal";
+import { ActionableFilterIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
 import { SortableHeaderCell, type SortDirection } from "@/components/ui/SortableHeaderCell";
 import { formatCurrency, formatDecimal, formatPercent, formatWholeCurrency } from "@/lib/numberFormat";
 import { useOneYearChangePercents } from "@/hooks/useOneYearChangePercents";
@@ -116,7 +117,7 @@ function upsideTextClass(upside: number | null | undefined): string {
 }
 
 function filterChipClass(active: boolean, tone: "green" | "gold") {
-  const base = "no-ui-hover inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-tight";
+  const base = "no-ui-hover inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-tight";
   if (!active) return `${base} border-border bg-background text-foreground`;
   if (tone === "green") return `${base} border-transparent bg-emerald-500/90 text-white`;
   return `${base} border-transparent bg-[#f3c74a] text-black`;
@@ -448,6 +449,7 @@ export default function PortfolioPage() {
               className={filterChipClass(showActionable, "green")}
               aria-pressed={showActionable}
             >
+              <ActionableFilterIcon active={showActionable} />
               Actionable
             </button>
             <div className="relative">
@@ -478,6 +480,10 @@ export default function PortfolioPage() {
                     : "Showing all holdings. Tap to show shortlisted holdings, including pins."
               }
             >
+              <ShortlistFilterHeartIcon
+                active={heartFilter !== ""}
+                notShortlisted={heartFilter === "outside"}
+              />
               {heartFilter === "shortlisted" ? "Shortlisted" : heartFilter === "outside" ? "Not shortlisted" : "All holdings"}
             </button>
             </div>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
 import { ShortlistHeart, shortlistHeartAppearance } from "@/components/stock/ShortlistHeart";
+import { ActionableFilterIcon, HoldingsFilterBriefcaseIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
 import { createClient } from "@/lib/supabase/client";
 import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -113,7 +114,7 @@ function analystRatingTextClass(value: string | null | undefined): string {
 }
 
 function filterChipClass(active: boolean, tone: "green" | "gold") {
-  const base = "no-ui-hover inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-tight";
+  const base = "no-ui-hover inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-tight";
   if (!active) return `${base} border-border bg-background text-foreground`;
   if (tone === "green") return `${base} border-transparent bg-emerald-500/90 text-black`;
   return `${base} border-transparent bg-[#f3c74a] text-black`;
@@ -623,6 +624,7 @@ export default function WatchlistPage() {
             className={filterChipClass(showActionable, "green")}
             aria-pressed={showActionable}
           >
+            <ActionableFilterIcon active={showActionable} />
             Actionable
           </button>
           <div className="relative">
@@ -654,6 +656,10 @@ export default function WatchlistPage() {
                     : "Showing all stocks. Tap to show shortlisted names, including pins."
               }
             >
+              <ShortlistFilterHeartIcon
+                active={shortlistFilter !== ""}
+                notShortlisted={shortlistFilter === "out"}
+              />
               {shortlistFilter === "in" ? "Shortlisted" : shortlistFilter === "out" ? "Not shortlisted" : "All stocks"}
             </button>
           </div>
@@ -684,6 +690,7 @@ export default function WatchlistPage() {
                     : "Showing all names. Tap to show holdings only."
               }
             >
+              <HoldingsFilterBriefcaseIcon filter={holdingsFilter} />
               {holdingsFilter === "held" ? "Holdings" : holdingsFilter === "unheld" ? "Not holdings" : "All names"}
             </button>
           </div>
