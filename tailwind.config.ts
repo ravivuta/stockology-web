@@ -63,6 +63,12 @@ export default {
         sans: ["var(--font-ibm-plex-sans)", "system-ui", "sans-serif"],
         mono: ["var(--font-geist-mono)", "monospace"],
       },
+      fontWeight: {
+        normal: "600",
+        medium: "600",
+        semibold: "700",
+        bold: "700",
+      },
       letterSpacing: {
         /* Brand: IBM Plex Sans at -7% (em tracks font size) */
         brand: "-0.07em",
