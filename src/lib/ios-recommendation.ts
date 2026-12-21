@@ -86,7 +86,8 @@ export function selectedAnalystTarget(
   stock: Pick<
     IosStockInput,
     | "isETF"
-    | "score"
+    | "analystAvg"
+    | "moatScore"
     | "analystTarget"
     | "analystTargetLow"
     | "analystTargetMedian"
@@ -97,7 +98,6 @@ export function selectedAnalystTarget(
 ): { value: number | undefined; tier: AnalystTargetTier } {
   if (stock.isETF === true) return { value: undefined, tier: "fallback" };
 
-  const score = stock.score ?? 0;
   const candidateHigh = stock.analystTargetHigh;
   const candidateMedian = stock.analystTargetMedian;
   const candidateLow = stock.analystTargetLow;
@@ -113,32 +113,30 @@ export function selectedAnalystTarget(
     return { value: undefined, tier: "fallback" };
   };
 
-  if (score > 85) {
-    return firstValid([
-      [candidateHigh, "high"],
-      [candidateMedian, "median"],
-      [candidateMean, "mean"],
-      [candidateLegacy, "legacy"],
-      [candidateLow, "low"],
-    ]);
-  }
+  // High target is a quality choice. It does not follow the composite score,
+  // because that score includes leftover upside and moves with the stock price.
+  const analystText = stock.analystAvg?.trim() ?? "";
+  const analystRating = analystText === "" ? Number.NaN : Number.parseFloat(analystText);
+  const usesHighTarget = Number.isFinite(analystRating)
+    ? analystRating >= 4.5
+    : stock.moatScore != null && Number.isFinite(stock.moatScore) && stock.moatScore >= 80;
 
-  if (score > 70) {
+  if (usesHighTarget) {
     return firstValid([
+      [candidateHigh, "high"],
       [candidateMedian, "median"],
       [candidateMean, "mean"],
       [candidateLegacy, "legacy"],
-      [candidateHigh, "high"],
       [candidateLow, "low"],
     ]);
   }
 
   return firstValid([
     [candidateMedian, "median"],
-    [candidateLow, "low"],
     [candidateMean, "mean"],
     [candidateLegacy, "legacy"],
     [candidateHigh, "high"],
+    [candidateLow, "low"],
   ]);
 }
 

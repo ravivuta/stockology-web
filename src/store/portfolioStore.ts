@@ -922,7 +922,7 @@ function recalcHolding(
   ctx: RecalcContext
 ): StockHolding {
   const score = s.isETF ? undefined : computeRiskReturnScore(s);
-  const selectedTarget = s.isETF ? undefined : selectedAnalystTarget({ ...s, score }).value;
+  const selectedTarget = s.isETF ? undefined : selectedAnalystTarget(s).value;
   const price = s.lastPrice ?? 0;
   const upsidePercent =
     selectedTarget != null && selectedTarget > 0 && price > 0
