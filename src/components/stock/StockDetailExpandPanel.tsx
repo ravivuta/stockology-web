@@ -24,7 +24,7 @@ import {
 import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { effectiveOutlookCashTargetPct } from "@/lib/market-outlook";
 import { formatNewsRelativeDate, parseNewsPublishedAt, sentimentDotClass, type NewsSourceRow } from "@/lib/news-feed";
-import { buildRecommendation, recommendationActionDisplay } from "@/lib/recommendation";
+import { buildRecommendation, recommendationActionDisplay, recommendationBadgeClass, recommendationTextClass } from "@/lib/recommendation";
 import { activeHoldingAccountNames, cashEquivalentShareOfInvestedPct, retirementCashAvailable } from "@/lib/cash-accounts";
 import { deduplicatedProfiles, loadSavedProfiles, upsertProfile } from "@/lib/account-profiles";
 import { formatCompactCurrency, formatCurrency, formatDecimal, formatNumberMax2, formatPercent } from "@/lib/numberFormat";
@@ -97,18 +97,13 @@ function isInsufficientHistoryComment(comment: string | undefined): boolean {
 
 function recommendationTone(action: string | undefined): string {
   const normalized = action?.toUpperCase() ?? "";
-  if (normalized === "SELL") return "border-red-600/25 bg-red-600/12 text-red-700 dark:border-red-300/30 dark:bg-red-400/18 dark:text-red-200";
-  if (normalized === "REDUCE") return "border-amber-500/30 bg-amber-500/14 text-amber-800 dark:text-amber-200";
-  if (normalized.startsWith("WAIT")) return "border-border/80 bg-background/75 text-subtle dark:border-white/[0.08] dark:bg-white/[0.05]";
-  return "border-emerald-500/30 bg-emerald-500/14 text-emerald-700 dark:text-emerald-300";
-}
-
-function recommendationTextTone(action: string | undefined): string {
-  const normalized = action?.toUpperCase() ?? "";
-  if (normalized === "SELL") return "text-red-700 dark:text-red-200";
-  if (normalized === "REDUCE") return "text-amber-800 dark:text-amber-200";
-  if (normalized.startsWith("WAIT")) return "text-subtle";
-  return "text-emerald-700 dark:text-emerald-300";
+  const border =
+    normalized === "SELL"
+      ? "border-[color:color-mix(in_srgb,var(--rec-sell)_35%,transparent)]"
+      : normalized === "REDUCE" || normalized.startsWith("WAIT")
+        ? "border-[color:color-mix(in_srgb,var(--rec-caution)_40%,transparent)]"
+        : "border-[color:color-mix(in_srgb,var(--rec-buy)_35%,transparent)]";
+  return `${border} ${recommendationBadgeClass(action)}`;
 }
 
 function valueTone(value: number | null | undefined): string {
@@ -1784,7 +1779,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                   </div>
                   {rec ? (
                     <>
-                      <p className={cn("leading-snug", recommendationTextTone(rec.action), dense ? "text-sm" : "text-sm")}>
+                      <p className={cn("leading-snug", recommendationTextClass(rec.action), dense ? "text-sm" : "text-sm")}>
                         {rec.comments}
                       </p>
                       <div className="flex flex-wrap items-center gap-3">

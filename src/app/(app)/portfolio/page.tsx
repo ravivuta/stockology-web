@@ -15,7 +15,7 @@ import { SortableHeaderCell, type SortDirection } from "@/components/ui/Sortable
 import { formatCurrency, formatDecimal, formatPercent, formatWholeCurrency } from "@/lib/numberFormat";
 import { useOneYearChangePercents } from "@/hooks/useOneYearChangePercents";
 import { dividendYieldPercent, preferredSymbolsForShortlistIndicator, recommendedWatchlistSize, selectedAnalystTarget, symbolShortlistTextClass } from "@/lib/ios-recommendation";
-import { recommendationActionDisplay } from "@/lib/recommendation";
+import { recommendationActionDisplay, recommendationBadgeClass } from "@/lib/recommendation";
 import { fieldInputClass } from "@/lib/field-input";
 import { cashByAccount, displayAccount, isCashSymbol, preferredAccountLabel } from "@/lib/cash-accounts";
 
@@ -64,15 +64,6 @@ const DEFAULT_SORT_DIRECTION: Record<SortKey, SortDirection> = {
   year: "desc",
   signal: "asc",
 };
-
-function recBadgeClass(action: string): string {
-  const u = action.toUpperCase();
-  if (u === "SELL")
-    return "bg-red-600/12 text-red-700 dark:bg-red-400/18 dark:text-red-200";
-  if (u === "REDUCE") return "bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200";
-  if (u.startsWith("WAIT")) return "bg-muted/80 text-subtle dark:bg-white/[0.08]";
-  return "bg-primary/15 text-primary dark:bg-primary/20 dark:text-primary";
-}
 
 function scoreTextClass(score: number | null | undefined): string {
   if (score == null || !Number.isFinite(score)) return "text-subtle";
@@ -695,7 +686,7 @@ export default function PortfolioPage() {
                       <td className="min-w-0 px-1 py-2.5 align-middle text-center md:px-2 md:py-3">
                         {s.recommendation ? (
                           <span
-                            className={`inline-flex max-w-full items-center justify-center truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:px-2 sm:text-[11px] ${recBadgeClass(s.recommendation.action)}`}
+                            className={`inline-flex max-w-full items-center justify-center truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:px-2 sm:text-[11px] ${recommendationBadgeClass(s.recommendation.action)}`}
                             title={s.recommendation.comments || s.recommendation.action}
                           >
                             {recommendationActionDisplay(s.recommendation.action)}

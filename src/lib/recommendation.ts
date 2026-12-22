@@ -81,3 +81,27 @@ export function recommendationActionDisplay(action: string): string {
   if (u === "WAIT_BUY" || u === "WAIT_ADD" || u === "WAIT_REDUCE") return "WAIT";
   return u;
 }
+
+/** iOS stock-detail recommendation tint: buy/add green, sell red, reduce and wait orange. */
+export function recommendationTextClass(action: string | undefined): string {
+  const u = action?.toUpperCase() ?? "";
+  if (u === "SELL") return "text-[color:var(--rec-sell)]";
+  if (u === "REDUCE" || u.startsWith("WAIT")) return "text-[color:var(--rec-caution)]";
+  if (u) return "text-[color:var(--rec-buy)]";
+  return "text-foreground";
+}
+
+export function recommendationBadgeClass(action: string | undefined): string {
+  const tone = recommendationTextClass(action);
+  const u = action?.toUpperCase() ?? "";
+  if (u === "SELL") {
+    return `${tone} bg-[color:color-mix(in_srgb,var(--rec-sell)_14%,transparent)]`;
+  }
+  if (u === "REDUCE" || u.startsWith("WAIT")) {
+    return `${tone} bg-[color:color-mix(in_srgb,var(--rec-caution)_16%,transparent)]`;
+  }
+  if (u) {
+    return `${tone} bg-[color:color-mix(in_srgb,var(--rec-buy)_14%,transparent)]`;
+  }
+  return "bg-muted/80 text-subtle";
+}

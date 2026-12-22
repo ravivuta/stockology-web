@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSupabaseStockHistory } from "@/hooks/useSupabaseStockHistory";
 import { formatNewsRelativeDate, parseNewsPublishedAt, sentimentDotClass, type NewsSourceRow } from "@/lib/news-feed";
 import { formatCurrency, formatNumberMax2, formatSignedCurrency } from "@/lib/numberFormat";
-import { recommendationActionDisplay } from "@/lib/recommendation";
+import { recommendationActionDisplay, recommendationTextClass } from "@/lib/recommendation";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
 import { safeHttpUrlForHref } from "@/lib/safe-external-url";
 import { appendOrReplaceIntradayPricePoint } from "@/lib/stock-chart";
@@ -67,15 +67,6 @@ function normalizeNewsItems(raw: unknown): StockNewsItem[] {
     .filter((item): item is StockNewsItem => item != null);
   items.sort((a, b) => b.publishedAt.getTime() - a.publishedAt.getTime());
   return items.slice(0, 5);
-}
-
-function recommendationCommentClass(action: string | undefined): string {
-  const normalized = action?.toUpperCase() ?? "";
-  if (normalized === "SELL") return "text-red-700 dark:text-red-300";
-  if (normalized === "REDUCE") return "text-amber-800 dark:text-amber-300";
-  if (normalized.startsWith("WAIT")) return "text-foreground";
-  if (normalized) return "text-emerald-700 dark:text-emerald-300";
-  return "text-foreground";
 }
 
 function SummaryItem({ label, value }: { label: string; value: string }) {
@@ -186,12 +177,12 @@ export function StockRowSummary({
             <div className="mb-1.5 flex items-center gap-2">
               <h3 className="text-sm font-semibold tracking-wide text-foreground">Recommendation</h3>
               {rec ? (
-                <span className={`text-sm font-bold uppercase tracking-wide ${recommendationCommentClass(rec.action)}`}>
+                <span className={`text-sm font-bold uppercase tracking-wide ${recommendationTextClass(rec.action)}`}>
                   {recommendationActionDisplay(rec.action)}
                 </span>
               ) : null}
             </div>
-            <p className={`text-sm font-medium leading-snug sm:text-base ${recommendationCommentClass(rec?.action)}`}>
+            <p className={`text-sm font-medium leading-snug sm:text-base ${recommendationTextClass(rec?.action)}`}>
               {recComment}
             </p>
           </div>

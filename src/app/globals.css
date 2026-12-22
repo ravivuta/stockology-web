@@ -61,6 +61,9 @@
   --dashboard-chart-holdings: #4dccbf;
   --dashboard-chart-gain: #009900;
   --dashboard-chart-loss: #a60000;
+  --rec-buy: #009900;
+  --rec-sell: #a60000;
+  --rec-caution: #cc8000;
   --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
   --dashboard-chart-benchmark-line: var(--dashboard-chart-loss);
 
@@ -125,6 +128,9 @@
   --dashboard-chart-holdings: #4dccbf;
   --dashboard-chart-gain: #34c759;
   --dashboard-chart-loss: #db2e2e;
+  --rec-buy: #30d158;
+  --rec-sell: #db2e2e;
+  --rec-caution: #ff9f0a;
   --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
   --dashboard-chart-benchmark-line: var(--dashboard-chart-loss);
 
