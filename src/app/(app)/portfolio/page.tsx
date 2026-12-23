@@ -602,9 +602,9 @@ export default function PortfolioPage() {
                               event.stopPropagation();
                               setDetailSymbol(s.symbol);
                             }}
-                            className={`ui-hover-text inline-flex max-w-full items-center justify-center gap-1 truncate hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "portfolio", autoShortlisted: autoShortlistedSymbols })}`}
+                            className={`ui-hover-text inline-flex max-w-full items-center justify-center gap-1 hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "portfolio", autoShortlisted: autoShortlistedSymbols })}`}
                           >
-                            {s.symbol}
+                            <span className={`truncate ${s.isETF === true ? "rounded-sm border border-current px-0.5" : ""}`}>{s.symbol}</span>
                           </button>
                         </div>
                       </td>

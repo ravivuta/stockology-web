@@ -900,7 +900,7 @@ export default function WatchlistPage() {
                         }}
                         className={`ui-hover-text inline-flex max-w-full min-w-0 items-center justify-center gap-1 text-center hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "watchlist", autoShortlisted: autoShortlistedSymbols })}`}
                       >
-                        <span className="min-w-0 truncate">{s.symbol}</span>
+                        <span className={`min-w-0 truncate ${s.isETF === true ? "rounded-sm border border-current px-0.5" : ""}`}>{s.symbol}</span>
                         <ShortlistHeart
                           held={s.quantity > 0}
                           appearance={shortlistHeartAppearance({
