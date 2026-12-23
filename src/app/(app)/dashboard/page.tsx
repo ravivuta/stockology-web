@@ -916,8 +916,8 @@ function AccountAllocationTable({
       <table className="w-full min-w-[36rem] border-collapse text-left">
         <thead>
           <tr className="text-[11px] font-semibold">
-            <th className="pb-2 pr-3 font-semibold text-subtle">Mix</th>
             <th className="pb-2 pr-3 font-semibold text-subtle">Account</th>
+            <th className="pb-2 pr-3 font-semibold text-subtle">Mix</th>
             <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-cost-basis)]">Cost</th>
             <th className="pb-2 pr-3 text-right font-semibold text-subtle">P/L</th>
             {showFixedIncome ? (
@@ -937,10 +937,10 @@ function AccountAllocationTable({
 
             return (
               <tr key={`${row.account}-${index}`} className="border-t border-border/20 dark:border-white/8">
+                <td className="max-w-[9rem] truncate py-2 pr-3 text-sm font-medium text-foreground">{row.account}</td>
                 <td className="py-2 pr-3">
                   <AccountAllocationMixBar row={row} maxReference={maxReference} />
                 </td>
-                <td className="max-w-[9rem] truncate py-2 pr-3 text-sm font-medium text-foreground">{row.account}</td>
                 <td className="whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums text-[color:var(--dashboard-chart-cost-basis)] sm:text-sm">
                   {allocationAmountWithPercent(showAmounts, Math.abs(row.costBasis), shareOfRow(Math.abs(row.costBasis), rowTotal))}
                 </td>
