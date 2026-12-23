@@ -30,16 +30,13 @@ type StockNewsItem = {
   publishedAt: Date;
 };
 
-const SUMMARY_METAL =
-  "bg-[linear-gradient(145deg,#f7fafc_0%,#ffffff_34%,#f0f2f7_70%,#f7f7f7_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),inset_0_-1px_0_rgba(0,0,0,0.06)] dark:bg-[linear-gradient(145deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-sheen)_34%,var(--dashboard-chart-surface-end)_70%,var(--dashboard-chart-surface-mid)_100%)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.16),inset_0_-1px_0_rgba(0,0,0,0.28)]";
-
 const SUMMARY_SURFACE = "stock-row-summary-surface";
 
 const SUMMARY_PANE =
-  `${SUMMARY_METAL} rounded-xl border border-[#e2e8e0] dark:border-sky-300/20`;
+  `${SUMMARY_SURFACE} rounded-xl border border-[#e2e8e0] dark:border-sky-300/20`;
 
 const SUMMARY_CHART_PLOT =
-  `relative overflow-hidden rounded-xl border border-[#e2e8e0] ${SUMMARY_METAL} dark:border-sky-300/20`;
+  `relative overflow-hidden rounded-xl border border-[#e2e8e0] ${SUMMARY_SURFACE} dark:border-sky-300/20`;
 
 export const stockRowSummarySurfaceClass = SUMMARY_SURFACE;
 
