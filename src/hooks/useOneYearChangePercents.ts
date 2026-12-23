@@ -43,6 +43,6 @@ export function useOneYearChangePercents(items: readonly PricedSymbol[]): Record
 export function yearChangeTextClass(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "text-subtle";
   if (value > 0) return "font-bold text-emerald-700 dark:text-emerald-400";
-  if (value < 0) return "font-bold text-red-700 dark:text-[#ff6157]";
+  if (value < 0) return "font-bold text-[color:var(--status-loss)]";
   return "text-subtle";
 }

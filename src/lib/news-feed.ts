@@ -207,6 +207,6 @@ export function formatNewsRelativeDate(d: Date): string {
 export function sentimentDotClass(sentiment: string | null): string {
   const s = (sentiment ?? "").toLowerCase();
   if (s === "positive" || s === "bullish") return "bg-emerald-500";
-  if (s === "negative" || s === "bearish") return "bg-red-500";
+  if (s === "negative" || s === "bearish") return "bg-[color:var(--status-loss)]";
   return "bg-amber-500";
 }

@@ -643,7 +643,7 @@ function SettingsInner() {
               Account, subscription, and portfolio preferences—aligned with the Stocks PM iOS profile experience.
             </p>
             {!loading && !allowed ? (
-              <div className="mt-2 rounded-lg border border-red-500/30 bg-red-500/12 px-3 py-2 text-[11px] leading-snug text-red-700 dark:text-red-200 sm:text-xs">
+              <div className="mt-2 rounded-lg border border-[color:color-mix(in_srgb,var(--status-loss)_30%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_12%,transparent)] px-3 py-2 text-[11px] leading-snug text-[color:var(--status-loss)] sm:text-xs">
                 <span className="font-semibold uppercase tracking-wide">Limited Access</span>{" "}
                 Your account does not have an active trial or subscription, so navigation is locked to Settings until billing is activated.
               </div>
@@ -707,7 +707,7 @@ function SettingsInner() {
                       "inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
                       allowed
                         ? "bg-primary/12 text-primary ring-1 ring-primary/25 dark:bg-primary/15"
-                        : "bg-red-500/12 text-red-700 ring-1 ring-red-500/30 dark:bg-red-500/16 dark:text-red-200"
+                        : "bg-[color:color-mix(in_srgb,var(--status-loss)_12%,transparent)] text-[color:var(--status-loss)] ring-1 ring-[color:color-mix(in_srgb,var(--status-loss)_30%,transparent)]"
                     )}
                   >
                     {allowed ? "Access active" : "Limited Access"}
@@ -737,12 +737,12 @@ function SettingsInner() {
                     </p>
                   ) : null}
                   {billingState === "missing_customer" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       No Stripe customer record was found for this account yet. Start the paid subscription first.
                     </p>
                   ) : null}
                   {billingState === "missing_subscription" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       Stripe billing was reached, but no subscription record could be found for this account yet. Try refresh billing status once more.
                     </p>
                   ) : null}
@@ -752,47 +752,47 @@ function SettingsInner() {
                     </p>
                   ) : null}
                   {billingState === "portal_not_configured" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       Stripe Billing Portal is not configured yet. Enable the customer portal and create a default configuration in Stripe Dashboard, then try again.
                     </p>
                   ) : null}
                   {billingState === "portal_env_missing" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       Stripe secret key is missing on the server, so the billing portal cannot be opened.
                     </p>
                   ) : null}
                   {billingState === "portal_error" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       Billing portal could not be opened due to a Stripe server error. Check the deployment logs and try again.
                     </p>
                   ) : null}
                   {billingState === "refresh_error" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       Billing status could not be refreshed from Stripe. Check the detail below and deployment logs.
                     </p>
                   ) : null}
                   {billingState === "billing_env_missing" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       Stripe secret key is missing on the server, so checkout cannot be started.
                     </p>
                   ) : null}
                   {billingState === "billing_price_missing" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       `STRIPE_PRICE_ID` is missing on the server, so checkout cannot be started.
                     </p>
                   ) : null}
                   {billingState === "billing_price_invalid" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       The configured Stripe price id is invalid for this environment. Check that the price exists and matches the same Stripe mode as the secret key.
                     </p>
                   ) : null}
                   {billingState === "billing_checkout_error" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       Stripe Checkout could not be created. Check the Stripe product, recurring price, and customer configuration.
                     </p>
                   ) : null}
                   {billingState === "error" ? (
-                    <p className="rounded-md border border-red-500/25 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-300 dark:text-red-200">
+                    <p className="rounded-md border border-[color:color-mix(in_srgb,var(--status-loss)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] px-2.5 py-2 text-[11px] text-[color:var(--status-loss)]">
                       Billing could not be started. Check the Stripe environment variables and try again.
                     </p>
                   ) : null}

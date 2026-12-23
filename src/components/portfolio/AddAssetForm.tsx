@@ -481,7 +481,7 @@ export function AddAssetForm({
         ) : null}
       </div>
 
-      {error ? <p className="text-xs text-red-600 dark:text-red-300">{error}</p> : null}
+      {error ? <p className="text-xs text-[color:var(--status-loss)]">{error}</p> : null}
       {status ? <p className="text-xs text-emerald-700 dark:text-emerald-300">{status}</p> : null}
 
       {kind === "stock" ? (

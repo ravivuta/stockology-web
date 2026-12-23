@@ -90,7 +90,7 @@ function SignupInner() {
           </p>
         )}
         {error && (
-          <p className="mt-5 rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-sm font-medium text-red-200">
+          <p className="mt-5 rounded-xl border border-[color:color-mix(in_srgb,var(--status-loss)_35%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] p-3.5 text-sm font-medium text-[color:var(--status-loss)]">
             {error}
           </p>
         )}

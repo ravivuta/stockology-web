@@ -6,7 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ShieldAlert, TrendingUp } from "lucide-react";
 import type { StockHolding } from "@/store/portfolioStore";
 import { usePortfolioStore } from "@/store/portfolioStore";
-import { isBuyOrSellAction, recommendationBadgeClass } from "@/lib/recommendation";
+import { isBuyOrSellAction, recommendationOutlineClass } from "@/lib/recommendation";
 import { fetchLatestMarketOutlook, type MarketOutlook } from "@/lib/market-outlook";
 import { createClient } from "@/lib/supabase/client";
 import { fixedIncomeTotal } from "@/lib/fixed-income-accounts";
@@ -52,7 +52,7 @@ function pickActions(stocks: StockHolding[]) {
 function ActionBadge({ action }: { action: string }) {
   return (
     <span
-      className={`inline-flex shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${recommendationBadgeClass(action)}`}
+      className={`inline-flex shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${recommendationOutlineClass(action)}`}
     >
       {action.toUpperCase()}
     </span>

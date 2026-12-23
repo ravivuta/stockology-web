@@ -24,7 +24,7 @@ import {
 import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { effectiveOutlookCashTargetPct } from "@/lib/market-outlook";
 import { formatNewsRelativeDate, parseNewsPublishedAt, sentimentDotClass, type NewsSourceRow } from "@/lib/news-feed";
-import { buildRecommendation, recommendationActionDisplay, recommendationBadgeClass, recommendationTextClass } from "@/lib/recommendation";
+import { buildRecommendation, recommendationActionDisplay, recommendationOutlineClass, recommendationTextClass } from "@/lib/recommendation";
 import { activeHoldingAccountNames, cashEquivalentShareOfInvestedPct, retirementCashAvailable } from "@/lib/cash-accounts";
 import { deduplicatedProfiles, loadSavedProfiles, upsertProfile } from "@/lib/account-profiles";
 import { formatCompactCurrency, formatCurrency, formatDecimal, formatNumberMax2, formatPercent } from "@/lib/numberFormat";
@@ -96,14 +96,7 @@ function isInsufficientHistoryComment(comment: string | undefined): boolean {
 }
 
 function recommendationTone(action: string | undefined): string {
-  const normalized = action?.toUpperCase() ?? "";
-  const border =
-    normalized === "SELL"
-      ? "border-[color:color-mix(in_srgb,var(--rec-sell)_35%,transparent)]"
-      : normalized === "REDUCE" || normalized.startsWith("WAIT")
-        ? "border-[color:color-mix(in_srgb,var(--rec-caution)_40%,transparent)]"
-        : "border-[color:color-mix(in_srgb,var(--rec-buy)_35%,transparent)]";
-  return `${border} ${recommendationBadgeClass(action)}`;
+  return recommendationOutlineClass(action);
 }
 
 function valueTone(value: number | null | undefined): string {
@@ -118,8 +111,8 @@ function analystRatingTone(value: string | null | undefined): string {
   if (rating >= 4.0) return "text-emerald-600/90 dark:text-emerald-300";
   if (rating >= 3.5) return "text-primary dark:text-primary";
   if (rating >= 3.0) return "text-amber-600 dark:text-amber-300";
-  if (rating >= 2.5) return "text-red-600/85 dark:text-red-300";
-  return "text-red-600 dark:text-red-400";
+  if (rating >= 2.5) return "text-[color:color-mix(in_srgb,var(--status-loss)_85%,transparent)]";
+  return "text-[color:var(--status-loss)]";
 }
 
 function scoreTone(score: number | null | undefined): string {
@@ -128,8 +121,8 @@ function scoreTone(score: number | null | undefined): string {
   if (score >= 80) return "text-emerald-600/90 dark:text-emerald-300";
   if (score >= 70) return "text-primary dark:text-primary";
   if (score >= 60) return "text-amber-600 dark:text-amber-300";
-  if (score >= 50) return "text-red-600/85 dark:text-red-300";
-  return "text-red-600 dark:text-red-400";
+  if (score >= 50) return "text-[color:color-mix(in_srgb,var(--status-loss)_85%,transparent)]";
+  return "text-[color:var(--status-loss)]";
 }
 
 function sentimentTone(score: number | null | undefined): string {
@@ -138,7 +131,7 @@ function sentimentTone(score: number | null | undefined): string {
   if (score >= 55) return "text-primary dark:text-primary";
   if (score >= 45) return "text-foreground";
   if (score >= 30) return "text-amber-600 dark:text-amber-300";
-  return "text-red-600 dark:text-red-400";
+  return "text-[color:var(--status-loss)]";
 }
 
 function sentimentFill(score: number | null | undefined): string {
@@ -147,7 +140,7 @@ function sentimentFill(score: number | null | undefined): string {
   if (score >= 55) return "bg-primary";
   if (score >= 45) return "bg-slate-400 dark:bg-slate-500";
   if (score >= 30) return "bg-amber-500";
-  return "bg-red-500";
+  return "bg-[color:var(--status-loss)]";
 }
 
 type Props = {
@@ -1609,7 +1602,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                       />
                     </label>
                   ) : null}
-                  {etfError ? <p className="mt-2 text-xs text-red-600 dark:text-red-400">{etfError}</p> : null}
+                  {etfError ? <p className="mt-2 text-xs text-[color:var(--status-loss)]">{etfError}</p> : null}
                 </div>
               </SectionCard>
 
@@ -1847,7 +1840,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                         "inline-flex rounded-lg border px-2.5 py-1 font-semibold tracking-tight",
                         isShortlistedForPortfolio
                           ? "border-emerald-500/30 bg-emerald-500/14 text-emerald-700 dark:text-emerald-300"
-                          : "border-red-500/30 bg-red-500/14 text-red-700 dark:text-red-200",
+                          : "border-[color:color-mix(in_srgb,var(--status-loss)_30%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_14%,transparent)] text-[color:var(--status-loss)]",
                         dense ? "text-[10px]" : "text-xs"
                       )}
                     >
@@ -2135,7 +2128,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
             </div>
           </section>
           )}
-          {tradeError ? <p className="text-xs text-red-600">{tradeError}</p> : null}
+          {tradeError ? <p className="text-xs text-[color:var(--status-loss)]">{tradeError}</p> : null}
         </ModalSection>
         <ModalSection className="flex justify-end gap-2 border-t border-border px-4 py-4 dark:border-foreground/10">
           <button
@@ -2267,7 +2260,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               </button>
               <button
                 type="button"
-                className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white"
+                className="rounded-lg bg-[color:var(--status-loss)] px-3 py-2 text-sm font-semibold text-white"
                 onClick={applyShortlistHeartToggle}
               >
                 Confirm
@@ -2678,7 +2671,7 @@ function RecommendationFlowSvgDiagram({
       <div className="mb-2 flex flex-wrap items-center gap-3 text-[10px] text-subtle sm:text-xs">
         <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sky-400" /> Active path</span>
         <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Final action</span>
-        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-red-400" /> Final wait</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[color:var(--status-loss)]" /> Final wait</span>
         <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> Overlay trigger</span>
       </div>
       <div className="h-[70vh] overflow-auto rounded-md border border-border/50 bg-background/30 p-2 sm:h-[74vh] sm:p-3 dark:border-white/[0.08]">
@@ -2697,7 +2690,7 @@ function RecommendationFlowSvgDiagram({
                   className={cn(
                     "rounded-lg border px-3 py-2",
                     isFinalWait
-                      ? "border-red-400/80 bg-red-500/15"
+                      ? "border-[color:color-mix(in_srgb,var(--status-loss)_80%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_15%,transparent)]"
                       : isFinalAction
                         ? "border-emerald-400/80 bg-emerald-500/15"
                         : isOverlay
@@ -2826,13 +2819,13 @@ function FactorFlagRow({
       {passes ? (
         <CheckCircle2 className={cn("mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400", compact ? "h-3.5 w-3.5" : "h-4 w-4")} />
       ) : (
-        <XCircle className={cn("mt-0.5 shrink-0 text-red-600 dark:text-red-400", compact ? "h-3.5 w-3.5" : "h-4 w-4")} />
+        <XCircle className={cn("mt-0.5 shrink-0 text-[color:var(--status-loss)]", compact ? "h-3.5 w-3.5" : "h-4 w-4")} />
       )}
       <p className={cn("min-w-0 flex-1 text-foreground/88", compact ? "text-xs" : "text-sm")}>{questionLabel}</p>
       <p
         className={cn(
           "shrink-0 text-right leading-snug",
-          passes ? "text-subtle" : "text-red-600 dark:text-red-300",
+          passes ? "text-subtle" : "text-[color:var(--status-loss)]",
           compact ? "max-w-[45%] text-[10px]" : "max-w-[48%] text-xs"
         )}
       >

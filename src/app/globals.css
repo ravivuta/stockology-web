@@ -38,7 +38,8 @@
   --theme-row-alt: #f7f7f7;
   --theme-row-hover: #eef1f4;
   --theme-ring-focus: color-mix(in srgb, var(--theme-primary) 45%, transparent);
-  --theme-error: #dc2626;
+  --theme-error: #a60000;
+  --status-loss: #a60000;
   --theme-error-bg: color-mix(in srgb, var(--theme-error) 10%, var(--theme-background));
   --theme-shadow-card:
     0 1px 0 color-mix(in srgb, var(--theme-foreground) 6%, transparent),
@@ -58,17 +59,17 @@
   --dashboard-chart-fixed-income: #9e80d6;
   --dashboard-chart-cost-basis: #3370c2;
   --dashboard-chart-cost-basis-stock: #b7d4f7;
-  --dashboard-chart-holdings: #4dccbf;
+  --dashboard-chart-holdings: #0f766e;
   --dashboard-chart-gain: #009900;
-  --dashboard-chart-loss: #a60000;
+  --dashboard-chart-loss: var(--status-loss);
   --rec-buy: #009900;
-  --rec-sell: #a60000;
+  --rec-sell: var(--status-loss);
   --rec-caution: #cc8000;
   --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
   --dashboard-chart-benchmark-line: var(--dashboard-chart-loss);
 
   --chart-portfolio-line: var(--palette-cerulean);
-  --chart-benchmark-line: #c2410c;
+  --chart-benchmark-line: var(--status-loss);
 
   /* Landing hero CTA — reused across the app for primary actions (see `appCtaClasses.ts`). */
   --landing-cta-from: #7ed39e;
@@ -125,17 +126,19 @@
   --dashboard-chart-fixed-income: #e0c7ff;
   --dashboard-chart-cost-basis: #66abf5;
   --dashboard-chart-cost-basis-stock: #c4dffd;
-  --dashboard-chart-holdings: #4dccbf;
+  --dashboard-chart-holdings: #66f2e0;
   --dashboard-chart-gain: #34c759;
-  --dashboard-chart-loss: #db2e2e;
+  --status-loss: #ff736b;
+  --theme-error: #ff736b;
+  --dashboard-chart-loss: var(--status-loss);
   --rec-buy: #30d158;
-  --rec-sell: #db2e2e;
+  --rec-sell: var(--status-loss);
   --rec-caution: #ff9f0a;
   --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
   --dashboard-chart-benchmark-line: var(--dashboard-chart-loss);
 
   --chart-portfolio-line: var(--theme-primary-light);
-  --chart-benchmark-line: #fb923c;
+  --chart-benchmark-line: var(--status-loss);
 }
 
 @media (prefers-reduced-motion: no-preference) {

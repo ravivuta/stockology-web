@@ -105,3 +105,18 @@ export function recommendationBadgeClass(action: string | undefined): string {
   }
   return "bg-muted/80 text-subtle";
 }
+
+/** Outline-only action chip: text and border share the action color, with no fill. */
+export function recommendationOutlineClass(action: string | undefined): string {
+  const u = action?.toUpperCase() ?? "";
+  if (u === "SELL") {
+    return "border border-[color:var(--rec-sell)] bg-transparent text-[color:var(--rec-sell)]";
+  }
+  if (u === "REDUCE" || u.startsWith("WAIT")) {
+    return "border border-[color:var(--rec-caution)] bg-transparent text-[color:var(--rec-caution)]";
+  }
+  if (u) {
+    return "border border-[color:var(--rec-buy)] bg-transparent text-[color:var(--rec-buy)]";
+  }
+  return "border border-border bg-transparent text-subtle";
+}

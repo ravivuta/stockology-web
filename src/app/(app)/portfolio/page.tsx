@@ -71,8 +71,8 @@ function scoreTextClass(score: number | null | undefined): string {
   if (score >= 80) return "text-emerald-600/90 dark:text-emerald-300";
   if (score >= 70) return "text-primary dark:text-primary";
   if (score >= 60) return "text-amber-600 dark:text-amber-300";
-  if (score >= 50) return "text-red-600/85 dark:text-[#ff6157]";
-  return "text-red-600 dark:text-[#ff6157]";
+  if (score >= 50) return "text-[color:var(--status-loss)]";
+  return "text-[color:var(--status-loss)]";
 }
 
 function analystRatingTextClass(value: string | null | undefined): string {
@@ -82,14 +82,14 @@ function analystRatingTextClass(value: string | null | undefined): string {
   if (rating >= 4.0) return "text-emerald-600/90 dark:text-emerald-300";
   if (rating >= 3.5) return "text-primary dark:text-primary";
   if (rating >= 3.0) return "text-amber-600 dark:text-amber-300";
-  if (rating >= 2.5) return "text-red-600/85 dark:text-[#ff6157]";
-  return "text-red-600 dark:text-[#ff6157]";
+  if (rating >= 2.5) return "text-[color:var(--status-loss)]";
+  return "text-[color:var(--status-loss)]";
 }
 
 function pegTextClass(peg: number | null | undefined): string {
   if (peg == null || !Number.isFinite(peg) || peg <= 0) return "text-subtle";
   if (peg <= 1) return "text-emerald-700 dark:text-emerald-400";
-  if (peg > 2) return "text-red-700 dark:text-[#ff6157]";
+  if (peg > 2) return "text-[color:var(--status-loss)]";
   return "text-foreground";
 }
 
@@ -97,7 +97,7 @@ function debtRatioTextClass(raw: number | null | undefined): string {
   if (raw == null || !Number.isFinite(raw) || raw < 0) return "text-subtle";
   const ratio = raw > 1 ? raw / 100 : raw;
   if (ratio < 0.5) return "text-emerald-700 dark:text-emerald-400";
-  if (ratio > 1) return "text-red-700 dark:text-[#ff6157]";
+  if (ratio > 1) return "text-[color:var(--status-loss)]";
   return "text-foreground";
 }
 
@@ -105,7 +105,7 @@ function upsideTextClass(upside: number | null | undefined): string {
   if (upside == null || !Number.isFinite(upside)) return "text-subtle";
   if (upside > 50) return "text-emerald-600 dark:text-emerald-400";
   if (upside >= 25) return "text-orange-600 dark:text-orange-400";
-  return "text-red-600 dark:text-[#ff6157]";
+  return "text-[color:var(--status-loss)]";
   return "text-subtle";
 }
 
@@ -618,7 +618,7 @@ export default function PortfolioPage() {
                                 : d > 0
                                   ? "text-[11px] font-bold text-emerald-700 dark:text-primary"
                                   : d < 0
-                                    ? "text-[11px] font-bold text-red-700 dark:text-[#ff6157]"
+                                    ? "text-[11px] font-bold text-[color:var(--status-loss)]"
                                     : "text-[11px] text-subtle"
                             }
                           >
@@ -632,7 +632,7 @@ export default function PortfolioPage() {
                       <td className="hidden min-w-0 px-2 py-3 text-center tabular-nums text-foreground md:table-cell">{formatCurrency(s.lastPrice ?? 0)}</td>
                       <td
                         className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell ${
-                          d == null ? "text-subtle" : d > 0 ? "text-emerald-700 dark:text-primary" : d < 0 ? "text-red-700 dark:text-[#ff6157]" : "text-subtle"
+                          d == null ? "text-subtle" : d > 0 ? "text-emerald-700 dark:text-primary" : d < 0 ? "text-[color:var(--status-loss)]" : "text-subtle"
                         }`}
                       >
                         {d != null && Number.isFinite(d) ? formatPercent(d, true) : "—"}
@@ -651,7 +651,7 @@ export default function PortfolioPage() {
                             gainLoss > 0
                               ? "text-emerald-700 dark:text-primary"
                               : gainLoss < 0
-                                ? "text-red-700 dark:text-[#ff6157]"
+                                ? "text-[color:var(--status-loss)]"
                                 : "text-subtle"
                           }`}
                         >

@@ -1071,7 +1071,7 @@ export function CsvImportExportBar({
                   <div>
                     <p className="text-sm font-medium text-foreground">
                       {field.label}
-                      {field.required && <span className="ml-1 text-xs text-red-500">*</span>}
+                      {field.required && <span className="ml-1 text-xs text-[color:var(--status-loss)]">*</span>}
                     </p>
                     <p className="mt-1 text-xs text-subtle">{field.description}</p>
                   </div>

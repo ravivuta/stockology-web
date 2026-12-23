@@ -255,7 +255,7 @@ export function LandingHeroPreviewChartSection({
               y1={annDrawdown.y - 4}
               x2={annDrawdown.x}
               y2={annDrawdown.y - 24}
-              stroke="rgba(248,113,113,0.48)"
+              stroke="color-mix(in srgb, var(--status-loss) 48%, transparent)"
               strokeWidth={1}
               strokeDasharray="2 3"
             />
@@ -266,14 +266,14 @@ export function LandingHeroPreviewChartSection({
               height={annH}
               rx={4}
               fill="rgba(24,24,27,0.94)"
-              stroke="rgba(248,113,113,0.22)"
+              stroke="color-mix(in srgb, var(--status-loss) 22%, transparent)"
               strokeWidth={0.75}
             />
             <text
               x={annDrawdown.x}
               y={annDrawdown.y - (F ? 34 : 31)}
               textAnchor="middle"
-              fill="#fca5a5"
+              fill="var(--status-loss)"
               fontSize={annFs}
               fontWeight={600}
             >
@@ -416,7 +416,7 @@ export function LandingHeroPreviewHoldingsTargetsSection() {
               </div>
               <span
                 className={`shrink-0 text-[11px] font-semibold tabular-nums ${
-                  h.chg >= 0 ? "text-emerald-400" : "text-red-400"
+                  h.chg >= 0 ? "text-emerald-400" : "text-[color:var(--status-loss)]"
                 }`}
               >
                 {h.chg >= 0 ? "+" : ""}

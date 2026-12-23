@@ -96,7 +96,7 @@ type WatchlistSimulationResponse = {
 
 function metricTone(value: number) {
   if (value > 0) return "text-emerald-400";
-  if (value < 0) return "text-rose-400";
+  if (value < 0) return "text-[color:var(--status-loss)]";
   return "text-foreground";
 }
 
@@ -402,7 +402,7 @@ export default function SimulationPage() {
                     {result.result.trades.slice(0, 20).map((trade, index) => (
                       <div key={`${trade.date}-${trade.action}-${index}`} className="rounded-lg border border-border/60 bg-background/60 px-3 py-2">
                         <div className="flex items-start justify-between gap-3">
-                          <div className={`text-sm font-semibold ${trade.action === "BUY" || trade.action === "ADD" ? "text-emerald-400" : "text-rose-400"}`}>
+                          <div className={`text-sm font-semibold ${trade.action === "BUY" || trade.action === "ADD" ? "text-emerald-400" : "text-[color:var(--status-loss)]"}`}>
                             {trade.action}
                           </div>
                           <div className="text-xs text-subtle">{trade.date}</div>
@@ -424,7 +424,7 @@ export default function SimulationPage() {
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">{result.error ?? "Simulation failed"}</div>
+              <div className="rounded-xl border border-[color:color-mix(in_srgb,var(--status-loss)_30%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] p-3 text-sm text-[color:var(--status-loss)]">{result.error ?? "Simulation failed"}</div>
             )
           ) : null}
         </div>
@@ -526,7 +526,7 @@ export default function SimulationPage() {
                       </div>
                     ) : null}
                     {(watchlistResult.universe.skippedSymbols?.unavailableHistory?.length ?? 0) > 0 ? (
-                      <div className="mt-2 text-sm text-rose-300">
+                      <div className="mt-2 text-sm text-[color:var(--status-loss)]">
                         Missing history fetch: {watchlistResult.universe.skippedSymbols?.unavailableHistory?.join(", ")}
                       </div>
                     ) : null}
@@ -562,7 +562,7 @@ export default function SimulationPage() {
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">{watchlistResult.error ?? "Watchlist simulation failed"}</div>
+              <div className="rounded-xl border border-[color:color-mix(in_srgb,var(--status-loss)_30%,transparent)] bg-[color:color-mix(in_srgb,var(--status-loss)_10%,transparent)] p-3 text-sm text-[color:var(--status-loss)]">{watchlistResult.error ?? "Watchlist simulation failed"}</div>
             )
           ) : null}
         </div>

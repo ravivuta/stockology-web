@@ -31,7 +31,7 @@ import { cashByAccount, displayAccount, isCashSymbol, preferredAccountLabel } fr
 import { fixedIncomeTotal, isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
 import { etfHatchBackgroundImage as etfHatchFor, etfPatternStrokeFor as etfPatternPrimaryFor } from "@/lib/etf-hatch";
 
-const CURRENT_VALUE_COLOR = "#14b8a6";
+const CURRENT_VALUE_COLOR = "var(--dashboard-chart-holdings)";
 
 const PALETTE = {
   cash: "var(--dashboard-chart-cash)",
@@ -43,7 +43,7 @@ const PALETTE = {
   loss: "var(--dashboard-chart-loss)",
 } as const;
 
-const ETF_PATTERN_PRIMARY = etfPatternPrimaryFor("var(--dashboard-chart-cost-basis)");
+const ETF_PATTERN_PRIMARY = etfPatternPrimaryFor("var(--dashboard-chart-holdings)");
 
 type SummaryComparisonSegment = {
   key: string;
@@ -389,7 +389,7 @@ export default function DashboardPage() {
     const total = allRows.reduce((sum, row) => sum + row.value, 0);
     const cashTotal = allRows.reduce((sum, row) => sum + row.cash, 0);
     const fixedIncomeTotal = allRows.reduce((sum, row) => sum + row.fixedIncome, 0);
-    if (allRows.length < 1) {
+    if (allRows.length < 2) {
       return null;
     }
 
@@ -696,13 +696,13 @@ export default function DashboardPage() {
                 <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:var(--dashboard-chart-cost-basis)] sm:text-sm">
                   {homeAmountWithPercent(homeShowsAmountValues, stockCostBasisOnly, shareOfPortfolio(stockCostBasisOnly, totalInvested))}
                 </span>
-                <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:#14b8a6] sm:text-sm">
+                <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:var(--dashboard-chart-holdings)] sm:text-sm">
                   {renderSummaryCurrentWithPnL(
                     homeShowsAmountValues,
                     stockValueOnly,
                     stockPnL,
                     stockPnLPct,
-                    "text-[color:#14b8a6]",
+                    "text-[color:var(--dashboard-chart-holdings)]",
                     stockPnL >= 0 ? "text-[color:var(--dashboard-chart-gain)]" : "text-[color:var(--dashboard-chart-loss)]"
                   )}
                 </span>
@@ -732,12 +732,12 @@ export default function DashboardPage() {
                 <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:var(--dashboard-chart-cost-basis)] sm:text-sm">
                   {homeAmountWithPercent(homeShowsAmountValues, holdingsCostBasis, shareOfPortfolio(holdingsCostBasis, totalInvested))}
                 </span>
-                <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:#14b8a6] sm:text-sm">
+                <span className="justify-self-stretch whitespace-nowrap text-left text-xs tabular-nums text-[color:var(--dashboard-chart-holdings)] sm:text-sm">
                   {renderSummaryCurrentWithPnLPercent(
                     homeShowsAmountValues,
                     holdingsValue,
                     holdingsPnLPctVsInvested,
-                    "text-[color:#14b8a6]",
+                    "text-[color:var(--dashboard-chart-holdings)]",
                     holdingsPnL >= 0 ? "text-[color:var(--dashboard-chart-gain)]" : "text-[color:var(--dashboard-chart-loss)]"
                   )}
                 </span>
@@ -816,184 +816,11 @@ export default function DashboardPage() {
           <p className="mt-1 text-[11px] leading-relaxed text-subtle">
             Holdings and cash grouped by account.
           </p>
-          <div className="mt-4 grid gap-3.5 md:grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]" aria-label="Account allocation breakdown">
-            {accountBreakdown.rows.map((row, index) => {
-              const rowTotal = row.value + row.cash + row.fixedIncome;
-              const pct = (rowTotal / Math.max(accountBreakdown.total + accountBreakdown.cashTotal + accountBreakdown.fixedIncomeTotal, 0.0001)) * 100;
-              const pnl = row.value - row.costBasis;
-              const pnlPct = row.costBasis > 0 ? (pnl / row.costBasis) * 100 : 0;
-              const pnlClass = pnl >= 0 ? "text-[color:var(--dashboard-chart-gain)]" : "text-[color:var(--dashboard-chart-loss)]";
-              const maxReference = Math.max(
-                ...accountBreakdown.rows.map((item) => Math.max(item.value, item.costBasis) + Math.max(0, item.cash) + Math.max(0, item.fixedIncome)),
-                0.0001
-              );
-              const valueWidthPct = Math.max(0, (row.value / maxReference) * 100);
-              const costWidthPct = Math.max(0, (Math.min(row.costBasis, row.value) / maxReference) * 100);
-              const profitWidthPct = pnl > 0 ? (pnl / maxReference) * 100 : 0;
-              const lossWidthPct = pnl < 0 ? (Math.abs(pnl) / maxReference) * 100 : 0;
-              const cashWidthPct = Math.max(0, (row.cash / maxReference) * 100);
-              const fixedIncomeWidthPct = Math.max(0, (row.fixedIncome / maxReference) * 100);
-              const holdingsSpanPct = Math.max(valueWidthPct, costWidthPct + profitWidthPct, valueWidthPct + lossWidthPct);
-              const etfPnl = row.etfValue - row.etfCostBasis;
-              const etfValuePct = Math.max(0, (row.etfValue / maxReference) * 100);
-              const etfProfitPct = pnl > 0 ? Math.max(0, (Math.max(0, etfPnl) / maxReference) * 100) : 0;
-              const etfLossPct = pnl < 0 ? Math.max(0, (Math.max(0, -etfPnl) / maxReference) * 100) : 0;
-              const fixedIncomeOriginPct = holdingsSpanPct;
-              const cashOriginPct = fixedIncomeOriginPct + fixedIncomeWidthPct;
-              const etfValueBoundaryColor = etfPatternPrimaryFor("var(--dashboard-chart-cost-basis)");
-              const etfProfitBoundaryColor = etfPatternPrimaryFor("var(--dashboard-chart-gain)");
-              const etfLossBoundaryColor = etfPatternPrimaryFor("var(--dashboard-chart-loss)");
-
-              return (
-                <div key={`${row.account}-${index}`} className="text-sm">
-                  <div className="flex min-w-0 items-baseline gap-2">
-                    <span className="min-w-0 truncate font-medium text-foreground">
-                      {row.account}
-                    </span>
-                    <span className="shrink-0 tabular-nums font-medium text-foreground">
-                      {homeShowsAmountValues ? `${formatWholeCurrency(rowTotal)} (${Math.round(pct)}%)` : `${Math.round(pct)}%`}
-                    </span>
-                  </div>
-
-                  <div className="relative mt-1 h-3 w-full">
-                    <div
-                      className="absolute inset-y-0 left-0"
-                      style={{ width: `${valueWidthPct}%`, backgroundColor: "var(--dashboard-chart-cost-basis-stock)" }}
-                    />
-                    {etfValuePct > 0 ? (
-                      <div
-                        className="absolute inset-y-0 left-0"
-                        style={{ width: `${etfValuePct}%`, backgroundImage: etfHatchFor("var(--dashboard-chart-cost-basis)") }}
-                      />
-                    ) : null}
-                    {etfValuePct > 0 && etfValuePct < 100 ? (
-                      <div
-                        className="absolute inset-y-0 w-px"
-                        style={{ left: `calc(${etfValuePct}% - 0.5px)`, backgroundColor: etfValueBoundaryColor }}
-                      />
-                    ) : null}
-                    {profitWidthPct > 0 ? (
-                      <div
-                        className="absolute inset-y-0"
-                        style={{
-                          left: `${costWidthPct}%`,
-                          width: `${profitWidthPct}%`,
-                          backgroundColor: "var(--dashboard-chart-gain)",
-                        }}
-                      />
-                    ) : null}
-                    {etfProfitPct > 0 ? (
-                      <div
-                        className="absolute inset-y-0"
-                        style={{
-                          left: `${costWidthPct}%`,
-                          width: `${etfProfitPct}%`,
-                          backgroundImage: etfHatchFor("var(--dashboard-chart-gain)"),
-                        }}
-                      />
-                    ) : null}
-                    {etfProfitPct > 0 ? (
-                      <div
-                        className="absolute inset-y-0 w-px"
-                        style={{ left: `calc(${costWidthPct + etfProfitPct}% - 0.5px)`, backgroundColor: etfProfitBoundaryColor }}
-                      />
-                    ) : null}
-                    {lossWidthPct > 0 ? (
-                      <div
-                        className="absolute inset-y-0"
-                        style={{
-                          left: `${valueWidthPct}%`,
-                          width: `${lossWidthPct}%`,
-                          backgroundColor: "var(--dashboard-chart-loss)",
-                        }}
-                      />
-                    ) : null}
-                    {etfLossPct > 0 ? (
-                      <div
-                        className="absolute inset-y-0"
-                        style={{
-                          left: `${valueWidthPct}%`,
-                          width: `${etfLossPct}%`,
-                          backgroundImage: etfHatchFor("var(--dashboard-chart-loss)"),
-                        }}
-                      />
-                    ) : null}
-                    {etfLossPct > 0 ? (
-                      <div
-                        className="absolute inset-y-0 w-px"
-                        style={{ left: `calc(${valueWidthPct + etfLossPct}% - 0.5px)`, backgroundColor: etfLossBoundaryColor }}
-                      />
-                    ) : null}
-                    {fixedIncomeWidthPct > 0 ? (
-                      <div
-                        className="absolute inset-y-0"
-                        style={{
-                          left: `${fixedIncomeOriginPct}%`,
-                          width: `${fixedIncomeWidthPct}%`,
-                          backgroundColor: "var(--dashboard-chart-fixed-income)",
-                        }}
-                      />
-                    ) : null}
-                    {cashWidthPct > 0 ? (
-                      <div
-                        className="absolute inset-y-0"
-                        style={{
-                          left: `${cashOriginPct}%`,
-                          width: `${cashWidthPct}%`,
-                          backgroundColor: "var(--dashboard-chart-cash)",
-                        }}
-                      />
-                    ) : null}
-                    {[
-                      profitWidthPct > 0 ? costWidthPct : null,
-                      lossWidthPct > 0 ? valueWidthPct : null,
-                      fixedIncomeWidthPct > 0 ? fixedIncomeOriginPct : null,
-                      cashWidthPct > 0 ? cashOriginPct : null,
-                    ]
-                      .filter((mark): mark is number => mark != null && mark > 0 && mark < 100)
-                      .map((mark, separatorIndex) => (
-                        <div
-                          key={`separator-${separatorIndex}-${mark.toFixed(2)}`}
-                          className="absolute inset-y-0 w-px bg-white/95 dark:bg-black/80"
-                          style={{ left: `calc(${mark}% - 0.5px)` }}
-                        />
-                      ))}
-                  </div>
-
-                  <p className="mt-1.5 text-[11px] font-bold leading-snug tabular-nums">
-                    <span className="text-[color:var(--dashboard-chart-cost-basis)]">
-                      {homeShowsAmountValues
-                        ? `Cost ${formatWholeCurrency(row.costBasis)} (${shareOfRow(row.costBasis, rowTotal)})`
-                        : `Cost ${shareOfRow(row.costBasis, rowTotal)}`}
-                    </span>
-                    <span className="text-subtle"> · </span>
-                    <span className={pnlClass}>
-                      {homeShowsAmountValues
-                        ? `P/L ${formatWholeCurrency(pnl)} (${`${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(1)}%`})`
-                        : `P/L ${`${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(1)}%`}`}
-                    </span>
-                    {row.fixedIncome > 0 ? (
-                      <>
-                        <span className="text-subtle"> · </span>
-                        <span className="text-[color:var(--dashboard-chart-fixed-income)]">
-                          {homeShowsAmountValues
-                            ? `Fixed Income ${formatWholeCurrency(row.fixedIncome)} (${shareOfRow(row.fixedIncome, rowTotal)})`
-                            : `Fixed Income ${shareOfRow(row.fixedIncome, rowTotal)}`}
-                        </span>
-                      </>
-                    ) : null}
-                    <span className="text-subtle"> · </span>
-                    <span className="text-[color:var(--dashboard-chart-cash)]">
-                      {homeShowsAmountValues
-                        ? `Cash ${formatWholeCurrency(row.cash)} (${shareOfRow(row.cash, rowTotal)})`
-                        : `Cash ${shareOfRow(row.cash, rowTotal)}`}
-                    </span>
-                  </p>
-
-                </div>
-              );
-            })}
-          </div>
+          <AccountAllocationTable
+            rows={accountBreakdown.rows}
+            combinedTotal={accountBreakdown.total + accountBreakdown.cashTotal + accountBreakdown.fixedIncomeTotal}
+            showAmounts={homeShowsAmountValues}
+          />
         </motion.section>
       ) : null}
 
@@ -1055,6 +882,224 @@ export default function DashboardPage() {
       </motion.section>
       <CashAccountsEditor open={cashEditorOpen} onClose={() => setCashEditorOpen(false)} />
       <FixedIncomeAccountsEditor open={fixedIncomeEditorOpen} onClose={() => setFixedIncomeEditorOpen(false)} />
+    </div>
+  );
+}
+
+type AccountAllocationTableRow = {
+  account: string;
+  value: number;
+  costBasis: number;
+  etfValue: number;
+  etfCostBasis: number;
+  cash: number;
+  fixedIncome: number;
+};
+
+function AccountAllocationTable({
+  rows,
+  combinedTotal,
+  showAmounts,
+}: {
+  rows: AccountAllocationTableRow[];
+  combinedTotal: number;
+  showAmounts: boolean;
+}) {
+  const showFixedIncome = rows.some((row) => row.fixedIncome > 0);
+  const maxReference = Math.max(
+    ...rows.map((row) => Math.max(row.value, row.costBasis) + Math.max(0, row.cash) + Math.max(0, row.fixedIncome)),
+    0.0001
+  );
+
+  return (
+    <div className="mt-4 overflow-x-auto" aria-label="Account allocation breakdown">
+      <table className="w-full min-w-[42rem] border-collapse text-left">
+        <thead>
+          <tr className="text-[11px] font-semibold">
+            <th className="pb-2 pr-3 font-semibold text-subtle">Account</th>
+            <th className="pb-2 pr-3 text-right font-semibold text-subtle">Total</th>
+            <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-cost-basis)]">Cost</th>
+            <th className="pb-2 pr-3 text-right font-semibold text-subtle">P/L</th>
+            {showFixedIncome ? (
+              <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-fixed-income)]">Fixed Income</th>
+            ) : null}
+            <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-cash)]">Cash</th>
+            <th className="pb-2 font-semibold text-subtle">Mix</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => {
+            const rowTotal = row.value + row.cash + row.fixedIncome;
+            const pct = (rowTotal / Math.max(combinedTotal, 0.0001)) * 100;
+            const pnl = row.value - row.costBasis;
+            const pnlPct = row.costBasis > 0 ? (pnl / row.costBasis) * 100 : 0;
+            const pnlClass = pnl >= 0 ? "text-[color:var(--dashboard-chart-gain)]" : "text-[color:var(--dashboard-chart-loss)]";
+
+            return (
+              <tr key={`${row.account}-${index}`} className="border-t border-border/20 dark:border-white/8">
+                <td className="max-w-[9rem] truncate py-2 pr-3 text-sm font-medium text-foreground">{row.account}</td>
+                <td className="whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums text-foreground sm:text-sm">
+                  {showAmounts ? `${formatWholeCurrency(Math.abs(rowTotal))} (${Math.round(pct)}%)` : `${Math.round(pct)}%`}
+                </td>
+                <td className="whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums text-[color:var(--dashboard-chart-cost-basis)] sm:text-sm">
+                  {homeAmountWithPercent(showAmounts, Math.abs(row.costBasis), shareOfRow(Math.abs(row.costBasis), rowTotal))}
+                </td>
+                <td className={`whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums sm:text-sm ${pnlClass}`}>
+                  {showAmounts
+                    ? `${formatWholeCurrency(Math.abs(pnl))} (${Math.abs(pnlPct).toFixed(1)}%)`
+                    : `${Math.abs(pnlPct).toFixed(1)}%`}
+                </td>
+                {showFixedIncome ? (
+                  <td className={`whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums sm:text-sm ${row.fixedIncome > 0 ? "text-[color:var(--dashboard-chart-fixed-income)]" : "text-subtle"}`}>
+                    {row.fixedIncome > 0
+                      ? homeAmountWithPercent(showAmounts, Math.abs(row.fixedIncome), shareOfRow(Math.abs(row.fixedIncome), rowTotal))
+                      : "—"}
+                  </td>
+                ) : null}
+                <td className="whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums text-[color:var(--dashboard-chart-cash)] sm:text-sm">
+                  {homeAmountWithPercent(showAmounts, Math.abs(row.cash), shareOfRow(Math.abs(row.cash), rowTotal))}
+                </td>
+                <td className="py-2">
+                  <AccountAllocationMixBar row={row} maxReference={maxReference} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AccountAllocationMixBar({
+  row,
+  maxReference,
+}: {
+  row: AccountAllocationTableRow;
+  maxReference: number;
+}) {
+  const pnl = row.value - row.costBasis;
+  const valueWidthPct = Math.max(0, (row.value / maxReference) * 100);
+  const costWidthPct = Math.max(0, (Math.min(row.costBasis, row.value) / maxReference) * 100);
+  const profitWidthPct = pnl > 0 ? (pnl / maxReference) * 100 : 0;
+  const lossWidthPct = pnl < 0 ? (Math.abs(pnl) / maxReference) * 100 : 0;
+  const cashWidthPct = Math.max(0, (row.cash / maxReference) * 100);
+  const fixedIncomeWidthPct = Math.max(0, (row.fixedIncome / maxReference) * 100);
+  const holdingsSpanPct = Math.max(valueWidthPct, costWidthPct + profitWidthPct, valueWidthPct + lossWidthPct);
+  const etfPnl = row.etfValue - row.etfCostBasis;
+  const etfValuePct = Math.max(0, (row.etfValue / maxReference) * 100);
+  const etfProfitPct = pnl > 0 ? Math.max(0, (Math.max(0, etfPnl) / maxReference) * 100) : 0;
+  const etfLossPct = pnl < 0 ? Math.max(0, (Math.max(0, -etfPnl) / maxReference) * 100) : 0;
+  const fixedIncomeOriginPct = holdingsSpanPct;
+  const cashOriginPct = fixedIncomeOriginPct + fixedIncomeWidthPct;
+  const etfValueBoundaryColor = etfPatternPrimaryFor("var(--dashboard-chart-cost-basis)");
+  const etfProfitBoundaryColor = etfPatternPrimaryFor("var(--dashboard-chart-gain)");
+  const etfLossBoundaryColor = etfPatternPrimaryFor("var(--dashboard-chart-loss)");
+
+  return (
+    <div className="relative h-2.5 w-[4.5rem] sm:w-24">
+      <div
+        className="absolute inset-y-0 left-0"
+        style={{ width: `${valueWidthPct}%`, backgroundColor: "var(--dashboard-chart-cost-basis-stock)" }}
+      />
+      {etfValuePct > 0 ? (
+        <div
+          className="absolute inset-y-0 left-0"
+          style={{ width: `${etfValuePct}%`, backgroundImage: etfHatchFor("var(--dashboard-chart-cost-basis)") }}
+        />
+      ) : null}
+      {etfValuePct > 0 && etfValuePct < 100 ? (
+        <div
+          className="absolute inset-y-0 w-px"
+          style={{ left: `calc(${etfValuePct}% - 0.5px)`, backgroundColor: etfValueBoundaryColor }}
+        />
+      ) : null}
+      {profitWidthPct > 0 ? (
+        <div
+          className="absolute inset-y-0"
+          style={{
+            left: `${costWidthPct}%`,
+            width: `${profitWidthPct}%`,
+            backgroundColor: "var(--dashboard-chart-gain)",
+          }}
+        />
+      ) : null}
+      {etfProfitPct > 0 ? (
+        <div
+          className="absolute inset-y-0"
+          style={{
+            left: `${costWidthPct}%`,
+            width: `${etfProfitPct}%`,
+            backgroundImage: etfHatchFor("var(--dashboard-chart-gain)"),
+          }}
+        />
+      ) : null}
+      {etfProfitPct > 0 ? (
+        <div
+          className="absolute inset-y-0 w-px"
+          style={{ left: `calc(${costWidthPct + etfProfitPct}% - 0.5px)`, backgroundColor: etfProfitBoundaryColor }}
+        />
+      ) : null}
+      {lossWidthPct > 0 ? (
+        <div
+          className="absolute inset-y-0"
+          style={{
+            left: `${valueWidthPct}%`,
+            width: `${lossWidthPct}%`,
+            backgroundColor: "var(--dashboard-chart-loss)",
+          }}
+        />
+      ) : null}
+      {etfLossPct > 0 ? (
+        <div
+          className="absolute inset-y-0"
+          style={{
+            left: `${valueWidthPct}%`,
+            width: `${etfLossPct}%`,
+            backgroundImage: etfHatchFor("var(--dashboard-chart-loss)"),
+          }}
+        />
+      ) : null}
+      {etfLossPct > 0 ? (
+        <div
+          className="absolute inset-y-0 w-px"
+          style={{ left: `calc(${valueWidthPct + etfLossPct}% - 0.5px)`, backgroundColor: etfLossBoundaryColor }}
+        />
+      ) : null}
+      {fixedIncomeWidthPct > 0 ? (
+        <div
+          className="absolute inset-y-0"
+          style={{
+            left: `${fixedIncomeOriginPct}%`,
+            width: `${fixedIncomeWidthPct}%`,
+            backgroundColor: "var(--dashboard-chart-fixed-income)",
+          }}
+        />
+      ) : null}
+      {cashWidthPct > 0 ? (
+        <div
+          className="absolute inset-y-0"
+          style={{
+            left: `${cashOriginPct}%`,
+            width: `${cashWidthPct}%`,
+            backgroundColor: "var(--dashboard-chart-cash)",
+          }}
+        />
+      ) : null}
+      {[
+        profitWidthPct > 0 ? costWidthPct : null,
+        lossWidthPct > 0 ? valueWidthPct : null,
+        fixedIncomeWidthPct > 0 ? fixedIncomeOriginPct : null,
+        cashWidthPct > 0 ? cashOriginPct : null,
+      ]
+        .filter((mark): mark is number => mark != null && mark > 0 && mark < 100)
+        .map((mark, separatorIndex) => (
+          <div
+            key={`separator-${separatorIndex}-${mark.toFixed(2)}`}
+            className="absolute inset-y-0 w-px bg-white/95 dark:bg-black/80"
+            style={{ left: `calc(${mark}% - 0.5px)` }}
+          />
+        ))}
     </div>
   );
 }

@@ -311,8 +311,8 @@ function RecommendationFlowSvgDiagram() {
         <line x1="350" y1="138" x2="350" y2="162" stroke="#94a3b8" markerEnd="url(#arrowHead)" />
         <text x="358" y="154" fontSize="9" fill="#94a3b8">No</text>
 
-        <rect x="48" y="142" width="204" height="44" rx="8" fill="rgba(239,68,68,0.12)" stroke="#f87171" />
-        <text x="60" y="160" fontSize="11" fill="#f87171" fontWeight="700">WAIT</text>
+        <rect x="48" y="142" width="204" height="44" rx="8" fill="color-mix(in srgb, var(--status-loss) 12%, transparent)" stroke="var(--status-loss)" />
+        <text x="60" y="160" fontSize="11" fill="var(--status-loss)" fontWeight="700">WAIT</text>
         <text x="60" y="174" fontSize="10" fill="currentColor">No action due to your override</text>
 
         <polygon points="350,166 410,192 350,218 290,192" fill="rgba(245,158,11,0.14)" stroke="#f59e0b" />
@@ -322,8 +322,8 @@ function RecommendationFlowSvgDiagram() {
         <line x1="350" y1="218" x2="350" y2="244" stroke="#94a3b8" markerEnd="url(#arrowHead)" />
         <text x="358" y="236" fontSize="9" fill="#94a3b8">Yes</text>
 
-        <rect x="48" y="222" width="204" height="44" rx="8" fill="rgba(239,68,68,0.12)" stroke="#f87171" />
-        <text x="60" y="240" fontSize="11" fill="#f87171" fontWeight="700">WAIT</text>
+        <rect x="48" y="222" width="204" height="44" rx="8" fill="color-mix(in srgb, var(--status-loss) 12%, transparent)" stroke="var(--status-loss)" />
+        <text x="60" y="240" fontSize="11" fill="var(--status-loss)" fontWeight="700">WAIT</text>
         <text x="60" y="254" fontSize="10" fill="currentColor">Need more historical data</text>
 
         <rect x="200" y="248" width="300" height="52" rx="8" fill="rgba(148,163,184,0.10)" stroke="#94a3b8" />
@@ -349,8 +349,8 @@ function RecommendationFlowSvgDiagram() {
         <rect x="34" y="448" width="156" height="44" rx="8" fill="rgba(16,185,129,0.16)" stroke="#10b981" />
         <text x="46" y="466" fontSize="11" fill="#10b981" fontWeight="700">BUY</text>
         <text x="46" y="480" fontSize="10" fill="currentColor">Entry gates passed</text>
-        <rect x="232" y="448" width="156" height="44" rx="8" fill="rgba(239,68,68,0.12)" stroke="#f87171" />
-        <text x="244" y="466" fontSize="11" fill="#f87171" fontWeight="700">WAIT_BUY</text>
+        <rect x="232" y="448" width="156" height="44" rx="8" fill="color-mix(in srgb, var(--status-loss) 12%, transparent)" stroke="var(--status-loss)" />
+        <text x="244" y="466" fontSize="11" fill="var(--status-loss)" fontWeight="700">WAIT_BUY</text>
         <text x="244" y="480" fontSize="10" fill="currentColor">Entry conditions pending</text>
 
         <polygon points="490,388 550,414 490,440 430,414" fill="rgba(245,158,11,0.14)" stroke="#f59e0b" />
@@ -385,9 +385,9 @@ function RecommendationFlowSvgDiagram() {
         <rect x="482" y="568" width="156" height="44" rx="8" fill="rgba(16,185,129,0.16)" stroke="#10b981" />
         <text x="494" y="586" fontSize="11" fill="#10b981" fontWeight="700">REDUCE</text>
         <text x="494" y="600" fontSize="10" fill="currentColor">Trim oversized holding</text>
-        <rect x="620" y="568" width="112" height="58" rx="8" fill="rgba(239,68,68,0.12)" stroke="#f87171" />
-        <text x="632" y="586" fontSize="10" fill="#f87171" fontWeight="700">WAIT_ADD</text>
-        <text x="632" y="599" fontSize="10" fill="#f87171" fontWeight="700">/ WAIT_REDUCE</text>
+        <rect x="620" y="568" width="112" height="58" rx="8" fill="color-mix(in srgb, var(--status-loss) 12%, transparent)" stroke="var(--status-loss)" />
+        <text x="632" y="586" fontSize="10" fill="var(--status-loss)" fontWeight="700">WAIT_ADD</text>
+        <text x="632" y="599" fontSize="10" fill="var(--status-loss)" fontWeight="700">/ WAIT_REDUCE</text>
         <text x="632" y="612" fontSize="9" fill="currentColor">Holding, conditions pending</text>
 
         <line x1="112" y1="492" x2="350" y2="666" stroke="#94a3b8" markerEnd="url(#arrowHead)" />
