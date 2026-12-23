@@ -1465,6 +1465,8 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
               <StockHistoricalChart
                 symbol={stock.symbol}
                 smaPeriod={stock.shortSMA}
+                smaDashed
+                smaColor="var(--rec-caution)"
                 averageCost={hasPosition && stock.averageCost > 0 ? stock.averageCost : null}
                 buyLots={lotSummary.openLots}
                 soldLots={lotSummary.soldLots}

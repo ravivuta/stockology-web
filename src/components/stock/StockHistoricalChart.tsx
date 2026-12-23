@@ -30,6 +30,7 @@ type Props = {
   /** Plot every listed SMA at once, matching the iOS news chart. */
   overlaySmaPeriods?: number[];
   smaDashed?: boolean;
+  smaColor?: string;
   averageCost?: number | null;
   /** Open lots for this symbol. Empty or omitted means no buy dots. */
   buyLots?: ChartBuyLot[] | null;
@@ -75,6 +76,7 @@ export function StockHistoricalChart({
   smaStorageKey,
   overlaySmaPeriods,
   smaDashed = false,
+  smaColor,
   averageCost,
   buyLots,
   soldLots,
@@ -373,7 +375,7 @@ export function StockHistoricalChart({
                   type="monotone"
                   dataKey={`sma${period}`}
                   name={`sma${period}`}
-                  stroke={smaStroke(period)}
+                  stroke={smaColor ?? smaStroke(period)}
                   strokeWidth={smaDashed ? 0.75 : 0.9}
                   strokeDasharray={smaDashed ? "6 4" : undefined}
                   dot={false}
@@ -429,7 +431,7 @@ export function StockHistoricalChart({
           if (typeof latest !== "number" || latest <= 0) return null;
           return (
             <span key={period} className="flex items-center gap-2">
-              <span className="h-1 w-5 shrink-0 rounded-full opacity-90" style={{ background: smaStroke(period) }} />{" "}
+              <span className="h-1 w-5 shrink-0 rounded-full opacity-90" style={{ background: smaColor ?? smaStroke(period) }} />{" "}
               SMA ({period})
             </span>
           );
