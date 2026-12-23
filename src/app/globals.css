@@ -344,6 +344,19 @@ body {
   box-shadow: inset -1px 0 0 rgba(148, 196, 230, 0.08);
 }
 
+/* Unfolded Watchlist / Portfolio row — match left-pane gray, leave table rows unchanged. */
+.stock-row-summary-surface {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, transparent 24%),
+    linear-gradient(180deg, #e6e8ed 0%, #ccd1db 58%, #b3bac7 100%);
+}
+
+.dark .stock-row-summary-surface {
+  background:
+    linear-gradient(180deg, rgba(148, 196, 230, 0.08) 0%, transparent 26%),
+    linear-gradient(180deg, #0c1824 0%, #081018 100%);
+}
+
 .bg-elevated,
 .dashboard-panel {
   background-color: var(--theme-surface-elevated);
