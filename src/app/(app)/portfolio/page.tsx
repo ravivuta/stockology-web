@@ -698,7 +698,7 @@ export default function PortfolioPage() {
                     </tr>
                     {expanded ? (
                       <tr className={stockRowSummarySurfaceClass}>
-                        <td colSpan={16} className={`border-t border-sky-200/70 p-0 dark:border-sky-300/15 ${stockRowSummarySurfaceClass}`}>
+                        <td colSpan={16} className={`border-t border-[#e2e8e0] p-0 dark:border-sky-300/15 ${stockRowSummarySurfaceClass}`}>
                           <StockRowSummary
                             stock={s}
                             holdingMode="portfolio"

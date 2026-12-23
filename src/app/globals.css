@@ -13,7 +13,7 @@
    * `text-yale`, `bg-cerulean`, etc. resolve to a cohesive UI without renaming every class.
    */
   --palette-yale: #18181b;
-  --palette-alice: #c5d9ea;
+  --palette-alice: #f0f0f0;
   --palette-cerulean: #15803d;
   --palette-baby: #86efac;
   --palette-battleship: #71717a;
@@ -24,19 +24,19 @@
   --theme-primary-foreground: #ffffff;
   --theme-accent: #22c55e;
   --theme-neutral: var(--palette-battleship);
-  --theme-background: #c5d9ea;
+  --theme-background: #f0f0f0;
   --theme-foreground: #14202c;
   --theme-text-secondary: #3d5163;
-  --theme-surface: #b7d0e3;
-  --theme-surface-elevated: #d5e6f2;
-  --theme-muted: #bdd4e6;
-  --theme-border: #8eb4ce;
-  --theme-border-subtle: #b7d0e3;
-  --theme-table-header: #8fb6d0;
-  --theme-table-header-border: #739fbe;
-  --theme-row: #cfe3f0;
-  --theme-row-alt: #c0d8e9;
-  --theme-row-hover: #aecde2;
+  --theme-surface: #f7f7f7;
+  --theme-surface-elevated: #ffffff;
+  --theme-muted: #f7f7f7;
+  --theme-border: #e2e8e0;
+  --theme-border-subtle: #eef0f3;
+  --theme-table-header: #dbe3ed;
+  --theme-table-header-border: #c5ced9;
+  --theme-row: #ffffff;
+  --theme-row-alt: #f7f7f7;
+  --theme-row-hover: #eef1f4;
   --theme-ring-focus: color-mix(in srgb, var(--theme-primary) 45%, transparent);
   --theme-error: #dc2626;
   --theme-error-bg: color-mix(in srgb, var(--theme-error) 10%, var(--theme-background));
@@ -47,10 +47,10 @@
     0 1px 0 color-mix(in srgb, var(--theme-foreground) 8%, transparent),
     0 12px 32px -10px color-mix(in srgb, var(--theme-foreground) 18%, transparent);
 
-  --dashboard-chart-surface-start: #8aafd0;
-  --dashboard-chart-surface-sheen: #96b9d6;
-  --dashboard-chart-surface-end: #7aa6c4;
-  --dashboard-chart-surface-mid: #8eb4d2;
+  --dashboard-chart-surface-start: #f7fafc;
+  --dashboard-chart-surface-sheen: #ffffff;
+  --dashboard-chart-surface-end: #f0f2f7;
+  --dashboard-chart-surface-mid: #f7f7f7;
   --dashboard-chart-tooltip-border: #3a7ca5;
   --dashboard-chart-center-text: #da8800;
   --dashboard-chart-center-value: #000000;
@@ -147,8 +147,7 @@
 body {
   background-color: var(--theme-background);
   background-image:
-    radial-gradient(ellipse 90% 55% at 50% -12%, rgba(180, 210, 230, 0.22), transparent 58%),
-    linear-gradient(180deg, #c9dced 0%, #bdd4e6 48%, #b0cbe0 100%);
+    linear-gradient(135deg, #edf0f5 0%, #e4e8ee 48%, #d1d6e0 100%);
   background-attachment: fixed;
   color: var(--theme-foreground);
   font-weight: 600;
@@ -328,9 +327,9 @@ body {
 
 .app-sidebar {
   background:
-    linear-gradient(180deg, rgba(180, 210, 230, 0.28) 0%, transparent 24%),
-    linear-gradient(180deg, #c5d9ea 0%, #b3cde0 58%, #a3c3d8 100%);
-  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.18);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, transparent 24%),
+    linear-gradient(180deg, #e6e8ed 0%, #ccd1db 58%, #b3bac7 100%);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.28);
 }
 
 .dark .app-sidebar {
@@ -344,10 +343,10 @@ body {
 .dashboard-panel {
   background-color: var(--theme-surface-elevated);
   background-image:
-    linear-gradient(180deg, rgba(180, 210, 230, 0.28) 0%, rgba(180, 210, 230, 0) 28%),
-    linear-gradient(155deg, #d5e6f2 0%, #c9dced 52%, #b9d2e4 100%);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 28%),
+    linear-gradient(155deg, #ffffff 0%, #f7fafc 52%, #f0f2f7 100%);
   box-shadow:
-    inset 0 1px 0 rgba(214, 232, 244, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
     var(--theme-shadow-card);
 }
 
@@ -370,16 +369,16 @@ body {
 .table-head-surface {
   border-color: var(--theme-table-header-border);
   background:
-    linear-gradient(180deg, rgba(214, 232, 244, 0.28) 0%, transparent 42%),
-    linear-gradient(180deg, #9fc4dc 0%, #8fb6d0 100%);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, transparent 42%),
+    linear-gradient(180deg, #e6ebf2 0%, #dbe3ed 100%);
 }
 
 .table-head-surface th,
 .table-scroll-frame thead th {
-  background-color: #8fb6d0;
+  background-color: #dbe3ed;
   background-image:
-    linear-gradient(180deg, rgba(214, 232, 244, 0.28) 0%, transparent 42%),
-    linear-gradient(180deg, #9fc4dc 0%, #8fb6d0 100%);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, transparent 42%),
+    linear-gradient(180deg, #e6ebf2 0%, #dbe3ed 100%);
 }
 
 .dark .table-head-surface {

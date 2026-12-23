@@ -31,15 +31,15 @@ type StockNewsItem = {
 };
 
 const SUMMARY_METAL =
-  "bg-[linear-gradient(145deg,#c4dcee_0%,#d3e7f3_34%,#b3d2e6_70%,#c6def0_100%)] shadow-[inset_0_1px_0_rgba(232,242,248,0.55),inset_0_-1px_0_rgba(90,132,164,0.16)] dark:bg-[linear-gradient(145deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-sheen)_34%,var(--dashboard-chart-surface-end)_70%,var(--dashboard-chart-surface-mid)_100%)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.16),inset_0_-1px_0_rgba(0,0,0,0.28)]";
+  "bg-[linear-gradient(145deg,#f7fafc_0%,#ffffff_34%,#f0f2f7_70%,#f7f7f7_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),inset_0_-1px_0_rgba(0,0,0,0.06)] dark:bg-[linear-gradient(145deg,var(--dashboard-chart-surface-start)_0%,var(--dashboard-chart-surface-sheen)_34%,var(--dashboard-chart-surface-end)_70%,var(--dashboard-chart-surface-mid)_100%)] dark:shadow-[inset_0_1px_0_rgba(148,196,230,0.16),inset_0_-1px_0_rgba(0,0,0,0.28)]";
 
 const SUMMARY_SURFACE = SUMMARY_METAL;
 
 const SUMMARY_PANE =
-  `${SUMMARY_SURFACE} rounded-xl border border-sky-300/80 dark:border-sky-300/20`;
+  `${SUMMARY_SURFACE} rounded-xl border border-[#e2e8e0] dark:border-sky-300/20`;
 
 const SUMMARY_CHART_PLOT =
-  `relative overflow-hidden rounded-xl border border-sky-300/80 ${SUMMARY_METAL} dark:border-sky-300/20`;
+  `relative overflow-hidden rounded-xl border border-[#e2e8e0] ${SUMMARY_METAL} dark:border-sky-300/20`;
 
 export const stockRowSummarySurfaceClass = SUMMARY_SURFACE;
 
@@ -173,7 +173,7 @@ export function StockRowSummary({
             compact
             plotShellClass={SUMMARY_CHART_PLOT}
           />
-          <div className="mt-4 border-t border-sky-200/70 px-1 pt-3 dark:border-sky-300/15">
+          <div className="mt-4 border-t border-[#e2e8e0] px-1 pt-3 dark:border-sky-300/15">
             <div className="mb-1.5 flex items-center gap-2">
               <h3 className="text-sm font-semibold tracking-wide text-foreground">Recommendation</h3>
               {rec ? (
@@ -229,7 +229,7 @@ export function StockRowSummary({
             {newsItems.length > 0 ? (
               <div className="space-y-2">
                 {newsItems.map((item) => (
-                  <div key={item.id} className="border-b border-sky-200/80 pb-2 last:border-b-0 last:pb-0 dark:border-sky-300/15">
+                  <div key={item.id} className="border-b border-[#e2e8e0] pb-2 last:border-b-0 last:pb-0 dark:border-sky-300/15">
                     {item.url ? (
                       <a
                         href={item.url}
