@@ -1366,7 +1366,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                       Position value {formatCurrency(positionValue)}
                     </p>
                     <p className={cn("tabular-nums", valueTone(unrealized))}>
-                      P/L {formatCurrency(unrealized)} ({formatPercent(unrealizedPct, true)})
+                      P/L: {formatCurrency(unrealized)} ({formatPercent(unrealizedPct, true)})
                     </p>
                   </div>
                 ) : null}
