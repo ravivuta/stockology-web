@@ -82,11 +82,11 @@ export function recommendationActionDisplay(action: string): string {
   return u;
 }
 
-/** iOS stock-detail recommendation tint: buy/add green, sell red, reduce and wait orange. */
+/** iOS recommendation tint: buy/add green, sell/reduce red, wait golden yellow. */
 export function recommendationTextClass(action: string | undefined): string {
   const u = action?.toUpperCase() ?? "";
-  if (u === "SELL") return "text-[color:var(--rec-sell)]";
-  if (u === "REDUCE" || u.startsWith("WAIT")) return "text-[color:var(--rec-caution)]";
+  if (u === "SELL" || u === "REDUCE") return "text-[color:var(--rec-sell)]";
+  if (u.startsWith("WAIT")) return "text-[color:var(--rec-wait)]";
   if (u) return "text-[color:var(--rec-buy)]";
   return "text-foreground";
 }
@@ -94,11 +94,11 @@ export function recommendationTextClass(action: string | undefined): string {
 export function recommendationBadgeClass(action: string | undefined): string {
   const tone = recommendationTextClass(action);
   const u = action?.toUpperCase() ?? "";
-  if (u === "SELL") {
+  if (u === "SELL" || u === "REDUCE") {
     return `${tone} bg-[color:color-mix(in_srgb,var(--rec-sell)_14%,transparent)]`;
   }
-  if (u === "REDUCE" || u.startsWith("WAIT")) {
-    return `${tone} bg-[color:color-mix(in_srgb,var(--rec-caution)_16%,transparent)]`;
+  if (u.startsWith("WAIT")) {
+    return `${tone} bg-[color:color-mix(in_srgb,var(--rec-wait)_16%,transparent)]`;
   }
   if (u) {
     return `${tone} bg-[color:color-mix(in_srgb,var(--rec-buy)_14%,transparent)]`;
@@ -109,11 +109,11 @@ export function recommendationBadgeClass(action: string | undefined): string {
 /** Outline-only action chip: text and border share the action color, with no fill. */
 export function recommendationOutlineClass(action: string | undefined): string {
   const u = action?.toUpperCase() ?? "";
-  if (u === "SELL") {
+  if (u === "SELL" || u === "REDUCE") {
     return "border border-[color:var(--rec-sell)] bg-transparent text-[color:var(--rec-sell)]";
   }
-  if (u === "REDUCE" || u.startsWith("WAIT")) {
-    return "border border-[color:var(--rec-caution)] bg-transparent text-[color:var(--rec-caution)]";
+  if (u.startsWith("WAIT")) {
+    return "border border-[color:var(--rec-wait)] bg-transparent text-[color:var(--rec-wait)]";
   }
   if (u) {
     return "border border-[color:var(--rec-buy)] bg-transparent text-[color:var(--rec-buy)]";

@@ -65,6 +65,7 @@
   --rec-buy: #009900;
   --rec-sell: var(--status-loss);
   --rec-caution: #cc8000;
+  --rec-wait: #b8860b;
   --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
   --dashboard-chart-benchmark-line: var(--dashboard-chart-loss);
 
@@ -134,6 +135,7 @@
   --rec-buy: #30d158;
   --rec-sell: var(--status-loss);
   --rec-caution: #ff9f0a;
+  --rec-wait: #f5c518;
   --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
   --dashboard-chart-benchmark-line: var(--dashboard-chart-loss);
 
