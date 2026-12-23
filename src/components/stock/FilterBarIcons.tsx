@@ -45,7 +45,7 @@ export function HoldingsFilterBriefcaseIcon({
         className={cn(iconClass, filter === "held" && "fill-current")}
       />
       {filter === "unheld" ? (
-        <span className="pointer-events-none absolute left-1/2 top-1/2 h-[1.5px] w-[13px] -translate-x-1/2 -translate-y-1/2 -rotate-[52deg] rounded-full bg-current" />
+        <span className="pointer-events-none absolute left-1/2 top-1/2 h-[1.5px] w-[13px] -translate-x-1/2 -translate-y-1/2 rotate-[52deg] rounded-full bg-current" />
       ) : null}
     </span>
   );
