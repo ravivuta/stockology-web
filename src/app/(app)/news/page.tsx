@@ -229,11 +229,13 @@ export default function NewsPage() {
           <StockHistoricalChart
             symbol="SPY"
             smaPeriod={200}
+            overlaySmaPeriods={[50, 200]}
+            smaDashed
             points={spyPointsWithToday}
             loading={spyLoading}
             error={spyError}
-            initialRange="5y"
-            allowedRanges={["1w", "1mo", "3mo", "1y", "5y"]}
+            initialRange="3mo"
+            allowedRanges={["1mo", "3mo", "1y", "5y"]}
             lineColor="var(--dashboard-chart-loss)"
             leadingSlot={
               <div className="min-w-0 pr-2">

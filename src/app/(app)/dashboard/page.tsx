@@ -916,15 +916,15 @@ function AccountAllocationTable({
       <table className="w-full min-w-[36rem] border-collapse text-left">
         <thead>
           <tr className="text-[11px] font-semibold">
-            <th className="pb-2 pr-3 font-semibold text-subtle">Account</th>
-            <th className="pb-2 pr-3 font-semibold text-subtle">Mix</th>
-            <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-cost-basis)]">Cost</th>
-            <th className="pb-2 pr-3 text-right font-semibold text-subtle">P/L</th>
+            <th className="pb-2 pr-3 text-center font-semibold text-subtle">Account</th>
+            <th className="pb-2 pr-3 text-center font-semibold text-subtle">Mix</th>
+            <th className="pb-2 pr-3 text-center font-semibold text-[color:var(--dashboard-chart-cost-basis)]">Cost</th>
+            <th className="pb-2 pr-3 text-center font-semibold text-subtle">P/L</th>
             {showFixedIncome ? (
-              <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-fixed-income)]">Fixed Income</th>
+              <th className="pb-2 pr-3 text-center font-semibold text-[color:var(--dashboard-chart-fixed-income)]">Fixed Income</th>
             ) : null}
-            <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-cash)]">Cash</th>
-            <th className="pb-2 text-right font-semibold text-subtle">Total</th>
+            <th className="pb-2 pr-3 text-center font-semibold text-[color:var(--dashboard-chart-cash)]">Cash</th>
+            <th className="pb-2 text-center font-semibold text-subtle">Total</th>
           </tr>
         </thead>
         <tbody>

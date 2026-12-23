@@ -8,7 +8,6 @@ import {
   type ChartRange,
   sliceForRange,
   rangePercentChange,
-  lastSma,
   parseYmdToUtcNoon,
   chartBuyMarks,
   chartSellMarks,
@@ -28,6 +27,9 @@ type Props = {
   smaPeriod: number;
   smaOptions?: number[];
   smaStorageKey?: string;
+  /** Plot every listed SMA at once, matching the iOS news chart. */
+  overlaySmaPeriods?: number[];
+  smaDashed?: boolean;
   averageCost?: number | null;
   /** Open lots for this symbol. Empty or omitted means no buy dots. */
   buyLots?: ChartBuyLot[] | null;
@@ -71,6 +73,8 @@ export function StockHistoricalChart({
   smaPeriod,
   smaOptions,
   smaStorageKey,
+  overlaySmaPeriods,
+  smaDashed = false,
   averageCost,
   buyLots,
   soldLots,
@@ -98,6 +102,11 @@ export function StockHistoricalChart({
   const [selectedSmaPeriod, setSelectedSmaPeriod] = useState<number>(
     resolvedSmaOptions.includes(smaPeriod) ? smaPeriod : (resolvedSmaOptions[0] ?? smaPeriod)
   );
+  const plottedSmaPeriods = useMemo(() => {
+    const overlay = overlaySmaPeriods?.filter((value) => Number.isFinite(value) && value > 1) ?? [];
+    return overlay.length > 0 ? overlay : [selectedSmaPeriod];
+  }, [overlaySmaPeriods, selectedSmaPeriod]);
+  const showSmaPicker = resolvedSmaOptions.length > 1 && !(overlaySmaPeriods && overlaySmaPeriods.length > 0);
 
   useEffect(() => {
     if (!rangeOptions.includes(range)) {
@@ -141,15 +150,17 @@ export function StockHistoricalChart({
     const slicedDates = new Set(sliced.map((point) => point.date.slice(0, 10)));
     if (slicedDates.size === 0) return [];
 
-    const rows: { t: number; price: number; sma: number | null; dateStr: string }[] = [];
-    let rollingSum = 0;
+    const rows: { t: number; price: number; sma: number | null; dateStr: string; [key: string]: number | string | null }[] = [];
+    const rollingSums = plottedSmaPeriods.map(() => 0);
 
     for (let index = 0; index < points.length; index += 1) {
       const point = points[index]!;
-      rollingSum += point.close;
-      if (index >= selectedSmaPeriod) {
-        rollingSum -= points[index - selectedSmaPeriod]!.close;
-      }
+      plottedSmaPeriods.forEach((period, periodIndex) => {
+        rollingSums[periodIndex] = (rollingSums[periodIndex] ?? 0) + point.close;
+        if (index >= period) {
+          rollingSums[periodIndex] = (rollingSums[periodIndex] ?? 0) - points[index - period]!.close;
+        }
+      });
 
       const dateStr = point.date.slice(0, 10);
       if (!slicedDates.has(dateStr)) continue;
@@ -157,16 +168,22 @@ export function StockHistoricalChart({
       const t = parseYmdToUtcNoon(point.date);
       if (!Number.isFinite(t) || !Number.isFinite(point.close)) continue;
 
-      rows.push({
+      const row: { t: number; price: number; sma: number | null; dateStr: string; [key: string]: number | string | null } = {
         t,
         price: point.close,
-        sma: index + 1 >= selectedSmaPeriod ? rollingSum / selectedSmaPeriod : null,
+        sma: null,
         dateStr,
+      };
+      plottedSmaPeriods.forEach((period, periodIndex) => {
+        const value = index + 1 >= period ? (rollingSums[periodIndex] ?? 0) / period : null;
+        row[`sma${period}`] = value;
+        if (period === selectedSmaPeriod) row.sma = value;
       });
+      rows.push(row);
     }
 
     return rows;
-  }, [points, selectedSmaPeriod, sliced]);
+  }, [plottedSmaPeriods, points, selectedSmaPeriod, sliced]);
 
   const buyMarks = useMemo(
     () => chartBuyMarks(buyLots ?? undefined, chartData.map((row) => row.dateStr)),
@@ -178,10 +195,6 @@ export function StockHistoricalChart({
   );
   const lotDotRadius = compact ? 4 : (7 * 2) / 3;
 
-  const smaValue = useMemo(
-    () => (points ? lastSma(points, Math.min(selectedSmaPeriod, points.length)) : null),
-    [points, selectedSmaPeriod]
-  );
   const pct = useMemo(() => rangePercentChange(sliced), [sliced]);
 
   const xTickMs = useMemo(() => {
@@ -194,13 +207,16 @@ export function StockHistoricalChart({
   const priceDomain = useMemo(() => {
     const vals = chartData.map((d) => d.price);
     for (const row of chartData) {
-      if (row.sma != null && row.sma > 0) vals.push(row.sma);
+      for (const period of plottedSmaPeriods) {
+        const sma = row[`sma${period}`];
+        if (typeof sma === "number" && sma > 0) vals.push(sma);
+      }
     }
     if (averageCost != null && averageCost > 0) vals.push(averageCost);
     for (const mark of buyMarks) vals.push(mark.price);
     for (const mark of sellMarks) vals.push(mark.price);
     return paddedValueDomain(vals, 0.06);
-  }, [chartData, averageCost, buyMarks, sellMarks]);
+  }, [chartData, averageCost, buyMarks, sellMarks, plottedSmaPeriods]);
   const yTickPrices = useMemo(
     () => evenlySpacedValueTicks(priceDomain[0], priceDomain[1], compact ? 4 : 5),
     [priceDomain, compact]
@@ -231,7 +247,7 @@ export function StockHistoricalChart({
                   </button>
                 ))}
               </div>
-              {resolvedSmaOptions.length > 1 ? (
+              {showSmaPicker ? (
                 <div
                   className={`flex flex-wrap gap-0.5 rounded-lg border border-border/80 bg-background/90 dark:border-white/10 ${compact ? "p-0.5" : "gap-1 rounded-xl p-1"}`}
                 >
@@ -317,7 +333,12 @@ export function StockHistoricalChart({
                   padding: "2px 6px",
                 }}
                 labelStyle={{ color: chart.tooltipLabelColor, fontSize: 11 }}
-                formatter={(value: number) => [formatCurrency(value), "Close"]}
+                formatter={(value: number, name: string) => {
+                  if (name === "price" || name === "Close") return [formatCurrency(value), "Close"];
+                  const period = Number(String(name).replace(/^sma/, ""));
+                  if (Number.isFinite(period) && period > 1) return [formatCurrency(value), `SMA ${period}`];
+                  return [formatCurrency(value), name];
+                }}
                 labelFormatter={(_label, payload) => {
                   const row = payload?.[0]?.payload as { dateStr?: string } | undefined;
                   return row?.dateStr ?? "";
@@ -346,17 +367,20 @@ export function StockHistoricalChart({
                   }}
                 />
               )}
-              {smaValue != null && smaValue > 0 && (
+              {plottedSmaPeriods.map((period) => (
                 <Line
+                  key={period}
                   type="monotone"
-                  dataKey="sma"
-                  stroke={smaStroke(selectedSmaPeriod)}
-                  strokeWidth={0.9}
+                  dataKey={`sma${period}`}
+                  name={`sma${period}`}
+                  stroke={smaStroke(period)}
+                  strokeWidth={smaDashed ? 0.75 : 0.9}
+                  strokeDasharray={smaDashed ? "6 4" : undefined}
                   dot={false}
                   connectNulls
                   isAnimationActive={chart.ready}
                 />
-              )}
+              ))}
               <Line
                 type="monotone"
                 dataKey="price"
@@ -400,12 +424,16 @@ export function StockHistoricalChart({
           <span className="h-1 w-5 shrink-0 rounded-full" style={{ background: lineColor }} />{" "}
           Close price
         </span>
-        {smaValue != null && smaValue > 0 && (
-          <span className="flex items-center gap-2">
-            <span className="h-1 w-5 shrink-0 rounded-full opacity-90" style={{ background: smaStroke(selectedSmaPeriod) }} />{" "}
-            SMA ({selectedSmaPeriod})
-          </span>
-        )}
+        {plottedSmaPeriods.map((period) => {
+          const latest = chartData.length > 0 ? chartData[chartData.length - 1]?.[`sma${period}`] : null;
+          if (typeof latest !== "number" || latest <= 0) return null;
+          return (
+            <span key={period} className="flex items-center gap-2">
+              <span className="h-1 w-5 shrink-0 rounded-full opacity-90" style={{ background: smaStroke(period) }} />{" "}
+              SMA ({period})
+            </span>
+          );
+        })}
         {buyMarks.length > 0 && (
           <span className="flex items-center gap-2">
             <span
