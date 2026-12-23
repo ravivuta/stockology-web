@@ -913,18 +913,18 @@ function AccountAllocationTable({
 
   return (
     <div className="mt-4 overflow-x-auto" aria-label="Account allocation breakdown">
-      <table className="w-full min-w-[42rem] border-collapse text-left">
+      <table className="w-full min-w-[36rem] border-collapse text-left">
         <thead>
           <tr className="text-[11px] font-semibold">
             <th className="pb-2 pr-3 font-semibold text-subtle">Account</th>
-            <th className="pb-2 pr-3 text-right font-semibold text-subtle">Total</th>
             <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-cost-basis)]">Cost</th>
             <th className="pb-2 pr-3 text-right font-semibold text-subtle">P/L</th>
             {showFixedIncome ? (
               <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-fixed-income)]">Fixed Income</th>
             ) : null}
             <th className="pb-2 pr-3 text-right font-semibold text-[color:var(--dashboard-chart-cash)]">Cash</th>
-            <th className="pb-2 font-semibold text-subtle">Mix</th>
+            <th className="pb-2 pr-3 font-semibold text-subtle">Mix</th>
+            <th className="pb-2 text-right font-semibold text-subtle">Total</th>
           </tr>
         </thead>
         <tbody>
@@ -938,29 +938,29 @@ function AccountAllocationTable({
             return (
               <tr key={`${row.account}-${index}`} className="border-t border-border/20 dark:border-white/8">
                 <td className="max-w-[9rem] truncate py-2 pr-3 text-sm font-medium text-foreground">{row.account}</td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums text-foreground sm:text-sm">
-                  {showAmounts ? `${formatWholeCurrency(Math.abs(rowTotal))} (${Math.round(pct)}%)` : `${Math.round(pct)}%`}
-                </td>
                 <td className="whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums text-[color:var(--dashboard-chart-cost-basis)] sm:text-sm">
-                  {homeAmountWithPercent(showAmounts, Math.abs(row.costBasis), shareOfRow(Math.abs(row.costBasis), rowTotal))}
+                  {allocationAmountWithPercent(showAmounts, Math.abs(row.costBasis), shareOfRow(Math.abs(row.costBasis), rowTotal))}
                 </td>
                 <td className={`whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums sm:text-sm ${pnlClass}`}>
                   {showAmounts
-                    ? `${formatWholeCurrency(Math.abs(pnl))} (${Math.abs(pnlPct).toFixed(1)}%)`
+                    ? `${formatAllocationShortNumber(Math.abs(pnl))} (${Math.abs(pnlPct).toFixed(1)}%)`
                     : `${Math.abs(pnlPct).toFixed(1)}%`}
                 </td>
                 {showFixedIncome ? (
                   <td className={`whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums sm:text-sm ${row.fixedIncome > 0 ? "text-[color:var(--dashboard-chart-fixed-income)]" : "text-subtle"}`}>
                     {row.fixedIncome > 0
-                      ? homeAmountWithPercent(showAmounts, Math.abs(row.fixedIncome), shareOfRow(Math.abs(row.fixedIncome), rowTotal))
+                      ? allocationAmountWithPercent(showAmounts, Math.abs(row.fixedIncome), shareOfRow(Math.abs(row.fixedIncome), rowTotal))
                       : "—"}
                   </td>
                 ) : null}
                 <td className="whitespace-nowrap py-2 pr-3 text-right text-xs font-semibold tabular-nums text-[color:var(--dashboard-chart-cash)] sm:text-sm">
-                  {homeAmountWithPercent(showAmounts, Math.abs(row.cash), shareOfRow(Math.abs(row.cash), rowTotal))}
+                  {allocationAmountWithPercent(showAmounts, Math.abs(row.cash), shareOfRow(Math.abs(row.cash), rowTotal))}
                 </td>
-                <td className="py-2">
+                <td className="py-2 pr-3">
                   <AccountAllocationMixBar row={row} maxReference={maxReference} />
+                </td>
+                <td className="whitespace-nowrap py-2 text-right text-xs font-semibold tabular-nums text-foreground sm:text-sm">
+                  {showAmounts ? `${formatAllocationShortNumber(Math.abs(rowTotal))} (${Math.round(pct)}%)` : `${Math.round(pct)}%`}
                 </td>
               </tr>
             );
@@ -1115,6 +1115,23 @@ function shareOfPortfolio(part: number, total: number): string {
 
 function homeAmountWithPercent(showAmounts: boolean, value: number, percent: string): string {
   return showAmounts ? `${formatSummaryNumber(value)} (${percent})` : percent;
+}
+
+function allocationAmountWithPercent(showAmounts: boolean, value: number, percent: string): string {
+  return showAmounts ? `${formatAllocationShortNumber(value)} (${percent})` : percent;
+}
+
+function formatAllocationShortNumber(value: number): string {
+  const absValue = Math.abs(value);
+  if (!Number.isFinite(absValue)) return "—";
+  const formatUnit = (amount: number, suffix: string) => {
+    const rounded = Math.round(amount * 10) / 10;
+    return `${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1)}${suffix}`;
+  };
+  if (absValue >= 1_000_000_000) return formatUnit(absValue / 1_000_000_000, "B");
+  if (absValue >= 1_000_000) return formatUnit(absValue / 1_000_000, "M");
+  if (absValue >= 1_000) return formatUnit(absValue / 1_000, "K");
+  return `${Math.round(absValue)}`;
 }
 
 function formatSummaryPercentForCurrent(value: number): string {
