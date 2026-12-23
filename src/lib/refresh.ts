@@ -198,6 +198,17 @@ export async function runRefreshPipeline(
 
   try {
     const settingsChanged = await syncCloudSettingsIfChanged();
+    if (options?.includeSnapshot === true) {
+      const supabase = createClient();
+      const { data } = await supabase.auth.getUser();
+      const uid = data.user?.id;
+      if (uid) {
+        const dataUserId = await syncStocksPmAuthUser(supabase, uid);
+        if (localPortfolioMutationIsUnsaved(dataUserId, usePortfolioStore.getState().lastLocalMutationAt)) {
+          await flushCurrentPortfolioSnapshotNow(true);
+        }
+      }
+    }
     const clean = sanitizeSymbols(symbols);
     const res = await fetch(`${basePath}/api/python/refresh`, {
       method: "POST",
@@ -225,18 +236,11 @@ export async function runRefreshPipeline(
     let snapshotApplied = false;
     let snapshotWritten = false;
     if (options?.includeSnapshot === true && data.snapshot && !stateBeforeSnapshot.optimizing) {
-      const localMutationAt = Date.parse(stateBeforeSnapshot.lastLocalMutationAt ?? "");
-      const snapshotUpdatedAt = Date.parse(data.snapshot.updated_at ?? "");
-      // A missing timestamp is not proof the cloud row is newer. Applying it
-      // put deleted holdings back and the follow-up sync saved that old book.
-      const snapshotIsNewerThanLocal =
-        Number.isFinite(snapshotUpdatedAt) &&
-        (!Number.isFinite(localMutationAt) || snapshotUpdatedAt >= localMutationAt);
       const unsavedLocalEdit =
         !!dataUserId &&
         localPortfolioMutationIsUnsaved(dataUserId, stateBeforeSnapshot.lastLocalMutationAt);
-      const skipStaleSnapshot =
-        unsavedLocalEdit || (!snapshotIsNewerThanLocal && Number.isFinite(localMutationAt));
+      // Snapshot is the book of record after the latest local edit has been saved.
+      const skipStaleSnapshot = unsavedLocalEdit;
 
       if (!skipStaleSnapshot) {
         const parsed = parseCloudSnapshotForStore(data.snapshot);

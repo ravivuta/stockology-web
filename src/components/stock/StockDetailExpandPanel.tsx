@@ -1082,7 +1082,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
     closeLotEditor();
   }
 
-  function applyTrade() {
+  async function applyTrade() {
     if (!stock) return;
     setTradeError(null);
 
@@ -1136,7 +1136,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
         isRetirementAccount: retirementFlag,
       });
     }
-    void flushCurrentPortfolioSnapshotNow(true);
+    await flushCurrentPortfolioSnapshotNow(true);
     setTradeModalOpen(false);
     setTradeSide("BUY");
     setSellAccount("");

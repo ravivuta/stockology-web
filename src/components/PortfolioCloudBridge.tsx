@@ -34,13 +34,6 @@ export type CloudSnapshotHydrationProps = {
   updated_at?: string | null;
 } | null;
 
-function cloudSnapshotIsOlderThanLocal(updatedAt: string | null | undefined): boolean {
-  const localMutationAt = Date.parse(usePortfolioStore.getState().lastLocalMutationAt ?? "");
-  if (!Number.isFinite(localMutationAt)) return false;
-  const snapshotUpdatedAt = Date.parse(updatedAt ?? "");
-  return !Number.isFinite(snapshotUpdatedAt) || localMutationAt > snapshotUpdatedAt;
-}
-
 function sliceIsEmpty(slice: {
   cashBalance: number;
   fixedIncomeByAccount: Record<string, number>;
@@ -165,15 +158,23 @@ export function PortfolioCloudBridge({
         };
         const cloudLooksEmpty = !hasMeaningfulSlice(cloudSlice);
 
-        if (
-          localPortfolioMutationIsUnsaved(dataUserId, usePortfolioStore.getState().lastLocalMutationAt) ||
-          cloudSnapshotIsOlderThanLocal(cloudSnapshot.updated_at)
-        ) {
-          // Keep the local book. Quote refresh and a full reload were replacing
-          // a just-deleted portfolio with the previous snapshot, then saving it back.
+        if (localPortfolioMutationIsUnsaved(dataUserId, usePortfolioStore.getState().lastLocalMutationAt)) {
           sessionStorage.setItem(key, "1");
           setSyncReady(true);
-          void flushCurrentPortfolioSnapshotNow(true, { allowEmptyHoldings: true });
+          void flushCurrentPortfolioSnapshotNow(true, { allowEmptyHoldings: true }).then((saved) => {
+            if (saved.error || saved.skipped) return;
+            if (localPortfolioMutationIsUnsaved(dataUserId, usePortfolioStore.getState().lastLocalMutationAt)) return;
+            usePortfolioStore.getState().replaceFromCloudSync({
+              cashBalance: cloudSlice.cashBalance,
+              fixedIncomeByAccount: cloudSlice.fixedIncomeByAccount,
+              stocks: mergedStocks,
+              lotsBySymbol: mergedLots,
+              onboardingComplete:
+                parsedCloud.cashBalance > 0 ||
+                Object.values(parsedCloud.fixedIncomeByAccount).some((value) => Number(value) > 0.005) ||
+                mergedStocks.length > 0,
+            });
+          });
           return;
         }
 
