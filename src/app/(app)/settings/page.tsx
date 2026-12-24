@@ -32,7 +32,7 @@ import { deleteAllExternalCashFlows } from "@/lib/external-cash-flows";
 import { writeChartHistoryBaselineResetAt } from "@/lib/chart-history-baseline";
 import { saveGlobalSettingsForUser, loadGlobalSettingsForUser, globalSettingsFromStore, storePatchFromGlobalSettings } from "@/lib/portfolio-cloud-sync";
 import { isPaidSubscriptionTier, paidSubscriptionIsActive } from "@/lib/subscription-state";
-import { hasPremiumFeatureAccess } from "@/lib/subscription-limits";
+import { hasPremiumFeatureAccess, isWebsiteAdminEmail } from "@/lib/subscription-limits";
 import { APP_MANAGED_TRIAL_LABEL } from "@/lib/trial-config";
 import { cn } from "@/lib/utils";
 import { fieldInputClass } from "@/lib/field-input";
@@ -277,6 +277,7 @@ function SettingsInner() {
   const canDeleteAccount = !loading && !paidSubscriptionIsActive(row ?? null);
   const hasBillingExempt = row?.billing_exempt === true;
   const premiumFeatures = hasPremiumFeatureAccess(row ?? null, accountEmail);
+  const canUseAISentiment = isWebsiteAdminEmail(accountEmail) || (!hasBillingExempt && premiumFeatures);
   const [aiGateNotice, setAiGateNotice] = useState(false);
 
   const settingsDirtyRef = useRef(false);
@@ -974,7 +975,7 @@ function SettingsInner() {
                   <span>
                     <span className="block text-[12px] font-medium leading-snug text-foreground">Desired split of ETFs and individual stocks</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      That percent of the shortlist is the ETF budget, split across every ETF you hold. The rest stays individual stocks. Adding ETFs makes each ETF limit smaller. Changing risk keeps the last ETF percent you set. Until you set one, the default is Low 62%, Medium 38%, High 12%.
+                      The ETF share target is independent of your risk appetite. ETF slots are shared across every ETF you hold; the remaining slots go to individual stocks.
                     </span>
                   </span>
                 </label>
@@ -1108,9 +1109,9 @@ function SettingsInner() {
                         <input
                           type="checkbox"
                           className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border accent-primary"
-                          checked={useAISentimentForRecommendations && premiumFeatures}
+                          checked={useAISentimentForRecommendations && canUseAISentiment}
                           onChange={(e) => {
-                            if (e.target.checked && !premiumFeatures) {
+                            if (e.target.checked && !canUseAISentiment) {
                               setAiGateNotice(true);
                               return;
                             }
@@ -1121,16 +1122,16 @@ function SettingsInner() {
                         <span>
                           <span className="block text-[12px] font-medium leading-snug text-foreground">
                             Use AI (sentiment score) for recommendations
-                            {!premiumFeatures ? <span className="ml-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Premium</span> : null}
+                            {!canUseAISentiment ? <span className="ml-1 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Subscription</span> : null}
                           </span>
                           <span className="mt-px block text-[10px] leading-snug text-subtle">
                             Premium. Uses stock-specific AI news digest scores to pause buys when that company&apos;s news is weak. Market outlook is a separate setting.
                           </span>
                         </span>
                       </label>
-                      {aiGateNotice && !premiumFeatures ? (
+                      {aiGateNotice && !canUseAISentiment ? (
                         <p className="mt-1 text-[10px] leading-snug text-subtle">
-                          Premium — cash below the outlook target pauses new buys. A bearish outlook can also raise cash.{" "}
+                          A subscription is required to enable AI sentiment recommendations.{" "}
                           <Link href={withAppBasePath("/billing/start?next=/settings")} className="font-semibold text-primary underline-offset-2 hover:underline">
                             Subscribe
                           </Link>
