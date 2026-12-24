@@ -75,9 +75,9 @@ export function StockStrategyModal({ open, onClose, stock, etfProfitTarget, stoc
   const score = stock.score;
   const addBasisSentence =
     score != null && score < 85
-      ? `Adds for this stock use the average holding price because the score is ${Math.round(score)}, below 85.`
+      ? "Adds for this stock use the average holding price because the score is below 85."
       : score != null
-        ? `Adds for this stock use the moving average because the score is ${Math.round(score)}.`
+        ? "Adds for this stock use the moving average because the score is 85 or higher."
         : "Adds use the moving average until this stock has a score below 85.";
 
   return (
