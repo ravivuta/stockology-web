@@ -12,6 +12,7 @@ import { useSubscriptionGate } from "@/hooks/useSubscriptionGate";
 import { hasPremiumFeatureAccess } from "@/lib/subscription-limits";
 import { withAppBasePath } from "@/lib/base-path";
 import { recommendedWatchlistSize, symbolsForSimulation } from "@/lib/ios-recommendation";
+import { ManualProfitTargetMark } from "@/components/stock/ManualProfitTargetMark";
 
 type SingleSimulationResponse = {
   ok?: boolean;
@@ -379,7 +380,8 @@ export default function SimulationPage() {
                         <div className="text-xs uppercase tracking-[0.16em] text-subtle">
                           {result.criteriaUsed.sellTargetReference?.source ?? "Sell Target"}
                         </div>
-                        <div className="mt-1 text-base font-semibold text-foreground">
+                        <div className="mt-1 flex items-center gap-1 text-base font-semibold text-foreground">
+                          {result.criteriaUsed.sellTargetReference?.source === "Profit Target" ? <ManualProfitTargetMark /> : null}
                           {result.criteriaUsed.sellTargetReference?.summary ?? "Unavailable"}
                         </div>
                       </div>

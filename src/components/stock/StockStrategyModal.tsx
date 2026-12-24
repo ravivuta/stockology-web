@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Info, X } from "lucide-react";
+import { ManualProfitTargetMark } from "./ManualProfitTargetMark";
 import { appCtaButton } from "@/lib/appCtaClasses";
 import { analystTargetSourceLabel, selectedAnalystTarget } from "@/lib/ios-recommendation";
 import { formatCurrency } from "@/lib/numberFormat";
@@ -117,6 +118,9 @@ export function StockStrategyModal({ open, onClose, stock, etfProfitTarget, stoc
           </p>
           <p className="mt-2">
             <span className="font-medium text-foreground">Sell target:</span>{" "}
+            {sellTarget.price != null && sellTarget.source === "User profit target %" ? (
+              <ManualProfitTargetMark className="mr-1 align-text-bottom" />
+            ) : null}
             {sellTarget.price != null ? formatCurrency(sellTarget.price) : "—"}{" "}
             <span className="text-subtle">({sellTarget.source})</span>
           </p>

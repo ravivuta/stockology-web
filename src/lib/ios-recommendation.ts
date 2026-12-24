@@ -140,6 +140,20 @@ export function selectedAnalystTarget(
   ]);
 }
 
+export const MANUAL_PROFIT_TARGET_HELP =
+  "Uses the manual profit target because no analyst target is available.";
+
+/** Live expected return uses the manual profit percent only when no analyst target was selected and a cost basis exists. */
+export function expectedReturnUsesManualProfitTarget(
+  stock: Pick<IosStockInput, "isETF" | "analystAvg" | "moatScore" | "analystTarget" | "analystTargetLow" | "analystTargetMedian" | "analystTargetHigh" | "analystTargetMean" | "averageCost" | "lastPrice">
+): boolean {
+  const selected = selectedAnalystTarget(stock);
+  if (selected.value != null && selected.value > 0) return false;
+  const averageCost = stock.averageCost ?? 0;
+  const lastPrice = stock.lastPrice ?? 0;
+  return averageCost > 0 && lastPrice > 0;
+}
+
 export function analystTargetSourceLabel(tier: AnalystTargetTier): string {
   switch (tier) {
     case "high":
@@ -2293,7 +2307,7 @@ export function calculateTradingLimits(
   return { stockLimit, transactionLimit };
 }
 
-export type RecFactor = { label: string; detail: string; passes: boolean };
+export type RecFactor = { label: string; detail: string; passes: boolean; usesManualProfitTarget?: boolean };
 
 function pushMarketOutlookBuyPauseFactor(rec: IosRecOut, factors: RecFactor[]) {
   if (!rec.comments.includes("new buys are paused")) return;
@@ -2438,6 +2452,7 @@ export function computeRecommendationFactors(
             label: "Leftover upside under 15%",
             detail: `${rec.expectedReturnPct.toFixed(1)}%`,
             passes: rec.expectedReturnPct < 15,
+            usesManualProfitTarget: expectedReturnUsesManualProfitTarget(stock),
           });
         }
       } else if (isRsiOverboughtLeftoverSell) {
@@ -2445,6 +2460,7 @@ export function computeRecommendationFactors(
           label: "Leftover upside < 10% (Trader)",
           detail: `${rec.expectedReturnPct.toFixed(1)}% remaining to target`,
           passes: rec.expectedReturnPct < 10,
+          usesManualProfitTarget: expectedReturnUsesManualProfitTarget(stock),
         });
       } else if (isOutsideShortlistSell && !insideShortlist) {
         factors.push({
@@ -2596,6 +2612,7 @@ export function computeRecommendationFactors(
         label: "Expected return > 25%",
         detail: `${rec.expectedReturnPct.toFixed(1)}%`,
         passes: rec.expectedReturnPct > 25,
+        usesManualProfitTarget: expectedReturnUsesManualProfitTarget(stock),
       });
       if (useAISentiment) {
         const lastUpdated = stock.aiSentimentLastUpdated ? new Date(stock.aiSentimentLastUpdated) : null;

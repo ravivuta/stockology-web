@@ -41,6 +41,7 @@ import { cn } from "@/lib/utils";
 import { AppModal, ModalSection } from "@/components/ui/AppModal";
 import { StockHistoricalChart } from "./StockHistoricalChart";
 import { StockStrategyModal } from "./StockStrategyModal";
+import { ManualProfitTargetMark } from "./ManualProfitTargetMark";
 
 function formatDateLabel(value: string | undefined): string {
   if (!value) return "Unknown";
@@ -1821,6 +1822,7 @@ export function StockDetailExpandPanel({ symbol, embedded, onClose, showBackLink
                                   label={factor.label}
                                   detail={factor.detail}
                                   passes={factor.passes}
+                                  usesManualProfitTarget={factor.usesManualProfitTarget}
                                 />
                               ))}
                             </div>
@@ -2321,7 +2323,7 @@ function labelIn(set: Set<string>, label: string): boolean {
   return false;
 }
 
-type RecFactor = { label: string; detail: string; passes: boolean };
+type RecFactor = { label: string; detail: string; passes: boolean; usesManualProfitTarget?: boolean };
 
 function selectiveWaitFactors(
   factors: RecFactor[],
@@ -2800,11 +2802,13 @@ function FactorFlagRow({
   detail,
   passes,
   compact,
+  usesManualProfitTarget,
 }: {
   label: string;
   detail: string;
   passes: boolean;
   compact?: boolean;
+  usesManualProfitTarget?: boolean;
 }) {
   const statusPrefix = (() => {
     const lower = label.toLowerCase();
@@ -2826,11 +2830,12 @@ function FactorFlagRow({
       <p className={cn("min-w-0 flex-1 text-foreground/88", compact ? "text-xs" : "text-sm")}>{questionLabel}</p>
       <p
         className={cn(
-          "shrink-0 text-right leading-snug",
+          "inline-flex shrink-0 items-center justify-end gap-1 text-right leading-snug",
           passes ? "text-subtle" : "text-[color:var(--status-loss)]",
           compact ? "max-w-[45%] text-[10px]" : "max-w-[48%] text-xs"
         )}
       >
+        {usesManualProfitTarget ? <ManualProfitTargetMark /> : null}
         {prefixedDetail}
       </p>
     </div>
