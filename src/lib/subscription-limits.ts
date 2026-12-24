@@ -33,6 +33,12 @@ export function hasPremiumFeatureAccess(row: SubscriptionRow, email?: string | n
   return hasActiveWebsiteSubscription(row);
 }
 
+export function canUseAISentimentSetting(row: SubscriptionRow, email?: string | null): boolean {
+  if (isWebsiteAdminEmail(email)) return true;
+  if (row?.billing_exempt === true) return false;
+  return hasActiveWebsiteSubscription(row);
+}
+
 export function trackedStockLimit(row: SubscriptionRow, email?: string | null): number {
   return hasPremiumFeatureAccess(row, email) ? PREMIUM_TRACKED_STOCK_LIMIT : FREE_TRACKED_STOCK_LIMIT;
 }

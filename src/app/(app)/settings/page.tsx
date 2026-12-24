@@ -32,7 +32,7 @@ import { deleteAllExternalCashFlows } from "@/lib/external-cash-flows";
 import { writeChartHistoryBaselineResetAt } from "@/lib/chart-history-baseline";
 import { saveGlobalSettingsForUser, loadGlobalSettingsForUser, globalSettingsFromStore, storePatchFromGlobalSettings } from "@/lib/portfolio-cloud-sync";
 import { isPaidSubscriptionTier, paidSubscriptionIsActive } from "@/lib/subscription-state";
-import { hasPremiumFeatureAccess, isWebsiteAdminEmail } from "@/lib/subscription-limits";
+import { canUseAISentimentSetting, hasPremiumFeatureAccess } from "@/lib/subscription-limits";
 import { APP_MANAGED_TRIAL_LABEL } from "@/lib/trial-config";
 import { cn } from "@/lib/utils";
 import { fieldInputClass } from "@/lib/field-input";
@@ -277,7 +277,7 @@ function SettingsInner() {
   const canDeleteAccount = !loading && !paidSubscriptionIsActive(row ?? null);
   const hasBillingExempt = row?.billing_exempt === true;
   const premiumFeatures = hasPremiumFeatureAccess(row ?? null, accountEmail);
-  const canUseAISentiment = isWebsiteAdminEmail(accountEmail) || (!hasBillingExempt && premiumFeatures);
+  const canUseAISentiment = canUseAISentimentSetting(row ?? null, accountEmail);
   const [aiGateNotice, setAiGateNotice] = useState(false);
 
   const settingsDirtyRef = useRef(false);

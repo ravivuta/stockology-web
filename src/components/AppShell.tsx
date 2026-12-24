@@ -14,6 +14,7 @@ import { STOCKS_PM_ONBOARDING_USER_META_KEY } from "@/lib/onboarding-meta";
 import { PageLoading } from "@/components/ui/PageLoading";
 import { useHydrateTickerFundamentals } from "@/hooks/useHydrateTickerFundamentals";
 import { isPaidSubscriptionTier } from "@/lib/subscription-state";
+import { canUseAISentimentSetting, hasPremiumFeatureAccess } from "@/lib/subscription-limits";
 import { AppLogo } from "@/components/AppLogo";
 import { cn } from "@/lib/utils";
 
@@ -123,7 +124,11 @@ export function AppShell({
   const router = useRouter();
   const sidebarExpanded = true;
   const localOnboardingDone = usePortfolioStore((s) => s.onboardingComplete);
+  const useAISentimentForRecommendations = usePortfolioStore((s) => s.useAISentimentForRecommendations);
+  const useMarketRegimeCashTilt = usePortfolioStore((s) => s.useMarketRegimeCashTilt);
   const { row, allowed, loading } = useSubscriptionGate(dataUserId, serverSubscription);
+  const canUseAISentiment = canUseAISentimentSetting(row ?? null, user.email);
+  const hasPremiumFeatures = hasPremiumFeatureAccess(row ?? null, user.email);
   const onExpand = () => {};
   const onCollapse = () => {};
 
@@ -161,6 +166,17 @@ export function AppShell({
     if (!allowed || !onboardingDone) return;
     usePortfolioStore.getState().recalcMetrics();
   }, [allowed, onboardingDone]);
+
+  useEffect(() => {
+    const disableAISentiment = !canUseAISentiment && useAISentimentForRecommendations;
+    const disableMarketOutlook = !hasPremiumFeatures && useMarketRegimeCashTilt;
+    if (!disableAISentiment && !disableMarketOutlook) return;
+    usePortfolioStore.setState({
+      ...(disableAISentiment ? { useAISentimentForRecommendations: false } : {}),
+      ...(disableMarketOutlook ? { useMarketRegimeCashTilt: false } : {}),
+    });
+    usePortfolioStore.getState().recalcMetrics();
+  }, [canUseAISentiment, hasPremiumFeatures, useAISentimentForRecommendations, useMarketRegimeCashTilt]);
 
   if (!loading && !allowed && pathname !== "/settings") {
     return (

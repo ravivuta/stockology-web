@@ -10,6 +10,7 @@ export type SubRow = SubscriptionRow;
 export function useSubscriptionGate(userId: string | undefined, serverRow?: SubRow) {
   const fromServer = serverRow !== undefined;
   const [row, setRow] = useState<SubRow | undefined>(() => (fromServer ? serverRow : undefined));
+  const [expirationCheckAt, setExpirationCheckAt] = useState(0);
   const [loading, setLoading] = useState(() => {
     if (!userId) return false;
     if (!fromServer) return true;
@@ -57,6 +58,22 @@ export function useSubscriptionGate(userId: string | undefined, serverRow?: SubR
       setRow(serverRow);
     }
   }, [fromServer, serverRow]);
+
+  useEffect(() => {
+    const now = Date.now();
+    const futureExpirations = [row?.subscription_expires_at, row?.trial_expires_at]
+      .flatMap((value) => {
+        if (!value) return [];
+        const expiration = Date.parse(value);
+        return Number.isFinite(expiration) && expiration > now ? [expiration] : [];
+      });
+    if (futureExpirations.length === 0) return;
+
+    const nextExpiration = Math.min(...futureExpirations);
+    const delayMs = Math.min(nextExpiration - now + 1, 2_147_000_000);
+    const timer = window.setTimeout(() => setExpirationCheckAt(Date.now()), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [row?.subscription_expires_at, row?.trial_expires_at, expirationCheckAt]);
 
   const allowed = (() => {
     if (row === undefined) return true;
