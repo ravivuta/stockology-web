@@ -1,7 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SoldLot, StockHolding, TradeLot } from "@/store/portfolioStore";
 import { CASH_SYMBOL, CASH_UNIT_PRICE, SETTINGS_SYMBOL, cashLotQuantity, isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
-import { etfShareCeilingPct } from "@/lib/ios-recommendation";
+import {
+  etfShareBandsForAllRisks,
+  etfShareMinPctForRisk,
+  etfSharePercentWasSet,
+  etfShareRangeForRisk,
+} from "@/lib/ios-recommendation";
 import {
   fixedIncomeSnapshotHoldings,
   fixedIncomeTotal,
@@ -513,6 +518,7 @@ export type GlobalSettings = {
   etfShareMaxPctMedium?: number;
   etfShareMinPctHigh?: number;
   etfShareMaxPctHigh?: number;
+  etfSharePercentUserSet?: boolean;
   timezone?: string;
   region?: string;
 };
@@ -546,6 +552,7 @@ export function globalSettingsFromStore(store: {
   etfShareMaxPctMedium: number;
   etfShareMinPctHigh: number;
   etfShareMaxPctHigh: number;
+  etfSharePercentUserSet: boolean;
   timezone: string;
   region: string;
 }): GlobalSettings {
@@ -574,15 +581,45 @@ export function globalSettingsFromStore(store: {
     guideEtfShareByRisk: store.guideEtfShareByRisk,
     etfShareMinPctLow: store.etfShareMinPctLow,
     etfShareMaxPctLow: store.etfShareMaxPctLow,
-    etfShareMinPct: store.etfShareMinPctMedium,
+    etfShareMinPct: etfShareMinPctForRisk(store.riskAppetite, store),
     etfShareMinPctMedium: store.etfShareMinPctMedium,
     etfShareMaxPctMedium: store.etfShareMaxPctMedium,
     etfShareMinPctHigh: store.etfShareMinPctHigh,
     etfShareMaxPctHigh: store.etfShareMaxPctHigh,
+    etfSharePercentUserSet: store.etfSharePercentUserSet,
     timezone: store.timezone,
     region: store.region,
   };
 }
+
+function mirroredEtfSharePatch(
+  risk: "Low" | "Medium" | "High" | undefined,
+  bands: {
+    etfShareMinPct?: number;
+    etfShareMinPctLow?: number;
+    etfShareMaxPctLow?: number;
+    etfShareMinPctMedium?: number;
+    etfShareMaxPctMedium?: number;
+    etfShareMinPctHigh?: number;
+    etfShareMaxPctHigh?: number;
+    etfSharePercentUserSet?: boolean;
+  }
+): Partial<EtfShareBandPatch> | null {
+  const userSet = etfSharePercentWasSet(bands.etfSharePercentUserSet, bands);
+  if (!userSet) return null;
+  const range = etfShareRangeForRisk(risk ?? "Medium", bands);
+  return { ...etfShareBandsForAllRisks(range), etfSharePercentUserSet: true };
+}
+
+type EtfShareBandPatch = {
+  etfShareMinPctLow: number;
+  etfShareMaxPctLow: number;
+  etfShareMinPctMedium: number;
+  etfShareMaxPctMedium: number;
+  etfShareMinPctHigh: number;
+  etfShareMaxPctHigh: number;
+  etfSharePercentUserSet: boolean;
+};
 
 export function storePatchFromGlobalSettings(cloud: GlobalSettings): AppliedGlobalSettings {
   const patch: AppliedGlobalSettings = {};
@@ -609,8 +646,14 @@ export function storePatchFromGlobalSettings(cloud: GlobalSettings): AppliedGlob
   if (cloud.diversifyShortlistBySector != null) patch.diversifyShortlistBySector = cloud.diversifyShortlistBySector;
   if (cloud.guideEtfShareByRisk != null) patch.guideEtfShareByRisk = cloud.guideEtfShareByRisk;
   if (cloud.etfShareMinPctLow != null) patch.etfShareMinPctLow = cloud.etfShareMinPctLow;
+  if (cloud.etfShareMaxPctLow != null) patch.etfShareMaxPctLow = cloud.etfShareMaxPctLow;
   if (cloud.etfShareMinPctMedium != null) patch.etfShareMinPctMedium = cloud.etfShareMinPctMedium;
+  if (cloud.etfShareMaxPctMedium != null) patch.etfShareMaxPctMedium = cloud.etfShareMaxPctMedium;
   if (cloud.etfShareMinPctHigh != null) patch.etfShareMinPctHigh = cloud.etfShareMinPctHigh;
+  if (cloud.etfShareMaxPctHigh != null) patch.etfShareMaxPctHigh = cloud.etfShareMaxPctHigh;
+  if (cloud.etfSharePercentUserSet != null) patch.etfSharePercentUserSet = cloud.etfSharePercentUserSet;
+  const mirrored = mirroredEtfSharePatch(cloud.riskAppetite, { ...cloud, ...patch });
+  if (mirrored) Object.assign(patch, mirrored);
   if (cloud.timezone) patch.timezone = cloud.timezone;
   if (cloud.region) patch.region = cloud.region;
   return patch;
@@ -646,6 +689,7 @@ export type AppliedGlobalSettings = {
   etfShareMaxPctMedium?: number;
   etfShareMinPctHigh?: number;
   etfShareMaxPctHigh?: number;
+  etfSharePercentUserSet?: boolean;
   timezone?: string;
   region?: string;
 };
@@ -681,6 +725,7 @@ type CurrentGlobalSettings = Required<
     | "etfShareMaxPctMedium"
     | "etfShareMinPctHigh"
     | "etfShareMaxPctHigh"
+    | "etfSharePercentUserSet"
     | "timezone"
     | "region"
   >
@@ -794,6 +839,28 @@ export function patchFromCloudGlobalSettings(
   }
   if (cloud.etfShareMaxPctHigh != null && numbersDiffer(current.etfShareMaxPctHigh, cloud.etfShareMaxPctHigh)) {
     patch.etfShareMaxPctHigh = cloud.etfShareMaxPctHigh;
+  }
+  if (cloud.etfSharePercentUserSet != null && cloud.etfSharePercentUserSet !== current.etfSharePercentUserSet) {
+    patch.etfSharePercentUserSet = cloud.etfSharePercentUserSet;
+  }
+  const mirrored = mirroredEtfSharePatch(cloud.riskAppetite ?? current.riskAppetite, {
+    etfShareMinPct: cloud.etfShareMinPct,
+    etfShareMinPctLow: patch.etfShareMinPctLow ?? current.etfShareMinPctLow,
+    etfShareMaxPctLow: patch.etfShareMaxPctLow ?? current.etfShareMaxPctLow,
+    etfShareMinPctMedium: patch.etfShareMinPctMedium ?? current.etfShareMinPctMedium,
+    etfShareMaxPctMedium: patch.etfShareMaxPctMedium ?? current.etfShareMaxPctMedium,
+    etfShareMinPctHigh: patch.etfShareMinPctHigh ?? current.etfShareMinPctHigh,
+    etfShareMaxPctHigh: patch.etfShareMaxPctHigh ?? current.etfShareMaxPctHigh,
+    etfSharePercentUserSet: patch.etfSharePercentUserSet ?? cloud.etfSharePercentUserSet ?? current.etfSharePercentUserSet,
+  });
+  if (mirrored) {
+    if (numbersDiffer(current.etfShareMinPctLow, mirrored.etfShareMinPctLow!)) patch.etfShareMinPctLow = mirrored.etfShareMinPctLow;
+    if (numbersDiffer(current.etfShareMaxPctLow, mirrored.etfShareMaxPctLow!)) patch.etfShareMaxPctLow = mirrored.etfShareMaxPctLow;
+    if (numbersDiffer(current.etfShareMinPctMedium, mirrored.etfShareMinPctMedium!)) patch.etfShareMinPctMedium = mirrored.etfShareMinPctMedium;
+    if (numbersDiffer(current.etfShareMaxPctMedium, mirrored.etfShareMaxPctMedium!)) patch.etfShareMaxPctMedium = mirrored.etfShareMaxPctMedium;
+    if (numbersDiffer(current.etfShareMinPctHigh, mirrored.etfShareMinPctHigh!)) patch.etfShareMinPctHigh = mirrored.etfShareMinPctHigh;
+    if (numbersDiffer(current.etfShareMaxPctHigh, mirrored.etfShareMaxPctHigh!)) patch.etfShareMaxPctHigh = mirrored.etfShareMaxPctHigh;
+    if (current.etfSharePercentUserSet !== true) patch.etfSharePercentUserSet = true;
   }
   if (cloud.timezone && cloud.timezone !== current.timezone) {
     patch.timezone = cloud.timezone;

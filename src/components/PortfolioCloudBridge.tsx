@@ -332,6 +332,7 @@ export function PortfolioCloudBridge({
           etfShareMaxPctMedium: usePortfolioStore.getState().etfShareMaxPctMedium,
           etfShareMinPctHigh: usePortfolioStore.getState().etfShareMinPctHigh,
           etfShareMaxPctHigh: usePortfolioStore.getState().etfShareMaxPctHigh,
+          etfSharePercentUserSet: usePortfolioStore.getState().etfSharePercentUserSet,
           timezone: usePortfolioStore.getState().timezone,
           region: usePortfolioStore.getState().region,
         },

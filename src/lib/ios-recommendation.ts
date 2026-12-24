@@ -1592,6 +1592,57 @@ export function desiredEtfSharePercent(
   return Math.round((range.min + range.max) / 2);
 }
 
+export type EtfShareBandFields = {
+  etfShareMinPctLow: number;
+  etfShareMaxPctLow: number;
+  etfShareMinPctMedium: number;
+  etfShareMaxPctMedium: number;
+  etfShareMinPctHigh: number;
+  etfShareMaxPctHigh: number;
+};
+
+/** Write one ETF band onto every risk so readers for a new risk still see the last set percent. */
+export function etfShareBandsForAllRisks(band: { min: number; max: number }): EtfShareBandFields {
+  return {
+    etfShareMinPctLow: band.min,
+    etfShareMaxPctLow: band.max,
+    etfShareMinPctMedium: band.min,
+    etfShareMaxPctMedium: band.max,
+    etfShareMinPctHigh: band.min,
+    etfShareMaxPctHigh: band.max,
+  };
+}
+
+export function etfShareBandsMatchFirstRunDefaults(settings: Partial<EtfShareBandFields>): boolean {
+  const low = ETF_SHARE_GUIDANCE_DEFAULTS.Low;
+  const medium = ETF_SHARE_GUIDANCE_DEFAULTS.Medium;
+  const high = ETF_SHARE_GUIDANCE_DEFAULTS.High;
+  return (
+    (settings.etfShareMinPctLow ?? low.min) === low.min &&
+    (settings.etfShareMaxPctLow ?? low.max) === low.max &&
+    (settings.etfShareMinPctMedium ?? medium.min) === medium.min &&
+    (settings.etfShareMaxPctMedium ?? medium.max) === medium.max &&
+    (settings.etfShareMinPctHigh ?? high.min) === high.min &&
+    (settings.etfShareMaxPctHigh ?? high.max) === high.max
+  );
+}
+
+export function etfSharePercentWasSet(
+  flag: boolean | undefined,
+  settings: Partial<EtfShareBandFields>
+): boolean {
+  if (typeof flag === "boolean") return flag;
+  return !etfShareBandsMatchFirstRunDefaults(settings);
+}
+
+/** Current-risk min for cloud `etfShareMinPct`. Medium is only the fallback when risk is missing. */
+export function etfShareMinPctForRisk(
+  risk: "Low" | "Medium" | "High" | undefined,
+  settings: Partial<EtfShareBandFields>
+): number {
+  return etfShareRangeForRisk(risk ?? "Medium", settings).min;
+}
+
 export function reservedEtfSlots(idealWatchlistSize: number, etfCount: number, sharePercent: number): number {
   if (etfCount <= 0 || idealWatchlistSize <= 0 || sharePercent <= 0) return 0;
   const slots = Math.round((sharePercent / 100) * idealWatchlistSize);

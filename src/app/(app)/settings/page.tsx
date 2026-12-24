@@ -21,9 +21,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
 import { appCtaButton } from "@/lib/appCtaClasses";
 import {
-  ETF_SHARE_TARGET_DEFAULTS,
-  desiredEtfSharePercent,
   etfShareBand,
+  etfShareBandsForAllRisks,
   recommendedWatchlistSize,
 } from "@/lib/ios-recommendation";
 import { formatCurrency } from "@/lib/numberFormat";
@@ -572,13 +571,18 @@ function SettingsInner() {
           ...(cloudSettings.limitWatchlistSize != null ? { limitWatchlistSize: cloudSettings.limitWatchlistSize } : {}),
           ...(cloudSettings.diversifyShortlistBySector != null ? { diversifyShortlistBySector: cloudSettings.diversifyShortlistBySector } : {}),
           ...(cloudSettings.guideEtfShareByRisk != null ? { guideEtfShareByRisk: cloudSettings.guideEtfShareByRisk } : {}),
-          ...((cloudSettings.etfShareMinPct ?? cloudSettings.etfShareMinPctMedium) != null
-            ? {
-                etfShareMinPctLow: cloudSettings.etfShareMinPct ?? cloudSettings.etfShareMinPctMedium,
-                etfShareMinPctMedium: cloudSettings.etfShareMinPct ?? cloudSettings.etfShareMinPctMedium,
-                etfShareMinPctHigh: cloudSettings.etfShareMinPct ?? cloudSettings.etfShareMinPctMedium,
-              }
-            : {}),
+          ...(() => {
+            const etfPatch = storePatchFromGlobalSettings(cloudSettings);
+            return {
+              ...(etfPatch.etfShareMinPctLow != null ? { etfShareMinPctLow: etfPatch.etfShareMinPctLow } : {}),
+              ...(etfPatch.etfShareMaxPctLow != null ? { etfShareMaxPctLow: etfPatch.etfShareMaxPctLow } : {}),
+              ...(etfPatch.etfShareMinPctMedium != null ? { etfShareMinPctMedium: etfPatch.etfShareMinPctMedium } : {}),
+              ...(etfPatch.etfShareMaxPctMedium != null ? { etfShareMaxPctMedium: etfPatch.etfShareMaxPctMedium } : {}),
+              ...(etfPatch.etfShareMinPctHigh != null ? { etfShareMinPctHigh: etfPatch.etfShareMinPctHigh } : {}),
+              ...(etfPatch.etfShareMaxPctHigh != null ? { etfShareMaxPctHigh: etfPatch.etfShareMaxPctHigh } : {}),
+              ...(etfPatch.etfSharePercentUserSet != null ? { etfSharePercentUserSet: etfPatch.etfSharePercentUserSet } : {}),
+            };
+          })(),
           ...(cloudSettings.timezone ? { timezone: cloudSettings.timezone } : {}),
           ...(cloudSettings.region ? { region: cloudSettings.region } : {}),
         });
@@ -945,24 +949,7 @@ function SettingsInner() {
                         value={riskAppetite}
                         onChange={(e) => {
                           const risk = e.target.value as "Low" | "Medium" | "High";
-                          const currentTarget = desiredEtfSharePercent(riskAppetite, {
-                            etfShareMinPctLow,
-                            etfShareMaxPctLow,
-                            etfShareMinPctMedium,
-                            etfShareMaxPctMedium,
-                            etfShareMinPctHigh,
-                            etfShareMaxPctHigh,
-                          });
-                          const defaultTarget = ETF_SHARE_TARGET_DEFAULTS[risk];
-                          const range = etfShareBand(Math.max(currentTarget, defaultTarget));
-                          persistSettingsPatch({
-                            riskAppetite: risk,
-                            ...(risk === "Low"
-                              ? { etfShareMinPctLow: range.min, etfShareMaxPctLow: range.max }
-                              : risk === "High"
-                                ? { etfShareMinPctHigh: range.min, etfShareMaxPctHigh: range.max }
-                                : { etfShareMinPctMedium: range.min, etfShareMaxPctMedium: range.max }),
-                          });
+                          persistSettingsPatch({ riskAppetite: risk });
                         }}
                         className={cn(inputClass, "cursor-pointer")}
                       >
@@ -987,7 +974,7 @@ function SettingsInner() {
                   <span>
                     <span className="block text-[12px] font-medium leading-snug text-foreground">Desired split of ETFs and individual stocks</span>
                     <span className="mt-px block text-[10px] leading-snug text-subtle">
-                      That percent of the shortlist is the ETF budget, split across every ETF you hold. The rest stays individual stocks. Adding ETFs makes each ETF limit smaller. Changing risk raises it to the default if below it (Low 62%, Medium 38%, High 12%) and keeps it unchanged if already above.
+                      That percent of the shortlist is the ETF budget, split across every ETF you hold. The rest stays individual stocks. Adding ETFs makes each ETF limit smaller. Changing risk keeps the last ETF percent you set. Until you set one, the default is Low 62%, Medium 38%, High 12%.
                     </span>
                   </span>
                 </label>
@@ -1004,13 +991,10 @@ function SettingsInner() {
                       )}
                       onChange={(target) => {
                         const band = etfShareBand(target);
-                        persistSettingsPatch(
-                          riskAppetite === "Low"
-                            ? { etfShareMinPctLow: band.min, etfShareMaxPctLow: band.max }
-                            : riskAppetite === "High"
-                              ? { etfShareMinPctHigh: band.min, etfShareMaxPctHigh: band.max }
-                              : { etfShareMinPctMedium: band.min, etfShareMaxPctMedium: band.max }
-                        );
+                        persistSettingsPatch({
+                          ...etfShareBandsForAllRisks(band),
+                          etfSharePercentUserSet: true,
+                        });
                       }}
                     />
                   </div>

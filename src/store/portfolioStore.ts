@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { setLocalStorageItem } from "@/lib/local-storage-quota";
-import { calculateTradingLimits, computeRiskReturnScore, etfConcentrationFactorFromGuidance, etfShareRangeForRisk, localCalendarDay, rankedStockSlotsForTopN, rankedTopWatchlistCandidates, recommendedWatchlistSize, selectedAnalystTarget, stockPassesRiskFilter, applyLossRotationTowardShortlist, offloadHoldingOutsideShortlistIfNeeded, preferredSymbolsForShortlistIndicator, applyOutlookCashRaise } from "@/lib/ios-recommendation";
+import { calculateTradingLimits, computeRiskReturnScore, etfConcentrationFactorFromGuidance, etfShareBandsForAllRisks, etfSharePercentWasSet, etfShareRangeForRisk, localCalendarDay, rankedStockSlotsForTopN, rankedTopWatchlistCandidates, recommendedWatchlistSize, selectedAnalystTarget, stockPassesRiskFilter, applyLossRotationTowardShortlist, offloadHoldingOutsideShortlistIfNeeded, preferredSymbolsForShortlistIndicator, applyOutlookCashRaise } from "@/lib/ios-recommendation";
 import { getRecommendationHistoryCloses } from "@/lib/recommendation-history-cache";
 import { buildRecommendation } from "@/lib/recommendation";
 import type { CsvImportRow, CsvImportTrade } from "@/lib/csvPortfolio";
@@ -148,6 +148,7 @@ type State = {
   etfShareMaxPctMedium: number;
   etfShareMinPctHigh: number;
   etfShareMaxPctHigh: number;
+  etfSharePercentUserSet: boolean;
   etfProfitTarget: number;
   stockProfitTarget: number;
   useAISentimentForRecommendations: boolean;
@@ -188,7 +189,7 @@ type State = {
     markedPending: boolean;
   };
   setSettings: (
-    p: Partial<Pick<State, "riskAppetite" | "enableRiskFilter" | "limitWatchlistSize" | "diversifyShortlistBySector" | "guideEtfShareByRisk" | "etfShareMinPctLow" | "etfShareMaxPctLow" | "etfShareMinPctMedium" | "etfShareMaxPctMedium" | "etfShareMinPctHigh" | "etfShareMaxPctHigh" | "etfProfitTarget" | "stockProfitTarget" | "useAISentimentForRecommendations" | "useRSIGatingForRecommendations" | "rsiPeriodForRecommendations" | "rsiOversoldThresholdForRecommendations" | "rsiOverboughtThresholdForRecommendations" | "rsiHysteresisPointsForRecommendations" | "rsiMinRisingDaysForRecommendations" | "sellOnlyLongTermQualified" | "useMarketRegimeCashTilt" | "marketOutlookCashTargetRiskOn" | "marketOutlookCashTargetNeutral" | "marketOutlookCashTargetElevated" | "marketOutlookCashTargetRiskOff" | "marketOutlookCashTargetSevere" | "traderModeEnabled" | "timezone" | "region">>,
+    p: Partial<Pick<State, "riskAppetite" | "enableRiskFilter" | "limitWatchlistSize" | "diversifyShortlistBySector" | "guideEtfShareByRisk" | "etfShareMinPctLow" | "etfShareMaxPctLow" | "etfShareMinPctMedium" | "etfShareMaxPctMedium" | "etfShareMinPctHigh" | "etfShareMaxPctHigh" | "etfSharePercentUserSet" | "etfProfitTarget" | "stockProfitTarget" | "useAISentimentForRecommendations" | "useRSIGatingForRecommendations" | "rsiPeriodForRecommendations" | "rsiOversoldThresholdForRecommendations" | "rsiOverboughtThresholdForRecommendations" | "rsiHysteresisPointsForRecommendations" | "rsiMinRisingDaysForRecommendations" | "sellOnlyLongTermQualified" | "useMarketRegimeCashTilt" | "marketOutlookCashTargetRiskOn" | "marketOutlookCashTargetNeutral" | "marketOutlookCashTargetElevated" | "marketOutlookCashTargetRiskOff" | "marketOutlookCashTargetSevere" | "traderModeEnabled" | "timezone" | "region">>,
     options?: { deferRecalc?: boolean }
   ) => void;
   addStock: (s: Partial<StockHolding> & { symbol: string }) => void;
@@ -1416,6 +1417,7 @@ export const usePortfolioStore = create<State>()(
       etfShareMaxPctMedium: 48,
       etfShareMinPctHigh: 2,
       etfShareMaxPctHigh: 22,
+      etfSharePercentUserSet: false,
       etfProfitTarget: 50,
       stockProfitTarget: 50,
       useAISentimentForRecommendations: false,
@@ -1605,10 +1607,27 @@ export const usePortfolioStore = create<State>()(
       setSettings: (p, options) =>
         set((st) => {
           const mutationAt = new Date().toISOString();
+          const userSet = etfSharePercentWasSet(p.etfSharePercentUserSet ?? st.etfSharePercentUserSet, st);
+          const riskChanged = p.riskAppetite != null && p.riskAppetite !== st.riskAppetite;
+          const patchHasBands =
+            p.etfShareMinPctLow != null ||
+            p.etfShareMaxPctLow != null ||
+            p.etfShareMinPctMedium != null ||
+            p.etfShareMaxPctMedium != null ||
+            p.etfShareMinPctHigh != null ||
+            p.etfShareMaxPctHigh != null;
+          const preserved =
+            riskChanged && userSet && !patchHasBands
+              ? {
+                  ...p,
+                  ...etfShareBandsForAllRisks(etfShareRangeForRisk(st.riskAppetite, st)),
+                  etfSharePercentUserSet: true,
+                }
+              : p;
           if (options?.deferRecalc) {
-            return { ...p, lastLocalMutationAt: mutationAt };
+            return { ...preserved, lastLocalMutationAt: mutationAt };
           }
-          const nextState = { ...st, ...p };
+          const nextState = { ...st, ...preserved };
           const ctx: RecalcContext = {
             etfProfitTarget: nextState.etfProfitTarget,
             stockProfitTarget: nextState.stockProfitTarget,
@@ -1625,17 +1644,17 @@ export const usePortfolioStore = create<State>()(
           const derived = derivePortfolioState(st.stocks, st.cashBalance, ctx, nextState, {
             shouldRecalculateLimits: true,
             forceRecalculateAllHoldingLimits:
-              (p.limitWatchlistSize != null && p.limitWatchlistSize !== st.limitWatchlistSize) ||
-              (p.diversifyShortlistBySector != null && p.diversifyShortlistBySector !== st.diversifyShortlistBySector) ||
-              (p.guideEtfShareByRisk != null && p.guideEtfShareByRisk !== st.guideEtfShareByRisk) ||
-              (p.etfShareMinPctLow != null && p.etfShareMinPctLow !== st.etfShareMinPctLow) ||
-              (p.etfShareMaxPctLow != null && p.etfShareMaxPctLow !== st.etfShareMaxPctLow) ||
-              (p.etfShareMinPctMedium != null && p.etfShareMinPctMedium !== st.etfShareMinPctMedium) ||
-              (p.etfShareMaxPctMedium != null && p.etfShareMaxPctMedium !== st.etfShareMaxPctMedium) ||
-              (p.etfShareMinPctHigh != null && p.etfShareMinPctHigh !== st.etfShareMinPctHigh) ||
-              (p.etfShareMaxPctHigh != null && p.etfShareMaxPctHigh !== st.etfShareMaxPctHigh),
+              (preserved.limitWatchlistSize != null && preserved.limitWatchlistSize !== st.limitWatchlistSize) ||
+              (preserved.diversifyShortlistBySector != null && preserved.diversifyShortlistBySector !== st.diversifyShortlistBySector) ||
+              (preserved.guideEtfShareByRisk != null && preserved.guideEtfShareByRisk !== st.guideEtfShareByRisk) ||
+              (preserved.etfShareMinPctLow != null && preserved.etfShareMinPctLow !== st.etfShareMinPctLow) ||
+              (preserved.etfShareMaxPctLow != null && preserved.etfShareMaxPctLow !== st.etfShareMaxPctLow) ||
+              (preserved.etfShareMinPctMedium != null && preserved.etfShareMinPctMedium !== st.etfShareMinPctMedium) ||
+              (preserved.etfShareMaxPctMedium != null && preserved.etfShareMaxPctMedium !== st.etfShareMaxPctMedium) ||
+              (preserved.etfShareMinPctHigh != null && preserved.etfShareMinPctHigh !== st.etfShareMinPctHigh) ||
+              (preserved.etfShareMaxPctHigh != null && preserved.etfShareMaxPctHigh !== st.etfShareMaxPctHigh),
           });
-          return { ...p, stocks: derived.stocks, portfolioSize: derived.portfolioSize, lastLocalMutationAt: mutationAt };
+          return { ...preserved, stocks: derived.stocks, portfolioSize: derived.portfolioSize, lastLocalMutationAt: mutationAt };
         }),
       addStock: (s) =>
         set((st) => {
@@ -3454,6 +3473,17 @@ export const usePortfolioStore = create<State>()(
           ...current,
           ...p,
           guideEtfShareByRisk: typeof p?.guideEtfShareByRisk === "boolean" ? p.guideEtfShareByRisk : current.guideEtfShareByRisk,
+          etfSharePercentUserSet: etfSharePercentWasSet(
+            typeof p?.etfSharePercentUserSet === "boolean" ? p.etfSharePercentUserSet : undefined,
+            {
+              etfShareMinPctLow: p?.etfShareMinPctLow ?? current.etfShareMinPctLow,
+              etfShareMaxPctLow: p?.etfShareMaxPctLow ?? current.etfShareMaxPctLow,
+              etfShareMinPctMedium: p?.etfShareMinPctMedium ?? current.etfShareMinPctMedium,
+              etfShareMaxPctMedium: p?.etfShareMaxPctMedium ?? current.etfShareMaxPctMedium,
+              etfShareMinPctHigh: p?.etfShareMinPctHigh ?? current.etfShareMinPctHigh,
+              etfShareMaxPctHigh: p?.etfShareMaxPctHigh ?? current.etfShareMaxPctHigh,
+            }
+          ),
           tradeJournal: Array.isArray(p?.tradeJournal) ? p.tradeJournal : current.tradeJournal,
           // Reset transient runtime flags — these should never survive a page reload.
           // If optimizing/importing was in-flight when the page was closed, the job
