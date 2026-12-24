@@ -19,16 +19,15 @@ export async function syncStocksPmAuthUser(supabase: SupabaseClient, fallbackAut
 }
 
 /**
- * Mirrors the iOS foreground-open touch so web sessions also populate
- * `public.users.last_app_open_at`.
+ * Records last app open while the signed-in web Dashboard is visible.
  */
 export async function touchStocksPmLastAppOpen(
   supabase: SupabaseClient,
   dataUserId: string,
   appBuildVersion = "web",
   fallbackAuthUserId?: string
-): Promise<void> {
-  if (!dataUserId) return;
+): Promise<boolean> {
+  if (!dataUserId) return false;
 
   const touchOnce = async (userId: string): Promise<boolean> => {
     const { data, error } = await supabase.rpc("touch_last_app_open", {
@@ -66,7 +65,7 @@ export async function touchStocksPmLastAppOpen(
     return true;
   };
 
-  if (await touchOnce(dataUserId)) return;
+  if (await touchOnce(dataUserId)) return true;
 
   const authUserId = fallbackAuthUserId ?? dataUserId;
   const resolvedUserId = await syncStocksPmAuthUser(supabase, authUserId);
@@ -76,5 +75,8 @@ export async function touchStocksPmLastAppOpen(
 
   if (!(await touchOnce(resolvedUserId))) {
     console.warn("[touchStocksPmLastAppOpen] Failed to update last_app_open after re-sync retry for user:", resolvedUserId);
+    return false;
   }
+
+  return true;
 }
