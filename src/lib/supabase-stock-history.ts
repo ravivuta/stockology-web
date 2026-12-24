@@ -13,6 +13,10 @@ type HistoryRow = {
   adjusted_close?: number | null;
 };
 
+type HistoricalPricePointsResult = { points: PricePoint[]; error: string | null };
+
+const inFlightHistoryRequests = new Map<string, Promise<HistoricalPricePointsResult>>();
+
 const MAX_DAYS = 2000;
 
 /** Match iOS ChartDataService / SupabaseHistoricalService date parsing. */
@@ -94,15 +98,31 @@ async function loadFromRpc(
  * iOS chart/SMA/vs-SPY history: GET `historical_prices` and plot `adjusted_close`.
  * Web uses the same table read; RPC is only a fallback when that read is empty or errors.
  */
-export async function fetchHistoricalPricePoints(
+export function fetchHistoricalPricePoints(
   supabase: SupabaseClient,
   symbol: string,
   days = 400
-): Promise<{ points: PricePoint[]; error: string | null }> {
+): Promise<HistoricalPricePointsResult> {
   const sym = symbol.trim().toUpperCase();
-  if (!sym) return { points: [], error: "Missing symbol" };
+  if (!sym) return Promise.resolve({ points: [], error: "Missing symbol" });
 
   const n = Math.min(Math.max(Math.floor(days), 1), MAX_DAYS);
+  const key = `${sym}:${n}`;
+  const existing = inFlightHistoryRequests.get(key);
+  if (existing) return existing;
+
+  const request = fetchHistoricalPricePointsUnshared(supabase, sym, n).finally(() => {
+    if (inFlightHistoryRequests.get(key) === request) inFlightHistoryRequests.delete(key);
+  });
+  inFlightHistoryRequests.set(key, request);
+  return request;
+}
+
+async function fetchHistoricalPricePointsUnshared(
+  supabase: SupabaseClient,
+  sym: string,
+  n: number
+): Promise<HistoricalPricePointsResult> {
   const cached = getCachedHistoricalPricePoints(sym, n);
   if (cached?.isFresh && cached.points.length > 0) {
     return { points: cached.points, error: null };
