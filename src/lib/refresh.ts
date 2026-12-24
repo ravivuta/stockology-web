@@ -75,6 +75,7 @@ function currentStoreSettings() {
     etfShareMaxPctMedium: store.etfShareMaxPctMedium,
     etfShareMinPctHigh: store.etfShareMinPctHigh,
     etfShareMaxPctHigh: store.etfShareMaxPctHigh,
+    etfSharePercentUserSet: store.etfSharePercentUserSet,
     timezone: store.timezone,
     region: store.region,
   };
