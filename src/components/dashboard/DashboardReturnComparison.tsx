@@ -237,7 +237,9 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
         ) {
           return sum;
         }
-        const price = Number.isFinite(stock.lastPrice) && stock.lastPrice > 0 ? stock.lastPrice : stock.averageCost;
+        const lastPrice = Number(stock.lastPrice ?? Number.NaN);
+        const avgCost = Number(stock.averageCost ?? 0);
+        const price = Number.isFinite(lastPrice) && lastPrice > 0 ? lastPrice : avgCost;
         return sum + Math.max(0, stock.quantity * price);
       }, 0),
     [stocks]
