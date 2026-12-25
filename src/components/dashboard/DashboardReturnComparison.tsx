@@ -60,6 +60,7 @@ const PALETTE = {
 } as const;
 
 const SPY_DURATION_ORDER: ChartRangePreset[] = ["3m", "1y"];
+const PORTFOLIO_DURATION_ORDER: ChartRangePreset[] = ["3m", "1y", "max"];
 const HOME_CHART_MODES = [
   { id: "vsSpy", label: "vs S&P" },
   { id: "portfolio", label: "Portfolio" },
@@ -496,20 +497,25 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
   }, [flowAdjustedPortfolioPts, spySeries, range, spyLoadedOk, spyLiveQuote]);
 
   const valueModeData = useMemo(() => {
-    const fullSortedPts = [...fullPortfolioPts].sort((a, b) => a.t - b.t);
-    const ptT = fullSortedPts.map((p) => ({ ...p, t: p.t }));
-    const { filtered, usedFullHistoryFallback: fb } = filterDataByRange(ptT, range);
-    const pts = interpolateOneDayValueSpikes(filtered.length >= 1 ? filtered : fullSortedPts);
-    if (pts.length === 0) {
-      return { rows: [] as ComparisonChartRow[], usedFullHistoryFallback: fb };
-    }
+    const rowsForRange = (targetRange: ChartRangePreset, allowFallback: boolean): ComparisonChartRow[] => {
+      const fullSortedPts = [...fullPortfolioPts].sort((a, b) => a.t - b.t);
+      if (fullSortedPts.length === 0) return [];
+      const ptT = fullSortedPts.map((p) => ({ ...p, t: p.t }));
+      const strictFiltered = targetRange === "max"
+        ? ptT
+        : ptT.filter((p) => p.t >= Date.now() - CHART_RANGE_MS[targetRange]);
+      const sourcePts = allowFallback
+        ? (strictFiltered.length >= 1 ? strictFiltered : fullSortedPts)
+        : strictFiltered;
+      const pts = interpolateOneDayValueSpikes(sourcePts);
+      if (pts.length === 0) return [];
 
-    const etDay = (ms: number) =>
-      new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ms));
-    return {
-      rows: pts.map((p) => {
+      const etDay = (ms: number) =>
+        new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ms));
+      const todayDay = etDay(Date.now());
+      const baseRows = pts.map((p) => {
         const day = etDay(p.t);
-        const isToday = day === etDay(Date.now());
+        const isToday = day === todayDay;
         const equityCostBasis = isToday
           ? liveEquityCostBasis
           : Number.isFinite(p.costBasis ?? NaN)
@@ -541,17 +547,78 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
           portfolioPct: 0,
           spyPct: 0,
         };
-      }).map((row) => {
+      });
+
+      return baseRows.map((row) => {
         const isAboveCostBasis = row.equityCostBasis == null || row.value >= row.equityCostBasis;
         return {
           ...row,
           valueGain: isAboveCostBasis ? row.value : null,
           valueLoss: isAboveCostBasis ? null : row.value,
         };
-      }),
+      });
+    };
+
+    const addTransitionBridges = (rows: ComparisonChartRow[]): ComparisonChartRow[] => {
+      if (rows.length <= 1) return rows;
+      const out = rows.map((row) => ({ ...row }));
+      for (let i = 1; i < out.length; i++) {
+        const prev = out[i - 1]!;
+        const cur = out[i]!;
+        const prevAbove = prev.equityCostBasis == null || prev.value >= (prev.equityCostBasis as number);
+        const curAbove = cur.equityCostBasis == null || cur.value >= (cur.equityCostBasis as number);
+        if (prevAbove === curAbove) continue;
+        if (curAbove) {
+          // Red -> green: bridge at previous point using green.
+          prev.valueGain = prev.value;
+        } else {
+          // Green -> red: bridge at previous point using red.
+          prev.valueLoss = prev.value;
+        }
+      }
+      return out;
+    };
+
+    const ptT = [...fullPortfolioPts].map((p) => ({ ...p, t: p.t }));
+    const { filtered, usedFullHistoryFallback: fb } = filterDataByRange(ptT, range);
+    if ((filtered.length >= 1 ? filtered : fullPortfolioPts).length === 0) {
+      return { rows: [] as ComparisonChartRow[], usedFullHistoryFallback: fb };
+    }
+    const rows = addTransitionBridges(rowsForRange(range, true));
+
+    const hasRequiredCoverage = (targetRange: ChartRangePreset) => {
+      const rows = rowsForRange(targetRange, false);
+      if (rows.length === 0) return false;
+      const currentRows = rows.filter((r) => Number.isFinite(r.value) && (r.value ?? 0) > 0.005);
+      const costRows = rows.filter((r) => Number.isFinite(r.equityCostBasis ?? NaN) && (r.equityCostBasis as number) > 0.005);
+      const cashRows = rows.filter((r) => Number.isFinite(r.cashValue ?? NaN) && (r.cashValue as number) > 0.005);
+      if (targetRange === "max") return currentRows.length >= 1 && costRows.length >= 1 && cashRows.length >= 1;
+      if (currentRows.length < 2 || costRows.length < 2 || cashRows.length < 2) return false;
+      const endMs = rows[rows.length - 1]!.dateMs;
+      const cutoffMs = endMs - CHART_RANGE_MS[targetRange];
+      const toleranceMs = 4 * 86_400_000;
+      const firstCurrent = currentRows[0]!.dateMs;
+      const firstCost = costRows[0]!.dateMs;
+      const firstCash = cashRows[0]!.dateMs;
+      return firstCurrent <= cutoffMs + toleranceMs && firstCost <= cutoffMs + toleranceMs && firstCash <= cutoffMs + toleranceMs;
+    };
+
+    const portfolioDurationOptions = PORTFOLIO_DURATION_ORDER.filter((key) => hasRequiredCoverage(key));
+    const safeOptions = portfolioDurationOptions.length > 0 ? portfolioDurationOptions : ["max"];
+    return {
+      rows,
       usedFullHistoryFallback: fb,
+      portfolioDurationOptions: safeOptions as ChartRangePreset[],
     };
   }, [fullPortfolioPts, range, liveEquityCostBasis, liveEquityCurrentValue, cash, fixedIncome]);
+
+  const portfolioDurationOptions = valueModeData.portfolioDurationOptions ?? PORTFOLIO_DURATION_ORDER;
+
+  useEffect(() => {
+    if (!showSpyOnlyChart && !vsSpy && !portfolioDurationOptions.includes(range)) {
+      setRange(portfolioDurationOptions[0] ?? "max");
+    }
+  }, [showSpyOnlyChart, vsSpy, portfolioDurationOptions, range]);
 
   const pctYDomain = useMemo(() => {
     const vals: number[] = [];
@@ -634,7 +701,7 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
             role="group"
             aria-label="Chart time range"
           >
-            {(showSpyOnlyChart ? SPY_DURATION_ORDER : HOME_COMPARE_DURATION_ORDER).map((key) => (
+            {(showSpyOnlyChart ? SPY_DURATION_ORDER : (!vsSpy ? portfolioDurationOptions : HOME_COMPARE_DURATION_ORDER)).map((key) => (
               <button
                 key={key}
                 type="button"
