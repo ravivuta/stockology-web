@@ -7,7 +7,7 @@ import { resolveStocksPmDataUserId } from "@/lib/resolve-stocks-pm-data-user-id"
 import { globalSettingsFromStore, snapshotSaveBlockReason, type PortfolioSlice } from "@/lib/portfolio-cloud-sync";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import { pushPortfolioSnapshotSlice } from "@/lib/portfolio-snapshot-client";
-import { fetchTickerHydrationFromTables, type TickerHydrationPriceRow } from "@/lib/ticker-direct-hydration";
+import { fetchTickerHydrationFromTables, supplementalFetchEtDay, type TickerHydrationPriceRow } from "@/lib/ticker-direct-hydration";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
 import { fieldInputClass } from "@/lib/field-input";
@@ -498,7 +498,7 @@ export function CsvImportExportBar({
     if (!hasSupabaseConfig()) return;
     const supabase = createClient();
     for (const batch of chunk(symbols, 35)) {
-      const { prices, sentiment } = await fetchTickerHydrationFromTables(supabase, batch);
+      const { prices, sentiment, supplementalFetched } = await fetchTickerHydrationFromTables(supabase, batch);
       for (const sym of Object.keys(prices)) {
         const priceRow = prices[sym];
         if (!priceRow) continue;
@@ -509,6 +509,9 @@ export function CsvImportExportBar({
         }
         if (sent?.last_updated) {
           patch.aiSentimentLastUpdated = sent.last_updated;
+        }
+        if (supplementalFetched.includes(sym)) {
+          patch.supplementalDataFetchedOn = supplementalFetchEtDay();
         }
         if (Object.keys(patch).length > 0) {
           updateStock(sym, patch);

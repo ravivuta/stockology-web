@@ -36,6 +36,15 @@ export type TickerHydrationSentimentRow = {
   last_updated?: string;
 };
 
+export function supplementalFetchEtDay(date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 export function mapTickerHydrationPriceRowToPatch(
   p: TickerHydrationPriceRow,
   sentiment?: TickerHydrationSentimentRow | null
@@ -188,16 +197,34 @@ function applySectorsToPrices(
   }
 }
 
+function hasSupplementalTickerData(row: Record<string, unknown> | undefined): boolean {
+  if (!row) return false;
+  return [
+    row.analyst_average, row.market_cap, row.peg_ratio, row.return_on_equity,
+    row.profit_margin, row.moat_score, row.trailing_pe, row.debt_to_equity,
+    row.dividend_yield, row.payout_ratio, row.analyst_target, row.beta,
+    row.company_name, row.is_etf, row.sync_skip, row.sector,
+  ].some((value) => value !== null && value !== undefined && value !== "");
+}
+
 /**
  * Load live prices + fundamentals from Supabase tables (same sources as fetch-ticker-data
  * refresh path). Works without invoking edge functions.
  */
 export async function fetchTickerHydrationFromTables(
   supabase: SupabaseClient,
-  symbols: string[]
-): Promise<{ prices: Record<string, TickerHydrationPriceRow>; sentiment: Record<string, TickerHydrationSentimentRow> }> {
+  symbols: string[],
+  supplementalSymbols?: string[]
+): Promise<{
+  prices: Record<string, TickerHydrationPriceRow>;
+  sentiment: Record<string, TickerHydrationSentimentRow>;
+  supplementalFetched: string[];
+}> {
   const upper = [...new Set(symbols.map((s) => s.trim().toUpperCase()))].filter(Boolean);
-  if (upper.length === 0) return { prices: {}, sentiment: {} };
+  const supplemental = supplementalSymbols === undefined
+    ? upper
+    : [...new Set(supplementalSymbols.map((s) => s.trim().toUpperCase()))].filter((s) => upper.includes(s));
+  if (upper.length === 0) return { prices: {}, sentiment: {}, supplementalFetched: [] };
 
   const [pricesRes, fundRes, sentRes] = await Promise.all([
     supabase
@@ -206,14 +233,16 @@ export async function fetchTickerHydrationFromTables(
       .filter("symbol", "in", postgrestInList(upper))
       .eq("skip", false)
       .gt("last_price", 0),
-    supabase
+    supplemental.length > 0 ? supabase
       .from("ticker_data")
       .select(
         "symbol, analyst_average, market_cap, peg_ratio, return_on_equity, profit_margin, moat_score, trailing_pe, debt_to_equity, dividend_yield, payout_ratio, analyst_target, beta, company_name, consensus_conclusion, is_etf, sync_skip"
         + ", analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean"
       )
-      .filter("symbol", "in", postgrestInList(upper)),
-    supabase.from("ai_sentiment_scores").select("symbol, sentiment_score, last_updated").filter("symbol", "in", postgrestInList(upper)),
+      .filter("symbol", "in", postgrestInList(supplemental)) : Promise.resolve({ data: [], error: null }),
+    supplemental.length > 0
+      ? supabase.from("ai_sentiment_scores").select("symbol, sentiment_score, last_updated").filter("symbol", "in", postgrestInList(supplemental))
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   const fundRows = ((fundRes.data ?? []) as unknown) as Array<Record<string, unknown>>;
@@ -308,6 +337,7 @@ export async function fetchTickerHydrationFromTables(
     if (Number.isFinite(sc)) sentiment[sym] = { sentiment_score: sc };
   }
 
-  applySectorsToPrices(prices, await fetchSectorsBySymbol(supabase, upper));
-  return { prices, sentiment };
+  applySectorsToPrices(prices, supplemental.length > 0 ? await fetchSectorsBySymbol(supabase, supplemental) : {});
+  const supplementalFetched = Object.keys(fundBySym).filter((symbol) => hasSupplementalTickerData(fundBySym[symbol]));
+  return { prices, sentiment, supplementalFetched };
 }

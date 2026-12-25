@@ -100,6 +100,7 @@ export type StockHolding = {
   isInWatchlistSize?: boolean;
   aiSentimentScore?: number;
   aiSentimentLastUpdated?: string; // ISO8601 timestamp
+  supplementalDataFetchedOn?: string; // ET calendar day of latest successful fundamentals/sentiment hydration
   beta?: number;
   marketCap?: number;
   peg?: number;

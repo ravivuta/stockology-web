@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import {
-  fetchSectorsBySymbol,
   fetchTickerHydrationFromTables,
   type TickerHydrationPriceRow,
   type TickerHydrationSentimentRow,
@@ -45,6 +44,7 @@ type EdgeTickerSentiment = {
 type EdgeTickerDataResponse = {
   prices?: Record<string, EdgeTickerPrice>;
   sentiment?: Record<string, EdgeTickerSentiment>;
+  supplemental_fetched?: string[];
   metrics?: {
     served_from_cache?: string[];
     needs_update?: string[];
@@ -77,11 +77,12 @@ function getEdgeFunctionUrl() {
   return `${baseUrl}/functions/v1/fetch-ticker-data`;
 }
 
-async function fetchFreshTickerHydration(symbols: string[]) {
+async function fetchFreshTickerHydration(symbols: string[], supplementalSymbols?: string[]) {
   if (symbols.length === 0) {
     return {
       prices: {} as Record<string, TickerHydrationPriceRow>,
       sentiment: {} as Record<string, TickerHydrationSentimentRow>,
+      supplementalFetched: [] as string[],
       needsUpdate: [] as string[],
     };
   }
@@ -107,6 +108,7 @@ async function fetchFreshTickerHydration(symbols: string[]) {
     body: JSON.stringify({
       symbols,
       types: ["price", "analyst", "fundamentals", "ai_sentiment"],
+      ...(supplementalSymbols !== undefined ? { supplemental_symbols: supplementalSymbols } : {}),
       context: "refresh",
     }),
   });
@@ -161,6 +163,7 @@ async function fetchFreshTickerHydration(symbols: string[]) {
   return {
     prices,
     sentiment,
+    supplementalFetched: (data.supplemental_fetched ?? []).map((symbol) => symbol.trim().toUpperCase()).filter(Boolean),
     needsUpdate: (data.metrics?.needs_update ?? []).map((symbol) => symbol.trim().toUpperCase()).filter(Boolean),
   };
 }
@@ -174,6 +177,7 @@ export async function POST(request: NextRequest) {
   }
 
   let symbols: string[] = [];
+  let supplementalSymbols: string[] | undefined;
   const includeSnapshot = payload.include_snapshot === true;
   if (Array.isArray(payload.symbols)) {
     symbols = (payload.symbols as unknown[])
@@ -181,6 +185,12 @@ export async function POST(request: NextRequest) {
       .map((s) => s.trim().toUpperCase())
       .filter(Boolean)
       .slice(0, MAX_SYMBOLS);
+  }
+  if (Array.isArray(payload.supplemental_symbols)) {
+    supplementalSymbols = (payload.supplemental_symbols as unknown[])
+      .filter((symbol): symbol is string => typeof symbol === "string")
+      .map((symbol) => symbol.trim().toUpperCase())
+      .filter((symbol) => symbols.includes(symbol));
   }
 
   try {
@@ -194,28 +204,28 @@ export async function POST(request: NextRequest) {
     }
 
     const dataUserId = await syncStocksPmAuthUser(supabase, user.id);
-    const [{ prices, sentiment, needsUpdate }, snapshotRes] = await Promise.all([
-      fetchFreshTickerHydration(symbols).catch(async () => {
-        const fallback = await fetchTickerHydrationFromTables(supabase, symbols);
+    const [hydration, snapshotRes] = await Promise.all([
+      fetchFreshTickerHydration(symbols, supplementalSymbols).catch(async () => {
+        const fallback = await fetchTickerHydrationFromTables(supabase, symbols, supplementalSymbols);
         return { ...fallback, needsUpdate: [] as string[] };
       }),
       includeSnapshot
         ? supabase.rpc("get_latest_portfolio_snapshot", { p_user_id: dataUserId })
         : Promise.resolve({ data: null, error: null }),
     ]);
-
-    const sectors = await fetchSectorsBySymbol(supabase, symbols);
-    for (const [symbol, sector] of Object.entries(sectors)) {
-      const row = prices[symbol];
-      if (row) row.sector = sector;
-      else prices[symbol] = { symbol, sector };
-    }
+      const { prices, sentiment, needsUpdate } = hydration;
+      let supplementalFetched = hydration.supplementalFetched;
 
     const missingSymbols = symbols.filter((symbol) => !prices[symbol]);
-    const sentimentMissingDate = symbols.filter((symbol) => !sentiment[symbol]?.last_updated);
+    const sentimentScope = supplementalSymbols ?? symbols;
+    const sentimentMissingDate = sentimentScope.filter((symbol) => !sentiment[symbol]?.last_updated);
     const tableSymbols = [...new Set([...missingSymbols, ...sentimentMissingDate])];
     if (tableSymbols.length > 0) {
-      const fallback = await fetchTickerHydrationFromTables(supabase, tableSymbols);
+      const tableSupplementalScope = supplementalSymbols === undefined
+        ? undefined
+        : supplementalSymbols.filter((symbol) => tableSymbols.includes(symbol));
+      const fallback = await fetchTickerHydrationFromTables(supabase, tableSymbols, tableSupplementalScope);
+      supplementalFetched = [...new Set([...supplementalFetched, ...fallback.supplementalFetched])];
       for (const symbol of missingSymbols) {
         if (fallback.prices[symbol]) prices[symbol] = fallback.prices[symbol];
       }
@@ -239,6 +249,7 @@ export async function POST(request: NextRequest) {
       data_user_id: dataUserId,
       prices,
       sentiment,
+      supplemental_fetched: supplementalFetched,
       snapshot,
       fresh_symbols: freshSymbols,
       stale_symbols: [...new Set([...staleSymbols, ...needsUpdate])],

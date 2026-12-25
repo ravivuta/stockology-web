@@ -9,6 +9,7 @@ import {
 } from "@/lib/recommendation-history-cache";
 import { runRefreshPipeline } from "@/lib/refresh";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
+import { supplementalFetchEtDay } from "@/lib/ticker-direct-hydration";
 import { usePortfolioStore } from "@/store/portfolioStore";
 
 const INITIAL_REFRESH_DELAY_MS = 800;
@@ -37,10 +38,7 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
       stocks.some(
         (stock) =>
           !Number.isFinite(stock.lastPrice ?? Number.NaN) ||
-          (stock.lastPrice ?? 0) <= 0 ||
-          stock.analystTarget == null ||
-          stock.aiSentimentScore == null ||
-          (stock.aiSentimentScore != null && !stock.aiSentimentLastUpdated)
+            (stock.lastPrice ?? 0) <= 0
       ),
     [stocks]
   );
@@ -58,6 +56,8 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
       if (symbols.length === 0) return false;
       if (reason === "interval" && !isIosAlignedAutoRefreshWindowOpen()) return false;
       if (needsHydration) return true;
+      const todayEt = supplementalFetchEtDay();
+      if (usePortfolioStore.getState().stocks.some((stock) => stock.supplementalDataFetchedOn !== todayEt)) return true;
       if (!Number.isFinite(refreshAgeMs)) return true;
       if (reason === "visible") return refreshAgeMs >= FOCUS_REFRESH_MIN_STALE_MS;
       return refreshAgeMs >= AUTO_REFRESH_INTERVAL_MS;
@@ -77,12 +77,17 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
 
       inFlightRef.current = true;
       const optimizePending = shouldOptimize(reason);
+      const todayEt = supplementalFetchEtDay();
+      const supplementalSymbols = usePortfolioStore.getState().stocks
+        .filter((stock) => stock.supplementalDataFetchedOn !== todayEt)
+        .map((stock) => stock.symbol.trim().toUpperCase());
       try {
         const result = await runRefreshPipeline(symbols, {
           optimizePending,
           // Always include snapshot so cross-device optimization changes (e.g. SMA 200 set on iOS)
           // are picked up during periodic web refreshes without requiring a full reload.
           includeSnapshot: true,
+          supplementalSymbols,
         });
         if (result.ok && optimizePending) {
           lastAutoOptimizeAtRef.current = Date.now();

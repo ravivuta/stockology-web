@@ -2,6 +2,7 @@
 
 import {
   mapTickerHydrationPriceRowToPatch,
+  supplementalFetchEtDay,
   type TickerHydrationPriceRow,
   type TickerHydrationSentimentRow,
 } from "@/lib/ticker-direct-hydration";
@@ -28,6 +29,7 @@ type RefreshPipelineResponse = {
   data_user_id?: string;
   prices?: Record<string, TickerHydrationPriceRow>;
   sentiment?: Record<string, TickerHydrationSentimentRow>;
+  supplemental_fetched?: string[];
   snapshot?: (PortfolioSnapshotRow & { updated_at?: string | null }) | null;
   fresh_symbols?: string[];
   stale_symbols?: string[];
@@ -40,6 +42,7 @@ export type RefreshPipelineResult = {
   message?: string;
   refreshedAt?: string;
   hydratedSymbols: string[];
+  supplementalFetchedSymbols: string[];
   freshSymbols: string[];
   staleSymbols: string[];
 };
@@ -193,6 +196,7 @@ export async function runRefreshPipeline(
   options?: {
     optimizePending?: boolean;
     includeSnapshot?: boolean;
+    supplementalSymbols?: string[];
   }
 ): Promise<RefreshPipelineResult> {
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -217,6 +221,9 @@ export async function runRefreshPipeline(
       body: JSON.stringify({
         symbols: clean,
         include_snapshot: options?.includeSnapshot === true,
+        ...(options?.supplementalSymbols !== undefined
+          ? { supplemental_symbols: options.supplementalSymbols }
+          : {}),
       }),
     });
     const data = (await res.json().catch(() => null)) as RefreshPipelineResponse | null;
@@ -226,6 +233,7 @@ export async function runRefreshPipeline(
         ok: false,
         message: data?.message ?? "Refresh failed",
         hydratedSymbols: [],
+        supplementalFetchedSymbols: [],
         freshSymbols: [],
         staleSymbols: [],
       };
@@ -289,13 +297,23 @@ export async function runRefreshPipeline(
 
     const prices = data.prices ?? {};
     const sentiment = data.sentiment ?? {};
+    const supplementalFetchedSymbols = [...new Set((data.supplemental_fetched ?? []).map((symbol) => symbol.trim().toUpperCase()))];
+    const supplementalFetchedSet = new Set(supplementalFetchedSymbols);
     const patches: Array<{ symbol: string; patch: Partial<StockHolding> }> = [];
 
     for (const [symbol, row] of Object.entries(prices)) {
       const patch = mapTickerHydrationPriceRowToPatch(row, sentiment[symbol]);
+      if (supplementalFetchedSet.has(symbol.toUpperCase())) {
+        patch.supplementalDataFetchedOn = supplementalFetchEtDay();
+      }
       if (Object.keys(patch).length > 0) {
         patches.push({ symbol, patch });
       }
+    }
+
+    for (const symbol of supplementalFetchedSymbols) {
+      if (patches.some((item) => item.symbol.toUpperCase() === symbol)) continue;
+      patches.push({ symbol, patch: { supplementalDataFetchedOn: supplementalFetchEtDay() } });
     }
 
     const etfClassChanged = patches.some((item) => item.patch.isETF !== undefined);
@@ -335,6 +353,7 @@ export async function runRefreshPipeline(
       message: data.message,
       refreshedAt: data.refreshed_at,
       hydratedSymbols: patches.map((item) => item.symbol),
+      supplementalFetchedSymbols,
       freshSymbols: data.fresh_symbols ?? [],
       staleSymbols: data.stale_symbols ?? [],
     };
@@ -343,6 +362,7 @@ export async function runRefreshPipeline(
       ok: false,
       message: e instanceof Error ? e.message : String(e),
       hydratedSymbols: [],
+      supplementalFetchedSymbols: [],
       freshSymbols: [],
       staleSymbols: [],
     };
