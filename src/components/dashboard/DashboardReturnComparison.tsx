@@ -209,6 +209,21 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
     () => computeLivePortfolioTotal(stocks, cash, fixedIncome),
     [stocks, cash, fixedIncome]
   );
+  const liveCostBasis = useMemo(
+    () =>
+      stocks.reduce((sum, stock) => {
+        if (
+          stock.quantity <= 0 ||
+          isCashSymbol(stock.symbol) ||
+          isFixedIncomeSymbol(stock.symbol) ||
+          isSettingsSymbol(stock.symbol)
+        ) {
+          return sum;
+        }
+        return sum + Math.max(0, stock.quantity) * Math.max(0, stock.averageCost ?? 0);
+      }, 0),
+    [stocks]
+  );
   const heldPositions = useMemo(
     () =>
       stocks
@@ -467,16 +482,23 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
     const ptT = fullPortfolioPts.map((p) => ({ ...p, t: p.t }));
     const { filtered, usedFullHistoryFallback: fb } = filterDataByRange(ptT, range);
     const pts = interpolateOneDayValueSpikes(filtered.length >= 1 ? filtered : fullPortfolioPts);
+    const todayEt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
     return {
       rows: pts.map((p) => ({
         dateMs: p.t,
         value: p.value,
+        costBasis:
+          new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(p.t)) === todayEt &&
+          Number.isFinite(liveCostBasis) &&
+          liveCostBasis > 0
+            ? liveCostBasis
+            : p.costBasis ?? null,
         portfolioPct: 0,
         spyPct: 0,
       })),
       usedFullHistoryFallback: fb,
     };
-  }, [fullPortfolioPts, range]);
+  }, [fullPortfolioPts, range, liveCostBasis]);
 
   const pctYDomain = useMemo(() => {
     const vals: number[] = [];
@@ -488,7 +510,9 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
 
   const valueYDomain = useMemo(() => {
     return paddedValueDomain(
-      valueModeData.rows.map((r) => r.value),
+      valueModeData.rows.flatMap((r) =>
+        Number.isFinite(r.costBasis ?? NaN) && (r.costBasis ?? 0) > 0 ? [r.value, r.costBasis as number] : [r.value]
+      ),
       0.1
     );
   }, [valueModeData.rows]);
@@ -635,13 +659,22 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
               )}
             </>
           ) : (
-            <span className="flex items-center gap-1.5">
-              <span
-                className="h-0.5 w-4 rounded-full"
-                style={{ backgroundColor: "var(--dashboard-chart-portfolio-line)" }}
-              />{" "}
-              Portfolio value
-            </span>
+            <>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="h-0.5 w-4 rounded-full"
+                  style={{ backgroundColor: "var(--dashboard-chart-portfolio-line)" }}
+                />{" "}
+                Portfolio value
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="h-0.5 w-4 rounded-full border-t border-dashed"
+                  style={{ borderColor: "var(--dashboard-chart-cost-basis)", backgroundColor: "transparent" }}
+                />{" "}
+                Cost basis
+              </span>
+            </>
           )}
         </div>
         <div className="relative z-[1] h-full pt-11">
@@ -845,7 +878,13 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
                       const row = payload?.[0]?.payload as ComparisonChartRow | undefined;
                       return row ? formatChartTooltipHeading(row.dateMs) : "";
                     }}
-                    formatter={(v: number) => [formatCurrency(Number(v)), "Value"]}
+                    formatter={(v: number, name: string) => {
+                      const label =
+                        name === "costBasis" || name === "Cost basis"
+                          ? "Cost basis"
+                          : "Portfolio value";
+                      return [formatCurrency(Number(v)), label];
+                    }}
                   />
                   <Line
                     type="monotone"
@@ -855,6 +894,19 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
                     strokeWidth={2.5}
                     dot={false}
                     activeDot={{ r: 4, strokeWidth: 2, stroke: PALETTE.portfolioLine }}
+                    isAnimationActive={chartAnimate}
+                    animationDuration={900}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="costBasis"
+                    name="Cost basis"
+                    stroke={PALETTE.sma200}
+                    strokeWidth={2}
+                    strokeDasharray="6 4"
+                    dot={false}
+                    connectNulls={false}
+                    activeDot={{ r: 4, strokeWidth: 2, stroke: PALETTE.sma200 }}
                     isAnimationActive={chartAnimate}
                     animationDuration={900}
                   />

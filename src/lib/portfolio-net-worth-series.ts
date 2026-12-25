@@ -3,7 +3,12 @@ import { isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
 import { isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
 import type { TradeJournalEntry } from "@/store/portfolioStore";
 
-export type NetWorthPoint = { t: number; value: number; cashBalance?: number | null };
+export type NetWorthPoint = {
+  t: number;
+  value: number;
+  cashBalance?: number | null;
+  costBasis?: number | null;
+};
 
 export type NetWorthSeriesMeta = {
   points: NetWorthPoint[];
@@ -332,22 +337,30 @@ function snapshotEtYmd(value: unknown): string | null {
 }
 
 function rowsToNetWorthPoints(rows: unknown[]): NetWorthPoint[] {
-  const byDate = new Map<string, { value: number; cashBalance: number | null; updated: string }>();
-  for (const row of rows as { et_calendar_date?: unknown; total_portfolio_value?: unknown; cash_balance?: unknown; updated_at?: unknown }[]) {
+  const byDate = new Map<string, { value: number; cashBalance: number | null; costBasis: number | null; updated: string }>();
+  for (const row of rows as {
+    et_calendar_date?: unknown;
+    total_portfolio_value?: unknown;
+    total_cost_basis?: unknown;
+    cash_balance?: unknown;
+    updated_at?: unknown;
+  }[]) {
     const d = snapshotEtYmd(row.et_calendar_date) ?? snapshotEtYmd(String(row.updated_at ?? "").slice(0, 10));
     if (!d) continue;
     const v = Number(row.total_portfolio_value);
     if (!Number.isFinite(v) || v <= 0) continue;
     const cashRaw = Number(row.cash_balance);
     const cashBalance = Number.isFinite(cashRaw) ? cashRaw : null;
+    const costBasisRaw = Number(row.total_cost_basis);
+    const costBasis = Number.isFinite(costBasisRaw) && costBasisRaw > 0 ? costBasisRaw : null;
     const upd = typeof row.updated_at === "string" ? row.updated_at : "";
     const cur = byDate.get(d);
-    if (!cur || upd > cur.updated) byDate.set(d, { value: v, cashBalance, updated: upd });
+    if (!cur || upd > cur.updated) byDate.set(d, { value: v, cashBalance, costBasis, updated: upd });
   }
 
   return [...byDate.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, { value, cashBalance }]) => ({ t: parseYmdUtcNoon(date), value, cashBalance }));
+    .map(([date, { value, cashBalance, costBasis }]) => ({ t: parseYmdUtcNoon(date), value, cashBalance, costBasis }));
 }
 
 function enrichNetWorthCashCoverage(
