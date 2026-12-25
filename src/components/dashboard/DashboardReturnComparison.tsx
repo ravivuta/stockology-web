@@ -671,8 +671,8 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
 
   const xDomain = useMemo(() => {
     const activeRange: ChartRangePreset = showSpyOnlyChart ? spyDuration : range;
-    if (activeRange === "max") return ["dataMin", "dataMax"] as const;
-    return [Date.now() - CHART_RANGE_MS[activeRange], Date.now()] as const;
+    if (activeRange === "max") return ["dataMin", "dataMax"];
+    return [Date.now() - CHART_RANGE_MS[activeRange], Date.now()];
   }, [showSpyOnlyChart, spyDuration, range]);
 
   const pctYTicks = useMemo(() => evenlySpacedValueTicks(pctYDomain[0], pctYDomain[1], 5), [pctYDomain]);
