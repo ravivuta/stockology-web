@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   getCachedHistoricalPricePoints,
   historicalPriceCacheGeneration,
+  lastCompletedUSSessionDate,
   markHistoricalSplitPending,
+  parseTickerTimestamp,
   setCachedHistoricalPricePoints,
 } from "../src/lib/historical-price-cache";
 import {
@@ -11,8 +13,87 @@ import {
   reimportDetectedSplitHistory,
   reimportHistoryIfSplitSuspected,
 } from "../src/lib/supabase-stock-history";
+import { supplementalFetchEtDay } from "../src/lib/ticker-direct-hydration";
 
 async function main() {
+  assert.equal(parseTickerTimestamp("2026-12-24T23:01:14.777948")?.toISOString(), "2026-12-24T23:01:14.777Z");
+  assert.equal(parseTickerTimestamp("2026-12-24 23:01:14.777948")?.toISOString(), "2026-12-24T23:01:14.777Z");
+  assert.equal(parseTickerTimestamp("2026-12-25T01:01:14.777948+02:00")?.toISOString(), "2026-12-24T23:01:14.777Z");
+  assert.equal(parseTickerTimestamp("not-a-date"), null);
+  assert.equal(supplementalFetchEtDay(new Date("2026-12-25T04:59:59Z")), "2026-12-24");
+  assert.equal(supplementalFetchEtDay(new Date("2026-12-25T05:00:00Z")), "2026-12-25");
+  const completedSession = lastCompletedUSSessionDate();
+  const previousDay = new Date(Date.parse(`${completedSession}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  setCachedHistoricalPricePoints("EMPTYCHECK", [{ date: previousDay, close: 100 }], { windowDays: 1 });
+  let emptyChecks = 0;
+  const emptyClient = {
+    from() {
+      const query = {
+        select() { return this; }, eq() { return this; }, order() { return this; },
+        limit() { return this; }, gt() { return this; }, gte() { return this; },
+        then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
+          emptyChecks += 1;
+          return Promise.resolve({ data: [], error: null }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  } as unknown as SupabaseClient;
+  await fetchHistoricalPricePoints(emptyClient, "EMPTYCHECK", 1);
+  await fetchHistoricalPricePoints(emptyClient, "EMPTYCHECK", 1);
+  assert.equal(emptyChecks, 1);
+  const actualNow = Date.now;
+  try {
+    Date.now = () => actualNow() + 61 * 60 * 1000;
+    await fetchHistoricalPricePoints(emptyClient, "EMPTYCHECK", 1);
+    assert.equal(emptyChecks, 2);
+  } finally {
+    Date.now = actualNow;
+  }
+  let missingReads = 0;
+  const missingClient = {
+    from() {
+      const query = {
+        select() { return this; }, eq() { return this; }, order() { return this; },
+        limit() { return this; }, gt() { return this; }, gte() { return this; },
+        then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
+          missingReads += 1;
+          return Promise.resolve({ data: [], error: null }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+    rpc() { return Promise.resolve({ data: [], error: null }); },
+  } as unknown as SupabaseClient;
+  await fetchHistoricalPricePoints(missingClient, "NOCACHE", 15);
+  await fetchHistoricalPricePoints(missingClient, "NOCACHE", 15);
+  assert.equal(missingReads, 1);
+  await fetchHistoricalPricePoints(missingClient, "NOCACHE", 260);
+  assert.equal(missingReads, 2);
+  setCachedHistoricalPricePoints("PARTIAL", [{ date: previousDay, close: 100 }], { windowDays: 1 });
+  const partialFirst = await fetchHistoricalPricePoints(missingClient, "PARTIAL", 15);
+  const partialSecond = await fetchHistoricalPricePoints(missingClient, "PARTIAL", 15);
+  assert.equal(partialFirst.points.length, 1);
+  assert.equal(partialSecond.points.length, 1);
+  assert.equal(missingReads, 3);
+  let failedReads = 0;
+  const failingClient = {
+    from() {
+      const query = {
+        select() { return this; }, eq() { return this; }, order() { return this; },
+        limit() { return this; }, gt() { return this; }, gte() { return this; },
+        then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
+          failedReads += 1;
+          return Promise.resolve({ data: null, error: { message: "offline" } }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+    rpc() { return Promise.resolve({ data: null, error: { message: "offline" } }); },
+  } as unknown as SupabaseClient;
+  await fetchHistoricalPricePoints(failingClient, "NETWORKERROR", 15);
+  await fetchHistoricalPricePoints(failingClient, "NETWORKERROR", 15);
+  assert.equal(failedReads, 2);
   const now = new Date();
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",

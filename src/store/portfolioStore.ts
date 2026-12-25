@@ -20,6 +20,7 @@ import {
   collapsedAccount,
   displayAccount,
   isCashSymbol,
+  isSettingsSymbol,
   migrateCashLots,
   replaceCashLots,
   retirementCashAvailable,
@@ -3479,6 +3480,7 @@ export const usePortfolioStore = create<State>()(
         return {
           ...current,
           ...p,
+          stocks: Array.isArray(p?.stocks) ? p.stocks.filter((stock) => !isSettingsSymbol(stock.symbol)) : current.stocks,
           guideEtfShareByRisk: typeof p?.guideEtfShareByRisk === "boolean" ? p.guideEtfShareByRisk : current.guideEtfShareByRisk,
           etfSharePercentUserSet: etfSharePercentWasSet(
             typeof p?.etfSharePercentUserSet === "boolean" ? p.etfSharePercentUserSet : undefined,

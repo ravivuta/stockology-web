@@ -3,7 +3,9 @@ import {
   cachedHistoryCanAppendTail,
   getCachedHistoricalPricePoints,
   historicalPriceCacheGeneration,
+  lastCompletedUSSessionDate,
   markHistoricalSplitPending,
+  parseTickerTimestamp,
   markHistoricalPriceCacheFresh,
   setCachedHistoricalPricePoints,
 } from "@/lib/historical-price-cache";
@@ -19,6 +21,7 @@ type HistoricalPricePointsResult = { points: PricePoint[]; error: string | null 
 
 const inFlightHistoryRequests = new Map<string, Promise<HistoricalPricePointsResult>>();
 const splitChecks = new Map<string, number>();
+const missingHistoryChecks = new Map<string, { session: string; checkedAt: number; days: number }>();
 
 const MAX_DAYS = 2000;
 
@@ -120,7 +123,7 @@ export async function reimportHistoryIfSplitSuspected(
   if (!normalized) return false;
   const cached = getCachedHistoricalPricePoints(normalized, 0, false);
   if (!cached?.pendingSplitSince) {
-    const observed = timestamp ? new Date(timestamp) : null;
+    const observed = parseTickerTimestamp(timestamp);
     if (!observed || !Number.isFinite(observed.getTime()) || !Number.isFinite(price) || price <= 0) return false;
     const formatter = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
     const today = formatter.format(new Date());
@@ -211,6 +214,12 @@ async function fetchHistoricalPricePointsUnshared(
   if (cached?.isFresh && cached.points.length > 0) {
     return { points: cached.points, error: null };
   }
+  const missingCheck = missingHistoryChecks.get(sym);
+  const missingAge = Date.now() - (missingCheck?.checkedAt ?? 0);
+  if (missingCheck && missingCheck.days >= n &&
+      missingCheck.session === lastCompletedUSSessionDate() && missingAge >= 0 && missingAge < 60 * 60 * 1000) {
+    return { points: cached?.points ?? [], error: cached?.points.length ? null : "No data available" };
+  }
 
   const tail = cachedHistoryCanAppendTail(sym, n);
   let splitSizedMove = false;
@@ -246,6 +255,7 @@ async function fetchHistoricalPricePointsUnshared(
     return { points: getCachedHistoricalPricePoints(sym, n)?.points ?? [], error: null };
   }
   let points = pointsFromHistoryRows(rest.rows);
+  let confirmedEmpty = false;
 
   if (points.length === 0) {
     const rpc = await loadFromRpc(supabase, sym, reloadDays);
@@ -257,13 +267,18 @@ async function fetchHistoricalPricePointsUnshared(
       return { points: [], error: rpc.error };
     }
     points = pointsFromHistoryRows(rpc.rows);
+    confirmedEmpty = !rest.error && !rpc.error && points.length === 0;
   }
 
   if (points.length === 0) {
+    if (confirmedEmpty) {
+      missingHistoryChecks.set(sym, { session: lastCompletedUSSessionDate(), checkedAt: Date.now(), days: n });
+    }
     if (cached?.points.length) return { points: cached.points, error: null };
     return { points: [], error: rest.error ?? "No data available" };
   }
 
+  missingHistoryChecks.delete(sym);
   setCachedHistoricalPricePoints(sym, points, { replace: false, windowDays: reloadDays, expectedGeneration: generation });
   return { points: getCachedHistoricalPricePoints(sym, n)?.points ?? points, error: null };
 }

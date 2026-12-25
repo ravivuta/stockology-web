@@ -20,6 +20,10 @@ const HISTORY_FETCH_BATCH = 6;
 
 type RefreshReason = "init" | "visible" | "interval";
 
+function isRefreshableSymbol(symbol: string): boolean {
+  return /^[A-Z0-9.^-]{1,10}$/.test(symbol.trim().toUpperCase());
+}
+
 export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
   const enabled = options?.enabled ?? true;
   const stocks = usePortfolioStore((s) => s.stocks);
@@ -27,7 +31,7 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
 
   const symbols = useMemo(
     () =>
-      [...new Set(stocks.map((stock) => stock.symbol.trim().toUpperCase()).filter(Boolean))].sort(),
+      [...new Set(stocks.map((stock) => stock.symbol.trim().toUpperCase()).filter(isRefreshableSymbol))].sort(),
     [stocks]
   );
   const symbolsKey = useMemo(() => symbols.join(","), [symbols]);
@@ -35,8 +39,8 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
     () =>
       stocks.some(
         (stock) =>
-          !Number.isFinite(stock.lastPrice ?? Number.NaN) ||
-            (stock.lastPrice ?? 0) <= 0
+          isRefreshableSymbol(stock.symbol) &&
+          (!Number.isFinite(stock.lastPrice ?? Number.NaN) || (stock.lastPrice ?? 0) <= 0)
       ),
     [stocks]
   );
@@ -55,14 +59,14 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
       if (reason === "interval" && !isIosAlignedAutoRefreshWindowOpen()) return false;
       if (needsHydration) return true;
       const todayEt = supplementalFetchEtDay();
-      if (usePortfolioStore.getState().stocks.some((stock) => stock.supplementalDataFetchedOn !== todayEt)) return true;
+      if (usePortfolioStore.getState().stocks.some((stock) => isRefreshableSymbol(stock.symbol) && stock.supplementalDataFetchedOn !== todayEt)) return true;
       if (!Number.isFinite(refreshAgeMs)) return true;
       if (reason === "visible") return refreshAgeMs >= FOCUS_REFRESH_MIN_STALE_MS;
       return refreshAgeMs >= AUTO_REFRESH_INTERVAL_MS;
     }
 
     function shouldOptimize(reason: RefreshReason) {
-      const hasPending = usePortfolioStore.getState().stocks.some((stock) => stock.pendingOptimization);
+      const hasPending = usePortfolioStore.getState().stocks.some((stock) => isRefreshableSymbol(stock.symbol) && stock.pendingOptimization);
       if (!hasPending) return false;
       if (reason !== "interval") return true;
       return Date.now() - lastAutoOptimizeAtRef.current >= AUTO_OPTIMIZE_COOLDOWN_MS;
@@ -77,7 +81,7 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
       const optimizePending = shouldOptimize(reason);
       const todayEt = supplementalFetchEtDay();
       const supplementalSymbols = usePortfolioStore.getState().stocks
-        .filter((stock) => stock.supplementalDataFetchedOn !== todayEt)
+        .filter((stock) => isRefreshableSymbol(stock.symbol) && stock.supplementalDataFetchedOn !== todayEt)
         .map((stock) => stock.symbol.trim().toUpperCase());
       try {
         const result = await runRefreshPipeline(symbols, {

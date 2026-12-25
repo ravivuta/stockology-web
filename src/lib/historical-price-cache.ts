@@ -9,6 +9,8 @@ type HistoricalPriceCacheEntry = {
   fetchedWindowDays?: number;
   provisionalDates?: string[];
   pendingSplitSince?: number;
+  emptyCheckSession?: string;
+  emptyCheckAt?: number;
 };
 
 const historyBySymbol = new Map<string, HistoricalPriceCacheEntry>();
@@ -17,6 +19,14 @@ const listenersBySymbol = new Map<string, Set<() => void>>();
 
 function normalizeSymbol(symbol: string): string {
   return symbol.trim().toUpperCase();
+}
+
+export function parseTickerTimestamp(timestamp: string | null | undefined): Date | null {
+  if (!timestamp) return null;
+  const value = timestamp.trim().replace(" ", "T");
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value) ? `${value}Z` : value;
+  const parsed = new Date(normalized);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
 export function historicalPriceCacheGeneration(symbol: string): number {
@@ -124,6 +134,8 @@ function loadFromStorage(symbol: string): HistoricalPriceCacheEntry | null {
       etDay: typeof parsed.etDay === "string" ? parsed.etDay : "",
       provisionalDates: Array.isArray(parsed.provisionalDates) ? parsed.provisionalDates.filter((day) => typeof day === "string") : [],
       pendingSplitSince: Number.isFinite(parsed.pendingSplitSince) ? parsed.pendingSplitSince : undefined,
+      emptyCheckSession: typeof parsed.emptyCheckSession === "string" ? parsed.emptyCheckSession : undefined,
+      emptyCheckAt: Number.isFinite(parsed.emptyCheckAt) ? parsed.emptyCheckAt : undefined,
       fetchedWindowDays:
         Number.isFinite(parsed.fetchedWindowDays) && (parsed.fetchedWindowDays as number) > 0
           ? Number(parsed.fetchedWindowDays)
@@ -159,13 +171,16 @@ export function getCachedHistoricalPricePoints(
   const confirmedPoints = entry.points.filter((point) => !entry.provisionalDates?.includes(point.date));
   const fetchedWindowDays = Math.max(entry.fetchedWindowDays ?? 0, confirmedPoints.length);
   const coversRequest = fetchedWindowDays >= days || confirmedPoints.length >= days;
+  const completedSession = lastCompletedUSSessionDate();
+  const checkAge = Date.now() - (entry.emptyCheckAt ?? 0);
+  const recentEmptyCheck = entry.emptyCheckSession === completedSession && checkAge >= 0 && checkAge < 60 * 60 * 1000;
 
   return {
     points: sliceForDays(includeProvisional ? entry.points : confirmedPoints, days),
     isFresh:
       coversRequest &&
       !!confirmedPoints[confirmedPoints.length - 1]?.date &&
-      confirmedPoints[confirmedPoints.length - 1]!.date >= lastCompletedUSSessionDate(),
+      (confirmedPoints[confirmedPoints.length - 1]!.date >= completedSession || recentEmptyCheck),
     newestDate: confirmedPoints[confirmedPoints.length - 1]?.date ?? null,
     fetchedWindowDays,
     pendingSplitSince: entry.pendingSplitSince,
@@ -217,7 +232,7 @@ export function markHistoricalSplitPending(symbol: string): void {
 
 export function recordLiveHistoricalPrice(symbol: string, close: number, timestamp: string | null | undefined): void {
   const normalized = normalizeSymbol(symbol);
-  const observed = timestamp ? new Date(timestamp) : null;
+  const observed = parseTickerTimestamp(timestamp);
   if (!normalized || !observed || !Number.isFinite(observed.getTime()) || !Number.isFinite(close) || close <= 0) return;
   const day = etDateParts(observed);
   if (day.ymd !== currentEtDay() || day.weekday === "Sat" || day.weekday === "Sun") return;
@@ -230,6 +245,8 @@ export function recordLiveHistoricalPrice(symbol: string, close: number, timesta
     fetchedWindowDays: previous?.fetchedWindowDays ?? 0,
     provisionalDates: [...new Set([...(previous?.provisionalDates ?? []), day.ymd])],
     pendingSplitSince: previous?.pendingSplitSince,
+    emptyCheckSession: previous?.emptyCheckSession,
+    emptyCheckAt: previous?.emptyCheckAt,
   };
   historyBySymbol.set(normalized, entry);
   notifyHistoryUpdated(normalized);
@@ -246,6 +263,8 @@ export function markHistoricalPriceCacheFresh(symbol: string): void {
     ...previous,
     fetchedAt: Date.now(),
     etDay: currentEtDay(),
+    emptyCheckSession: lastCompletedUSSessionDate(),
+    emptyCheckAt: Date.now(),
   };
   historyBySymbol.set(normalized, entry);
   if (typeof window === "undefined") return;

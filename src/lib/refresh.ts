@@ -318,6 +318,8 @@ export async function runRefreshPipeline(
       reimportHistoryIfSplitSuspected(historyClient, symbol, Number(row.last_price), row.last_updated)
     ));
     const supplementalFetchedSymbols = [...new Set((data.supplemental_fetched ?? []).map((symbol) => symbol.trim().toUpperCase()))];
+    const pricedCount = Object.values(prices).filter((row) => row.last_price != null && Number(row.last_price) > 0).length;
+    console.info(`[refresh] prices=${pricedCount}/${clean.length}, supplementalRequested=${clean.filter((symbol) => supplemental.has(symbol)).length}, supplementalConfirmed=${supplementalFetchedSymbols.length}`);
     const supplementalFetchedSet = new Set(supplementalFetchedSymbols);
     const patches: Array<{ symbol: string; patch: Partial<StockHolding> }> = [];
 
