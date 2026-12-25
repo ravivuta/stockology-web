@@ -37,7 +37,6 @@ export function filterDataByRange<T extends { t: number }>(
   const cutoff = Date.now() - CHART_RANGE_MS[range];
   const sliced = chartData.filter((d) => d.t >= cutoff);
   if (sliced.length >= 2) return { filtered: sliced, usedFullHistoryFallback: false };
-  if (sliced.length === 1) return { filtered: sliced, usedFullHistoryFallback: false };
   return {
     filtered: chartData,
     usedFullHistoryFallback: chartData.length >= 2,

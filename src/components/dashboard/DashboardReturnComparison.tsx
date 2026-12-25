@@ -21,6 +21,7 @@ import {
   type NetWorthPoint,
 } from "@/lib/portfolio-net-worth-series";
 import {
+  CHART_RANGE_MS,
   CHART_RANGE_LABEL,
   HOME_COMPARE_DURATION_ORDER,
   type ChartRangePreset,
@@ -209,7 +210,7 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
     () => computeLivePortfolioTotal(stocks, cash, fixedIncome),
     [stocks, cash, fixedIncome]
   );
-  const liveCostBasis = useMemo(
+  const liveEquityCostBasis = useMemo(
     () =>
       stocks.reduce((sum, stock) => {
         if (
@@ -221,6 +222,22 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
           return sum;
         }
         return sum + Math.max(0, stock.quantity) * Math.max(0, stock.averageCost ?? 0);
+      }, 0),
+    [stocks]
+  );
+  const liveEquityCurrentValue = useMemo(
+    () =>
+      stocks.reduce((sum, stock) => {
+        if (
+          stock.quantity <= 0 ||
+          isCashSymbol(stock.symbol) ||
+          isFixedIncomeSymbol(stock.symbol) ||
+          isSettingsSymbol(stock.symbol)
+        ) {
+          return sum;
+        }
+        const price = Number.isFinite(stock.lastPrice) && stock.lastPrice > 0 ? stock.lastPrice : stock.averageCost;
+        return sum + Math.max(0, stock.quantity * price);
       }, 0),
     [stocks]
   );
@@ -479,26 +496,62 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
   }, [flowAdjustedPortfolioPts, spySeries, range, spyLoadedOk, spyLiveQuote]);
 
   const valueModeData = useMemo(() => {
-    const ptT = fullPortfolioPts.map((p) => ({ ...p, t: p.t }));
+    const fullSortedPts = [...fullPortfolioPts].sort((a, b) => a.t - b.t);
+    const ptT = fullSortedPts.map((p) => ({ ...p, t: p.t }));
     const { filtered, usedFullHistoryFallback: fb } = filterDataByRange(ptT, range);
-    const pts = interpolateOneDayValueSpikes(filtered.length >= 1 ? filtered : fullPortfolioPts);
-    const todayEt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+    const pts = interpolateOneDayValueSpikes(filtered.length >= 1 ? filtered : fullSortedPts);
+    if (pts.length === 0) {
+      return { rows: [] as ComparisonChartRow[], usedFullHistoryFallback: fb };
+    }
+
+    const etDay = (ms: number) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ms));
     return {
-      rows: pts.map((p) => ({
-        dateMs: p.t,
-        value: p.value,
-        costBasis:
-          new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(p.t)) === todayEt &&
-          Number.isFinite(liveCostBasis) &&
-          liveCostBasis > 0
-            ? liveCostBasis
-            : p.costBasis ?? null,
-        portfolioPct: 0,
-        spyPct: 0,
-      })),
+      rows: pts.map((p) => {
+        const day = etDay(p.t);
+        const isToday = day === etDay(Date.now());
+        const equityCostBasis = isToday
+          ? liveEquityCostBasis
+          : Number.isFinite(p.costBasis ?? NaN)
+            ? Math.max(0, p.costBasis as number)
+            : null;
+        const cashValue = isToday
+          ? cash
+          : Number.isFinite(p.cashBalance ?? NaN)
+            ? Math.max(0, p.cashBalance as number)
+            : null;
+        const fixedAssetsValue = isToday
+          ? Math.max(0, fixedIncome)
+          : Number.isFinite(p.unrealizedGain ?? NaN) && Number.isFinite(p.costBasis ?? NaN) && Number.isFinite(p.cashBalance ?? NaN)
+            ? Math.max(0, p.value - (Number(p.costBasis) + Number(p.unrealizedGain) + Number(p.cashBalance)))
+            : null;
+        const equityCurrentValue = isToday
+          ? liveEquityCurrentValue
+          : Number.isFinite(equityCostBasis ?? NaN) && Number.isFinite(p.unrealizedGain ?? NaN)
+            ? Math.max(0, Number(equityCostBasis) + Number(p.unrealizedGain))
+            : Math.max(0, p.value - Math.max(0, cashValue ?? 0) - Math.max(0, fixedAssetsValue ?? 0));
+        return {
+          equityCostBasis,
+          cashValue,
+          fixedAssetsValue,
+          dateMs: p.t,
+          value: equityCurrentValue,
+          valueGain: null,
+          valueLoss: null,
+          portfolioPct: 0,
+          spyPct: 0,
+        };
+      }).map((row) => {
+        const isAboveCostBasis = row.equityCostBasis == null || row.value >= row.equityCostBasis;
+        return {
+          ...row,
+          valueGain: isAboveCostBasis ? row.value : null,
+          valueLoss: isAboveCostBasis ? null : row.value,
+        };
+      }),
       usedFullHistoryFallback: fb,
     };
-  }, [fullPortfolioPts, range, liveCostBasis]);
+  }, [fullPortfolioPts, range, liveEquityCostBasis, liveEquityCurrentValue, cash, fixedIncome]);
 
   const pctYDomain = useMemo(() => {
     const vals: number[] = [];
@@ -511,7 +564,12 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
   const valueYDomain = useMemo(() => {
     return paddedValueDomain(
       valueModeData.rows.flatMap((r) =>
-        Number.isFinite(r.costBasis ?? NaN) && (r.costBasis ?? 0) > 0 ? [r.value, r.costBasis as number] : [r.value]
+        [
+          r.value,
+          ...(Number.isFinite(r.equityCostBasis ?? NaN) ? [r.equityCostBasis as number] : []),
+          ...(Number.isFinite(r.cashValue ?? NaN) ? [r.cashValue as number] : []),
+          ...(Number.isFinite(r.fixedAssetsValue ?? NaN) ? [r.fixedAssetsValue as number] : []),
+        ]
       ),
       0.1
     );
@@ -542,6 +600,12 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
     return evenlySpacedTimeTickValues(sorted[0]!.dateMs, sorted[sorted.length - 1]!.dateMs, 5);
   }, [lineData]);
 
+  const xDomain = useMemo(() => {
+    const activeRange: ChartRangePreset = showSpyOnlyChart ? spyDuration : range;
+    if (activeRange === "max") return ["dataMin", "dataMax"] as const;
+    return [Date.now() - CHART_RANGE_MS[activeRange], Date.now()] as const;
+  }, [showSpyOnlyChart, spyDuration, range]);
+
   const pctYTicks = useMemo(() => evenlySpacedValueTicks(pctYDomain[0], pctYDomain[1], 5), [pctYDomain]);
   const valueYTicks = useMemo(() => evenlySpacedValueTicks(valueYDomain[0], valueYDomain[1], 5), [valueYDomain]);
   const spyOnlyYTicks = useMemo(
@@ -561,7 +625,7 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
               ? "SPY price with 50 / 200 day moving averages"
               : vsSpy
                 ? "Cumulative % vs S&P 500 (SPY), adjusted for external cash flows"
-                : "Portfolio value over time"}
+                : "Current value (equities) with cost basis, cash, and fixed-assets lines"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -663,9 +727,12 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
               <span className="flex items-center gap-1.5">
                 <span
                   className="h-0.5 w-4 rounded-full"
-                  style={{ backgroundColor: "var(--dashboard-chart-portfolio-line)" }}
+                  style={{
+                    background:
+                      "linear-gradient(to right, var(--dashboard-chart-loss), var(--dashboard-chart-gain))",
+                  }}
                 />{" "}
-                Portfolio value
+                Current value
               </span>
               <span className="flex items-center gap-1.5">
                 <span
@@ -673,6 +740,20 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
                   style={{ borderColor: "var(--dashboard-chart-cost-basis)", backgroundColor: "transparent" }}
                 />{" "}
                 Cost basis
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="h-0.5 w-4 rounded-full"
+                  style={{ backgroundColor: "var(--dashboard-chart-cash)" }}
+                />{" "}
+                Cash
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="h-0.5 w-4 rounded-full"
+                  style={{ backgroundColor: "var(--dashboard-chart-fixed-income)" }}
+                />{" "}
+                Fixed assets
               </span>
             </>
           )}
@@ -694,7 +775,7 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
                     dataKey="dateMs"
                     type="number"
                     scale="linear"
-                    domain={["dataMin", "dataMax"]}
+                    domain={xDomain}
                     ticks={xTickMs.length > 0 ? xTickMs : undefined}
                     tick={{ fill: chart.tickFill, fontSize: 10 }}
                     tickFormatter={(v) => formatChartAxisDate(Number(v))}
@@ -776,7 +857,7 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
                     dataKey="dateMs"
                     type="number"
                     scale="linear"
-                    domain={["dataMin", "dataMax"]}
+                    domain={xDomain}
                     ticks={xTickMs.length > 0 ? xTickMs : undefined}
                     tick={{ fill: chart.tickFill, fontSize: 10 }}
                     tickFormatter={(v) => formatChartAxisDate(Number(v))}
@@ -846,7 +927,7 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
                     dataKey="dateMs"
                     type="number"
                     scale="linear"
-                    domain={["dataMin", "dataMax"]}
+                    domain={xDomain}
                     ticks={xTickMs.length > 0 ? xTickMs : undefined}
                     tick={{ fill: chart.tickFill, fontSize: 10 }}
                     tickFormatter={(v) => formatChartAxisDate(Number(v))}
@@ -880,33 +961,74 @@ export function DashboardReturnComparison({ embedded = false }: { embedded?: boo
                     }}
                     formatter={(v: number, name: string) => {
                       const label =
-                        name === "costBasis" || name === "Cost basis"
+                        name === "equityCostBasis" || name === "Cost basis"
                           ? "Cost basis"
-                          : "Portfolio value";
+                          : name === "cashValue" || name === "Cash"
+                            ? "Cash"
+                            : name === "fixedAssetsValue" || name === "Fixed assets"
+                              ? "Fixed assets"
+                          : "Current value";
                       return [formatCurrency(Number(v)), label];
                     }}
                   />
                   <Line
-                    type="monotone"
-                    dataKey="value"
-                    name="Portfolio value"
-                    stroke={PALETTE.portfolioLine}
+                    type="linear"
+                    dataKey="valueGain"
+                    name="Current value"
+                    stroke="var(--dashboard-chart-gain)"
                     strokeWidth={2.5}
                     dot={false}
-                    activeDot={{ r: 4, strokeWidth: 2, stroke: PALETTE.portfolioLine }}
+                    connectNulls={false}
+                    activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--dashboard-chart-gain)" }}
                     isAnimationActive={chartAnimate}
                     animationDuration={900}
                   />
                   <Line
-                    type="monotone"
-                    dataKey="costBasis"
+                    type="linear"
+                    dataKey="valueLoss"
+                    name="Current value"
+                    stroke="var(--dashboard-chart-loss)"
+                    strokeWidth={2.5}
+                    dot={false}
+                    connectNulls={false}
+                    activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--dashboard-chart-loss)" }}
+                    isAnimationActive={chartAnimate}
+                    animationDuration={900}
+                  />
+                  <Line
+                    type="linear"
+                    dataKey="equityCostBasis"
                     name="Cost basis"
                     stroke={PALETTE.sma200}
                     strokeWidth={2}
                     strokeDasharray="6 4"
                     dot={false}
-                    connectNulls={false}
+                    connectNulls
                     activeDot={{ r: 4, strokeWidth: 2, stroke: PALETTE.sma200 }}
+                    isAnimationActive={chartAnimate}
+                    animationDuration={900}
+                  />
+                  <Line
+                    type="linear"
+                    dataKey="cashValue"
+                    name="Cash"
+                    stroke={PALETTE.sma50}
+                    strokeWidth={2}
+                    dot={false}
+                    connectNulls
+                    activeDot={{ r: 4, strokeWidth: 2, stroke: PALETTE.sma50 }}
+                    isAnimationActive={chartAnimate}
+                    animationDuration={900}
+                  />
+                  <Line
+                    type="linear"
+                    dataKey="fixedAssetsValue"
+                    name="Fixed assets"
+                    stroke="var(--dashboard-chart-fixed-income)"
+                    strokeWidth={2}
+                    dot={false}
+                    connectNulls
+                    activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--dashboard-chart-fixed-income)" }}
                     isAnimationActive={chartAnimate}
                     animationDuration={900}
                   />

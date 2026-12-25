@@ -202,7 +202,11 @@ export type ComparisonChartRow = {
   portfolioPct: number;
   spyPct: number;
   value: number;
-  costBasis?: number | null;
+  equityCostBasis?: number | null;
+  cashValue?: number | null;
+  fixedAssetsValue?: number | null;
+  valueGain?: number | null;
+  valueLoss?: number | null;
   sma50?: number | null;
   sma200?: number | null;
 };

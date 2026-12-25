@@ -8,6 +8,7 @@ export type NetWorthPoint = {
   value: number;
   cashBalance?: number | null;
   costBasis?: number | null;
+  unrealizedGain?: number | null;
 };
 
 export type NetWorthSeriesMeta = {
@@ -337,11 +338,12 @@ function snapshotEtYmd(value: unknown): string | null {
 }
 
 function rowsToNetWorthPoints(rows: unknown[]): NetWorthPoint[] {
-  const byDate = new Map<string, { value: number; cashBalance: number | null; costBasis: number | null; updated: string }>();
+  const byDate = new Map<string, { value: number; cashBalance: number | null; costBasis: number | null; unrealizedGain: number | null; updated: string }>();
   for (const row of rows as {
     et_calendar_date?: unknown;
     total_portfolio_value?: unknown;
     total_cost_basis?: unknown;
+    total_unrealized_gain?: unknown;
     cash_balance?: unknown;
     updated_at?: unknown;
   }[]) {
@@ -353,31 +355,48 @@ function rowsToNetWorthPoints(rows: unknown[]): NetWorthPoint[] {
     const cashBalance = Number.isFinite(cashRaw) ? cashRaw : null;
     const costBasisRaw = Number(row.total_cost_basis);
     const costBasis = Number.isFinite(costBasisRaw) && costBasisRaw > 0 ? costBasisRaw : null;
+    const unrealizedRaw = Number(row.total_unrealized_gain);
+    const unrealizedGain = Number.isFinite(unrealizedRaw) ? unrealizedRaw : null;
     const upd = typeof row.updated_at === "string" ? row.updated_at : "";
     const cur = byDate.get(d);
-    if (!cur || upd > cur.updated) byDate.set(d, { value: v, cashBalance, costBasis, updated: upd });
+    if (!cur || upd > cur.updated) byDate.set(d, { value: v, cashBalance, costBasis, unrealizedGain, updated: upd });
   }
 
   return [...byDate.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, { value, cashBalance, costBasis }]) => ({ t: parseYmdUtcNoon(date), value, cashBalance, costBasis }));
+    .map(([date, { value, cashBalance, costBasis, unrealizedGain }]) => ({
+      t: parseYmdUtcNoon(date),
+      value,
+      cashBalance,
+      costBasis,
+      unrealizedGain,
+    }));
 }
 
-function enrichNetWorthCashCoverage(
+function enrichNetWorthComponentCoverage(
   primary: NetWorthPoint[],
-  cashSource: NetWorthPoint[]
+  componentSource: NetWorthPoint[]
 ): NetWorthPoint[] {
-  if (primary.length === 0 || cashSource.length === 0) return primary;
-  const cashByDay = new Map<string, number>();
-  for (const point of cashSource) {
-    if (!Number.isFinite(point.cashBalance ?? NaN)) continue;
-    cashByDay.set(etYmdFromMs(point.t), point.cashBalance as number);
+  if (primary.length === 0 || componentSource.length === 0) return primary;
+  const componentByDay = new Map<string, { cashBalance: number | null; costBasis: number | null; unrealizedGain: number | null }>();
+  for (const point of componentSource) {
+    componentByDay.set(etYmdFromMs(point.t), {
+      cashBalance: Number.isFinite(point.cashBalance ?? NaN) ? (point.cashBalance as number) : null,
+      costBasis: Number.isFinite(point.costBasis ?? NaN) ? (point.costBasis as number) : null,
+      unrealizedGain: Number.isFinite(point.unrealizedGain ?? NaN) ? (point.unrealizedGain as number) : null,
+    });
   }
-  if (cashByDay.size === 0) return primary;
+  if (componentByDay.size === 0) return primary;
   return primary.map((point) => {
     const ymd = etYmdFromMs(point.t);
-    const enrichedCash = cashByDay.has(ymd) ? cashByDay.get(ymd)! : point.cashBalance ?? null;
-    return { ...point, cashBalance: enrichedCash };
+    const components = componentByDay.get(ymd);
+    if (!components) return point;
+    return {
+      ...point,
+      cashBalance: components.cashBalance ?? point.cashBalance ?? null,
+      costBasis: components.costBasis ?? point.costBasis ?? null,
+      unrealizedGain: components.unrealizedGain ?? point.unrealizedGain ?? null,
+    };
   });
 }
 
@@ -410,6 +429,22 @@ export async function fetchCloudNetWorthHistory(
   });
   const chartPts = rowsToNetWorthPoints(coerceRpcArray(chart.data));
   if (chartPts.length > 0) {
+    const hasMissingComponents = chartPts.some(
+      (point) =>
+        !Number.isFinite(point.cashBalance ?? NaN) ||
+        !Number.isFinite(point.costBasis ?? NaN) ||
+        !Number.isFinite(point.unrealizedGain ?? NaN)
+    );
+    if (!hasMissingComponents) return chartPts;
+
+    const snapshots = await supabase.rpc("get_portfolio_snapshots", {
+      p_user_id: dataUserId,
+      p_start_et_date: sinceStr,
+    });
+    const snapshotPts = rowsToNetWorthPoints(coerceRpcArray(snapshots.data));
+    if (snapshotPts.length > 0) {
+      return enrichNetWorthComponentCoverage(chartPts, snapshotPts);
+    }
     return chartPts;
   }
 
