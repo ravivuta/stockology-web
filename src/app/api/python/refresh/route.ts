@@ -33,6 +33,7 @@ type EdgeTickerPrice = {
   analyst_target_mean?: number | null;
   company_name?: string | null;
   is_etf?: boolean | null;
+  sync_skip?: boolean | null;
   sector?: string | null;
 };
 
@@ -44,10 +45,10 @@ type EdgeTickerSentiment = {
 type EdgeTickerDataResponse = {
   prices?: Record<string, EdgeTickerPrice>;
   sentiment?: Record<string, EdgeTickerSentiment>;
-  supplemental_fetched?: string[];
   metrics?: {
     served_from_cache?: string[];
     needs_update?: string[];
+    supplemental_fetched?: string[];
     execution_ms?: number;
   };
 };
@@ -121,33 +122,13 @@ async function fetchFreshTickerHydration(symbols: string[], supplementalSymbols?
   const data = (await response.json()) as EdgeTickerDataResponse;
   const prices: Record<string, TickerHydrationPriceRow> = {};
   const sentiment: Record<string, TickerHydrationSentimentRow> = {};
+  const supplementalFetched = (data.metrics?.supplemental_fetched ?? []).map((symbol) => symbol.trim().toUpperCase()).filter(Boolean);
+  const supplementalFetchedSet = new Set(supplementalFetched);
 
   for (const [symbol, row] of Object.entries(data.prices ?? {})) {
-    prices[symbol] = {
-      symbol: row.symbol,
-      last_price: row.last_price,
-      daily_pct_change: row.daily_pct_change,
-      last_updated: row.last_updated,
-      analyst_average: row.analyst_average ?? null,
-      market_cap: row.market_cap ?? null,
-      peg_ratio: row.peg_ratio ?? null,
-      return_on_equity: row.return_on_equity ?? null,
-      profit_margin: row.profit_margin ?? null,
-      moat_score: row.moat_score ?? null,
-      trailing_pe: row.trailing_pe ?? null,
-      debt_to_equity: row.debt_to_equity ?? null,
-      dividend_yield: row.dividend_yield ?? null,
-      payout_ratio: row.payout_ratio ?? null,
-      beta: row.beta ?? null,
-      analyst_target: row.analyst_target ?? null,
-      analyst_target_low: row.analyst_target_low ?? null,
-      analyst_target_median: row.analyst_target_median ?? null,
-      analyst_target_high: row.analyst_target_high ?? null,
-      analyst_target_mean: row.analyst_target_mean ?? null,
-      company_name: row.company_name ?? null,
-      is_etf: row.is_etf ?? null,
-      sector: row.sector ?? null,
-    };
+    prices[symbol] = supplementalFetchedSet.has(symbol.toUpperCase())
+      ? { ...row }
+      : Object.fromEntries(Object.entries(row).filter(([, value]) => value != null)) as TickerHydrationPriceRow;
   }
 
   for (const [symbol, row] of Object.entries(data.sentiment ?? {})) {
@@ -163,7 +144,7 @@ async function fetchFreshTickerHydration(symbols: string[], supplementalSymbols?
   return {
     prices,
     sentiment,
-    supplementalFetched: (data.supplemental_fetched ?? []).map((symbol) => symbol.trim().toUpperCase()).filter(Boolean),
+    supplementalFetched,
     needsUpdate: (data.metrics?.needs_update ?? []).map((symbol) => symbol.trim().toUpperCase()).filter(Boolean),
   };
 }
@@ -228,6 +209,15 @@ export async function POST(request: NextRequest) {
       supplementalFetched = [...new Set([...supplementalFetched, ...fallback.supplementalFetched])];
       for (const symbol of missingSymbols) {
         if (fallback.prices[symbol]) prices[symbol] = fallback.prices[symbol];
+      }
+      for (const symbol of fallback.supplementalFetched) {
+        const row = fallback.prices[symbol];
+        if (!row || !prices[symbol] || missingSymbols.includes(symbol)) continue;
+        const supplemental = { ...row };
+        delete supplemental.last_price;
+        delete supplemental.daily_pct_change;
+        delete supplemental.last_updated;
+        Object.assign(prices[symbol], supplemental);
       }
       for (const symbol of sentimentMissingDate) {
         const row = fallback.sentiment[symbol];

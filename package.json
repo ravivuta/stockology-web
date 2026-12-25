@@ -10,6 +10,7 @@
     "dev": "next dev --turbopack",
     "dev:webpack": "next dev",
     "build": "next build",
+    "test:split-history": "tsx scripts/test-split-history-cache.ts",
     "start": "next start",
     "lint": "next lint"
   },

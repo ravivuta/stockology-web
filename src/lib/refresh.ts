@@ -14,6 +14,8 @@ import {
   markLastPushedPortfolioFingerprint,
 } from "@/lib/portfolio-snapshot-client";
 import { localCalendarDay } from "@/lib/ios-recommendation";
+import { recordLiveHistoricalPrice } from "@/lib/historical-price-cache";
+import { reimportHistoryIfSplitSuspected } from "@/lib/supabase-stock-history";
 import { portfolioSyncFingerprint, loadGlobalSettingsForUser, patchFromCloudGlobalSettings } from "@/lib/portfolio-cloud-sync";
 import { createClient } from "@/lib/supabase/client";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
@@ -106,6 +108,7 @@ async function syncCloudSettingsIfChanged(): Promise<boolean> {
 
 function keepLocalMarketFields(local: StockHolding, incoming: StockHolding): StockHolding {
   const next: StockHolding = { ...incoming };
+  next.supplementalDataFetchedOn = local.supplementalDataFetchedOn;
   if ((next.lastPrice ?? 0) <= 0 && (local.lastPrice ?? 0) > 0) {
     next.lastPrice = local.lastPrice;
     next.dailyChangePercent = local.dailyChangePercent;
@@ -160,7 +163,6 @@ function sanitizeSymbols(symbols: string[]): string[] {
     if (seen.has(u)) continue;
     seen.add(u);
     out.push(u);
-    if (out.length >= MAX_REFRESH_SYMBOLS) break;
   }
   return out;
 }
@@ -215,28 +217,42 @@ export async function runRefreshPipeline(
       }
     }
     const clean = sanitizeSymbols(symbols);
-    const res = await fetch(`${basePath}/api/python/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        symbols: clean,
-        include_snapshot: options?.includeSnapshot === true,
-        ...(options?.supplementalSymbols !== undefined
-          ? { supplemental_symbols: options.supplementalSymbols }
-          : {}),
-      }),
-    });
-    const data = (await res.json().catch(() => null)) as RefreshPipelineResponse | null;
-
-    if (!res.ok || !data?.ok) {
-      return {
-        ok: false,
-        message: data?.message ?? "Refresh failed",
-        hydratedSymbols: [],
-        supplementalFetchedSymbols: [],
-        freshSymbols: [],
-        staleSymbols: [],
-      };
+    const todayEt = supplementalFetchEtDay();
+    const stocksBySymbol = new Map(usePortfolioStore.getState().stocks.map((stock) => [stock.symbol.trim().toUpperCase(), stock]));
+    const supplemental = new Set((options?.supplementalSymbols ?? clean
+      .filter((symbol) => stocksBySymbol.get(symbol)?.supplementalDataFetchedOn !== todayEt))
+      .map((symbol) => symbol.trim().toUpperCase()));
+    const data: RefreshPipelineResponse = { ok: true, prices: {}, sentiment: {}, supplemental_fetched: [], fresh_symbols: [], stale_symbols: [] };
+    for (let index = 0; index < Math.max(clean.length, 1); index += MAX_REFRESH_SYMBOLS) {
+      const batch = clean.slice(index, index + MAX_REFRESH_SYMBOLS);
+      const res = await fetch(`${basePath}/api/python/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbols: batch,
+          include_snapshot: index === 0 && options?.includeSnapshot === true,
+          supplemental_symbols: batch.filter((symbol) => supplemental.has(symbol)),
+        }),
+      });
+      const result = (await res.json().catch(() => null)) as RefreshPipelineResponse | null;
+      if (!res.ok || !result?.ok) {
+        return {
+          ok: false,
+          message: result?.message ?? "Refresh failed",
+          hydratedSymbols: [],
+          supplementalFetchedSymbols: [],
+          freshSymbols: [],
+          staleSymbols: [],
+        };
+      }
+      if (index === 0) Object.assign(data, result);
+      else {
+        Object.assign(data.prices ??= {}, result.prices);
+        Object.assign(data.sentiment ??= {}, result.sentiment);
+        data.supplemental_fetched = [...(data.supplemental_fetched ?? []), ...(result.supplemental_fetched ?? [])];
+        data.fresh_symbols = [...(data.fresh_symbols ?? []), ...(result.fresh_symbols ?? [])];
+        data.stale_symbols = [...(data.stale_symbols ?? []), ...(result.stale_symbols ?? [])];
+      }
     }
 
     const dataUserId = data.data_user_id?.trim() ?? "";
@@ -297,12 +313,19 @@ export async function runRefreshPipeline(
 
     const prices = data.prices ?? {};
     const sentiment = data.sentiment ?? {};
+    const historyClient = createClient();
+    await Promise.all(Object.entries(prices).map(([symbol, row]) =>
+      reimportHistoryIfSplitSuspected(historyClient, symbol, Number(row.last_price), row.last_updated)
+    ));
     const supplementalFetchedSymbols = [...new Set((data.supplemental_fetched ?? []).map((symbol) => symbol.trim().toUpperCase()))];
     const supplementalFetchedSet = new Set(supplementalFetchedSymbols);
     const patches: Array<{ symbol: string; patch: Partial<StockHolding> }> = [];
 
     for (const [symbol, row] of Object.entries(prices)) {
       const patch = mapTickerHydrationPriceRowToPatch(row, sentiment[symbol]);
+      if (row.last_price != null && Number(row.last_price) > 0) {
+        recordLiveHistoricalPrice(symbol, Number(row.last_price), row.last_updated);
+      }
       if (supplementalFetchedSet.has(symbol.toUpperCase())) {
         patch.supplementalDataFetchedOn = supplementalFetchEtDay();
       }

@@ -3058,11 +3058,11 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
     stock.movingAvgComputedOn === today;
   const canComputePreferredSMA = closes.length >= shortSMAPeriod;
 
-  if (cachedForToday) {
-    movingAvg = pre;
-    actualSmaPeriod = shortSMAPeriod;
-  } else if (canComputePreferredSMA) {
+  if (canComputePreferredSMA) {
     movingAvg = sma(closes, shortSMAPeriod);
+    actualSmaPeriod = shortSMAPeriod;
+  } else if (cachedForToday) {
+    movingAvg = pre;
     actualSmaPeriod = shortSMAPeriod;
   } else if (pre != null && pre > 0) {
     movingAvg = pre;

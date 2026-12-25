@@ -6,7 +6,7 @@ import {
   computeRiskReturnScore,
   type IosStockInput,
 } from "@/lib/ios-recommendation";
-import { resolveHistoryClose } from "@/lib/historical-price-server";
+import { resolveHistoryClose, sanitizeProvidedHistory } from "@/lib/historical-price-server";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
 
 type HistoryRow = {
@@ -177,8 +177,11 @@ export async function POST(request: NextRequest) {
   });
 
   const historyDays = 252 * 5 + 280;
+  const providedHistory = sanitizeProvidedHistory(payload.history);
   const [{ data: historyData, error: historyError }, { data: tickerRow }, { data: sentimentRow }] = await Promise.all([
-    supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: historyDays }),
+    providedHistory.length >= 252
+      ? Promise.resolve({ data: providedHistory, error: null })
+      : supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: historyDays }),
     supabase
       .from("ticker_data")
       .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, is_etf, beta")

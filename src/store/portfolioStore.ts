@@ -251,6 +251,7 @@ type State = {
     lotDetailUpdates: string[];
     liquidationCashCredited: number;
     cashAdjustedBy: number;
+    splitAdjustedSymbols: string[];
   };
   /** Replace local portfolio from a cloud snapshot (e.g. mobile sync). Recomputes recommendations. */
   replaceFromCloudSync: (payload: {
@@ -737,6 +738,7 @@ function cashDeltasFromDetectedQtyChanges(
     explicitSoldQtyByAccountSymbol?: Map<string, number>;
     explicitSoldProceedsByAccountSymbol?: Map<string, number>;
     lastPriceBySymbol?: Map<string, number>;
+    splitAdjustedSymbols?: Set<string>;
   }
 ): Map<string, { name: string; delta: number }> {
   const cash = new Map<string, { name: string; delta: number }>();
@@ -772,6 +774,7 @@ function cashDeltasFromDetectedQtyChanges(
       remainingExplicitProceedsByAccountSymbol.set(key, remainingProceeds - claimedExplicit * explicitPrice);
     }
     if (isSplitNeutralHoldingChange(preQty, postQty, preBasis, postBasis)) {
+      if (symbol) options?.splitAdjustedSymbols?.add(symbol);
       continue;
     }
     const inferredSoldQty = Math.max(0, soldQty - claimedExplicit);
@@ -965,7 +968,7 @@ function recalcHolding(
   const today = localCalendarDay();
   const alreadyToday =
     (next.movingAvg ?? 0) > 0 && next.movingAvgPeriod === period && next.movingAvgComputedOn === today;
-  const movingAvg = alreadyToday ? next.movingAvg : recommendation.movingAvg > 0 ? recommendation.movingAvg : next.movingAvg;
+  const movingAvg = recommendation.movingAvg > 0 ? recommendation.movingAvg : next.movingAvg;
   return {
     ...next,
     movingAvg,
@@ -2671,6 +2674,7 @@ export const usePortfolioStore = create<State>()(
         let importedTradeCount = 0;
         let liquidationCashCredited = 0;
         let cashAdjustedBy = 0;
+        const splitAdjustedSymbols = new Set<string>();
         const importedSymbolsByAccount = new Map<string, Set<string>>();
         const importedAccountsBySymbol = new Map<string, Set<string>>();
         const netUpdatesMap = new Map<string, number>();
@@ -3344,6 +3348,7 @@ export const usePortfolioStore = create<State>()(
                 explicitSoldQtyByAccountSymbol,
                 explicitSoldProceedsByAccountSymbol: explicitSellProceedsByAccountSymbol,
                 lastPriceBySymbol,
+                splitAdjustedSymbols,
               }
             );
             for (const { name, delta } of cashByAccount.values()) {
@@ -3420,6 +3425,7 @@ export const usePortfolioStore = create<State>()(
           lotDetailUpdates: [...lotDetailUpdateSymbols].sort((a, b) => a.localeCompare(b)),
           liquidationCashCredited,
           cashAdjustedBy,
+          splitAdjustedSymbols: [...splitAdjustedSymbols].sort(),
         };
       },
       replaceFromCloudSync: (payload) =>

@@ -8,6 +8,8 @@ import { globalSettingsFromStore, snapshotSaveBlockReason, type PortfolioSlice }
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import { pushPortfolioSnapshotSlice } from "@/lib/portfolio-snapshot-client";
 import { fetchTickerHydrationFromTables, supplementalFetchEtDay, type TickerHydrationPriceRow } from "@/lib/ticker-direct-hydration";
+import { reimportDetectedSplitHistory } from "@/lib/supabase-stock-history";
+import { recordLiveHistoricalPrice } from "@/lib/historical-price-cache";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
 import { fieldInputClass } from "@/lib/field-input";
@@ -502,6 +504,9 @@ export function CsvImportExportBar({
       for (const sym of Object.keys(prices)) {
         const priceRow = prices[sym];
         if (!priceRow) continue;
+        if (priceRow.last_price != null && Number(priceRow.last_price) > 0) {
+          recordLiveHistoricalPrice(sym, Number(priceRow.last_price), priceRow.last_updated);
+        }
         const patch = mapHydrationRowToPatch(priceRow);
         const sent = sentiment[sym];
         if (sent?.sentiment_score != null && Number.isFinite(Number(sent.sentiment_score))) {
@@ -636,6 +641,15 @@ export function CsvImportExportBar({
     );
 
     let snapshotWarning: string | null = null;
+
+    if (outcome.splitAdjustedSymbols.length > 0 && hasSupabaseConfig()) {
+      const supabase = createClient();
+      for (let index = 0; index < outcome.splitAdjustedSymbols.length; index += 6) {
+        await Promise.all(outcome.splitAdjustedSymbols.slice(index, index + 6).map((symbol) =>
+          reimportDetectedSplitHistory(supabase, symbol)
+        ));
+      }
+    }
 
     const importMutatedPortfolio =
       outcome.importedCount > 0 ||

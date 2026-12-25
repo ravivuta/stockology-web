@@ -1,4 +1,3 @@
-const HISTORICAL_PRICE_PREFIX = "stocks-pm-historical-price-cache:";
 const PORTFOLIO_DRAFT_PREFIX = "stocks-pm-portfolio-draft:";
 const CHART_CACHE_KEYS = ["dash_chart_cloudPts", "dash_chart_spySeries", "dash_chart_extFlows"];
 
@@ -30,25 +29,27 @@ export function evictRegenerableLocalStorage(): void {
   if (typeof window === "undefined") return;
   const keys = keysMatching(
     (key) =>
-      key.startsWith(HISTORICAL_PRICE_PREFIX) ||
       key.startsWith(PORTFOLIO_DRAFT_PREFIX) ||
       CHART_CACHE_KEYS.includes(key)
   );
   for (const key of keys) localStorage.removeItem(key);
 }
 
-export function setLocalStorageItem(key: string, value: string): void {
-  if (typeof window === "undefined") return;
+export function setLocalStorageItem(key: string, value: string): boolean {
+  if (typeof window === "undefined") return false;
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch (error) {
-    if (!isQuotaError(error)) return;
+    if (!isQuotaError(error)) return false;
     regenerableCacheDisabled = true;
     evictRegenerableLocalStorage();
     try {
       localStorage.setItem(key, value);
+      return true;
     } catch {
       // In-memory state stays. The cloud snapshot is reloaded on the next visit.
+      return false;
     }
   }
 }

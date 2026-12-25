@@ -3,13 +3,11 @@
 import { useEffect, useMemo, useRef } from "react";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { isIosAlignedAutoRefreshWindowOpen } from "@/lib/market-hours";
-import {
-  hasFreshRecommendationHistory,
-  setRecommendationHistory,
-} from "@/lib/recommendation-history-cache";
+import { hasFreshRecommendationHistory } from "@/lib/recommendation-history-cache";
 import { runRefreshPipeline } from "@/lib/refresh";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
 import { supplementalFetchEtDay } from "@/lib/ticker-direct-hydration";
+import { subscribeHistoricalPriceUpdates } from "@/lib/historical-price-cache";
 import { usePortfolioStore } from "@/store/portfolioStore";
 
 const INITIAL_REFRESH_DELAY_MS = 800;
@@ -101,7 +99,7 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
       if (historyInFlightRef.current) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
 
-      const missingSymbols = symbols.filter((symbol) => !hasFreshRecommendationHistory(symbol));
+      const missingSymbols = symbols.filter((symbol) => !hasFreshRecommendationHistory(symbol, HISTORY_DAYS));
       if (missingSymbols.length === 0) return;
 
       historyInFlightRef.current = true;
@@ -118,10 +116,6 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
           );
           for (const result of results) {
             if (result.error || result.points.length === 0) continue;
-            setRecommendationHistory(
-              result.symbol,
-              result.points.map((point) => point.close)
-            );
             appliedAny = true;
           }
         }
@@ -151,10 +145,17 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
     };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
+    let historyUpdateTimer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribeHistory = symbols.map((symbol) => subscribeHistoricalPriceUpdates(symbol, () => {
+      clearTimeout(historyUpdateTimer);
+      historyUpdateTimer = setTimeout(() => usePortfolioStore.getState().recalcMetrics(), 100);
+    }));
 
     return () => {
       clearTimeout(timer);
+      clearTimeout(historyUpdateTimer);
       clearInterval(interval);
+      unsubscribeHistory.forEach((unsubscribe) => unsubscribe());
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [enabled, lastRefreshAt, needsHydration, symbols, symbolsKey]);

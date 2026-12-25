@@ -1,20 +1,41 @@
-import { setLocalStorageItem, shouldPersistRegenerableCache } from "@/lib/local-storage-quota";
+import { setLocalStorageItem } from "@/lib/local-storage-quota";
 import type { PricePoint } from "@/lib/stock-chart";
 
 const STORAGE_PREFIX = "stocks-pm-historical-price-cache:v8:";
-const MAX_POINTS_PER_SYMBOL = 2500;
-
 type HistoricalPriceCacheEntry = {
   points: PricePoint[];
   fetchedAt: number;
   etDay: string;
   fetchedWindowDays?: number;
+  provisionalDates?: string[];
+  pendingSplitSince?: number;
 };
 
 const historyBySymbol = new Map<string, HistoricalPriceCacheEntry>();
+const generationsBySymbol = new Map<string, number>();
+const listenersBySymbol = new Map<string, Set<() => void>>();
 
 function normalizeSymbol(symbol: string): string {
   return symbol.trim().toUpperCase();
+}
+
+export function historicalPriceCacheGeneration(symbol: string): number {
+  return generationsBySymbol.get(normalizeSymbol(symbol)) ?? 0;
+}
+
+export function subscribeHistoricalPriceUpdates(symbol: string, listener: () => void): () => void {
+  const normalized = normalizeSymbol(symbol);
+  const listeners = listenersBySymbol.get(normalized) ?? new Set<() => void>();
+  listeners.add(listener);
+  listenersBySymbol.set(normalized, listeners);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) listenersBySymbol.delete(normalized);
+  };
+}
+
+function notifyHistoryUpdated(symbol: string): void {
+  listenersBySymbol.get(symbol)?.forEach((listener) => listener());
 }
 
 function storageKey(symbol: string): string {
@@ -86,7 +107,6 @@ function sanitizePoints(points: PricePoint[]): PricePoint[] {
 
   return [...byDate.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .slice(-MAX_POINTS_PER_SYMBOL)
     .map(([date, close]) => ({ date, close }));
 }
 
@@ -102,6 +122,8 @@ function loadFromStorage(symbol: string): HistoricalPriceCacheEntry | null {
       points,
       fetchedAt: Number.isFinite(parsed.fetchedAt) ? parsed.fetchedAt : 0,
       etDay: typeof parsed.etDay === "string" ? parsed.etDay : "",
+      provisionalDates: Array.isArray(parsed.provisionalDates) ? parsed.provisionalDates.filter((day) => typeof day === "string") : [],
+      pendingSplitSince: Number.isFinite(parsed.pendingSplitSince) ? parsed.pendingSplitSince : undefined,
       fetchedWindowDays:
         Number.isFinite(parsed.fetchedWindowDays) && (parsed.fetchedWindowDays as number) > 0
           ? Number(parsed.fetchedWindowDays)
@@ -125,55 +147,93 @@ function sliceForDays(points: PricePoint[], days: number): PricePoint[] {
 
 export function getCachedHistoricalPricePoints(
   symbol: string,
-  days: number
-): { points: PricePoint[]; isFresh: boolean; newestDate: string | null; fetchedWindowDays: number } | null {
+  days: number,
+  includeProvisional = true
+): { points: PricePoint[]; isFresh: boolean; newestDate: string | null; fetchedWindowDays: number; pendingSplitSince?: number } | null {
   const normalized = normalizeSymbol(symbol);
   if (!normalized) return null;
 
   const entry = readEntry(normalized);
   if (!entry || entry.points.length === 0) return null;
 
-  const fetchedWindowDays = Math.max(entry.fetchedWindowDays ?? 0, entry.points.length);
-  const coversRequest = fetchedWindowDays >= days || entry.points.length >= days;
+  const confirmedPoints = entry.points.filter((point) => !entry.provisionalDates?.includes(point.date));
+  const fetchedWindowDays = Math.max(entry.fetchedWindowDays ?? 0, confirmedPoints.length);
+  const coversRequest = fetchedWindowDays >= days || confirmedPoints.length >= days;
 
   return {
-    points: sliceForDays(entry.points, days),
+    points: sliceForDays(includeProvisional ? entry.points : confirmedPoints, days),
     isFresh:
       coversRequest &&
-      !!entry.points[entry.points.length - 1]?.date &&
-      entry.points[entry.points.length - 1]!.date >= lastCompletedUSSessionDate(),
-    newestDate: entry.points[entry.points.length - 1]?.date ?? null,
+      !!confirmedPoints[confirmedPoints.length - 1]?.date &&
+      confirmedPoints[confirmedPoints.length - 1]!.date >= lastCompletedUSSessionDate(),
+    newestDate: confirmedPoints[confirmedPoints.length - 1]?.date ?? null,
     fetchedWindowDays,
+    pendingSplitSince: entry.pendingSplitSince,
   };
 }
 
 export function setCachedHistoricalPricePoints(
   symbol: string,
   points: PricePoint[],
-  options?: { replace?: boolean; windowDays?: number }
-): void {
+  options?: { replace?: boolean; windowDays?: number; expectedGeneration?: number }
+): boolean {
   const normalized = normalizeSymbol(symbol);
-  if (!normalized) return;
+  if (!normalized || (options?.expectedGeneration != null && options.expectedGeneration !== historicalPriceCacheGeneration(normalized))) return false;
 
-  const previous = options?.replace ? null : readEntry(normalized);
-  const merged = sanitizePoints([...(previous?.points ?? []), ...points]);
-  if (merged.length === 0) return;
+  const previous = readEntry(normalized);
+  const merged = sanitizePoints([...(options?.replace ? [] : previous?.points ?? []), ...points]);
+  if (merged.length === 0) return false;
 
   const entry: HistoricalPriceCacheEntry = {
     points: merged,
     fetchedAt: Date.now(),
     etDay: currentEtDay(),
+    provisionalDates: options?.replace ? [] : previous?.provisionalDates?.filter((day) => !points.some((point) => point.date === day)),
+    pendingSplitSince: options?.replace ? undefined : previous?.pendingSplitSince,
     fetchedWindowDays: Math.max(
-      previous?.fetchedWindowDays ?? 0,
+      options?.replace ? 0 : previous?.fetchedWindowDays ?? 0,
       options?.windowDays ?? 0,
-      merged.length
+      merged.filter((point) => !previous?.provisionalDates?.includes(point.date) || points.some((item) => item.date === point.date)).length
     ),
   };
 
+  if (options?.replace && typeof window !== "undefined" && !setLocalStorageItem(storageKey(normalized), JSON.stringify(entry))) return false;
+  if (options?.replace) generationsBySymbol.set(normalized, historicalPriceCacheGeneration(normalized) + 1);
   historyBySymbol.set(normalized, entry);
+  notifyHistoryUpdated(normalized);
 
-  if (typeof window === "undefined" || !shouldPersistRegenerableCache()) return;
-  setLocalStorageItem(storageKey(normalized), JSON.stringify(entry));
+  if (!options?.replace && typeof window !== "undefined") setLocalStorageItem(storageKey(normalized), JSON.stringify(entry));
+  return true;
+}
+
+export function markHistoricalSplitPending(symbol: string): void {
+  const normalized = normalizeSymbol(symbol);
+  const previous = readEntry(normalized);
+  if (!previous || previous.pendingSplitSince != null) return;
+  const entry = { ...previous, pendingSplitSince: Date.now() };
+  historyBySymbol.set(normalized, entry);
+  if (typeof window !== "undefined") setLocalStorageItem(storageKey(normalized), JSON.stringify(entry));
+}
+
+export function recordLiveHistoricalPrice(symbol: string, close: number, timestamp: string | null | undefined): void {
+  const normalized = normalizeSymbol(symbol);
+  const observed = timestamp ? new Date(timestamp) : null;
+  if (!normalized || !observed || !Number.isFinite(observed.getTime()) || !Number.isFinite(close) || close <= 0) return;
+  const day = etDateParts(observed);
+  if (day.ymd !== currentEtDay() || day.weekday === "Sat" || day.weekday === "Sun") return;
+  const previous = readEntry(normalized);
+  if (previous?.points.some((point) => point.date === day.ymd) && !previous.provisionalDates?.includes(day.ymd)) return;
+  const entry: HistoricalPriceCacheEntry = {
+    points: sanitizePoints([...(previous?.points ?? []), { date: day.ymd, close }]),
+    fetchedAt: previous?.fetchedAt ?? 0,
+    etDay: previous?.etDay ?? "",
+    fetchedWindowDays: previous?.fetchedWindowDays ?? 0,
+    provisionalDates: [...new Set([...(previous?.provisionalDates ?? []), day.ymd])],
+    pendingSplitSince: previous?.pendingSplitSince,
+  };
+  historyBySymbol.set(normalized, entry);
+  notifyHistoryUpdated(normalized);
+  if (typeof window !== "undefined") setLocalStorageItem(storageKey(normalized), JSON.stringify(entry));
 }
 
 export function markHistoricalPriceCacheFresh(symbol: string): void {
@@ -188,7 +248,7 @@ export function markHistoricalPriceCacheFresh(symbol: string): void {
     etDay: currentEtDay(),
   };
   historyBySymbol.set(normalized, entry);
-  if (typeof window === "undefined" || !shouldPersistRegenerableCache()) return;
+  if (typeof window === "undefined") return;
   setLocalStorageItem(storageKey(normalized), JSON.stringify(entry));
 }
 

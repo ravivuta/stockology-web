@@ -13,16 +13,16 @@ export async function loadHistoricalPayloadForSymbol(symbol: string, days: numbe
   const normalized = normalizeSymbol(symbol);
   if (!normalized) return [];
 
-  const cached = getCachedHistoricalPricePoints(normalized, days);
+  const cached = getCachedHistoricalPricePoints(normalized, days, false);
   if (cached?.isFresh && cached.points.length) {
     return cached.points;
   }
 
-  if (!hasSupabaseConfig()) return [];
+  if (!hasSupabaseConfig()) return cached?.points ?? [];
 
   const supabase = createClient();
-  const { points } = await fetchHistoricalPricePoints(supabase, normalized, days);
-  return points;
+  await fetchHistoricalPricePoints(supabase, normalized, days);
+  return getCachedHistoricalPricePoints(normalized, days, false)?.points ?? [];
 }
 
 export async function loadHistoricalPayloadBySymbol(

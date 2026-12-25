@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { setRecommendationHistory } from "@/lib/recommendation-history-cache";
 import type { PricePoint } from "@/lib/stock-chart";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
+import { getCachedHistoricalPricePoints, subscribeHistoricalPriceUpdates } from "@/lib/historical-price-cache";
 
 const DEFAULT_DAYS = 2000;
 
@@ -29,6 +29,10 @@ export function useSupabaseStockHistory(symbol: string | null, days: number = DE
     }
 
     let cancelled = false;
+    const unsubscribe = subscribeHistoricalPriceUpdates(symbol, () => {
+      const cached = getCachedHistoricalPricePoints(symbol, days);
+      if (!cancelled && cached) setPoints(cached.points);
+    });
     setLoading(true);
     setError(null);
 
@@ -42,7 +46,6 @@ export function useSupabaseStockHistory(symbol: string | null, days: number = DE
           setError(err);
           return;
         }
-        setRecommendationHistory(symbol, pts.map((point) => point.close));
         setPoints(pts);
       } catch (e) {
         if (!cancelled) {
@@ -56,6 +59,7 @@ export function useSupabaseStockHistory(symbol: string | null, days: number = DE
 
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, [symbol, days, refreshKey]);
 

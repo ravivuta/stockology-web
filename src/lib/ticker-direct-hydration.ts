@@ -50,12 +50,13 @@ export function mapTickerHydrationPriceRowToPatch(
   sentiment?: TickerHydrationSentimentRow | null
 ): Partial<StockHolding> {
   const patch: Partial<StockHolding> = {};
-  if (p.last_price != null && Number.isFinite(Number(p.last_price))) {
+  const validPrice = p.last_price != null && Number.isFinite(Number(p.last_price)) && Number(p.last_price) > 0;
+  if (validPrice) {
     patch.lastPrice = Number(p.last_price);
   }
-  if (p.daily_pct_change != null && Number.isFinite(Number(p.daily_pct_change))) {
+  if (validPrice && p.daily_pct_change != null && Number.isFinite(Number(p.daily_pct_change))) {
     patch.dailyChangePercent = Number(p.daily_pct_change);
-  } else if (p.last_price != null && Number.isFinite(Number(p.last_price)) && Number(p.last_price) > 0) {
+  } else if (validPrice) {
     patch.dailyChangePercent = 0;
   }
   if (typeof p.company_name === "string" && p.company_name.trim()) {
@@ -202,8 +203,9 @@ function hasSupplementalTickerData(row: Record<string, unknown> | undefined): bo
   return [
     row.analyst_average, row.market_cap, row.peg_ratio, row.return_on_equity,
     row.profit_margin, row.moat_score, row.trailing_pe, row.debt_to_equity,
-    row.dividend_yield, row.payout_ratio, row.analyst_target, row.beta,
-    row.company_name, row.is_etf, row.sync_skip, row.sector,
+    row.dividend_yield, row.payout_ratio, row.analyst_target, row.analyst_target_low,
+    row.analyst_target_median, row.analyst_target_high, row.analyst_target_mean,
+    row.beta, row.company_name, row.sector,
   ].some((value) => value !== null && value !== undefined && value !== "");
 }
 
@@ -314,18 +316,18 @@ export async function fetchTickerHydrationFromTables(
     const raw = row.symbol as string;
     if (!raw) continue;
     const sym = raw.trim().toUpperCase();
-    const f = fundBySym[sym] ?? {};
+    const f = fundBySym[sym];
     prices[sym] = {
       symbol: sym,
       last_price: row.last_price != null ? Number(row.last_price) : undefined,
       daily_pct_change: row.daily_pct_change != null ? Number(row.daily_pct_change) : undefined,
       last_updated: typeof row.last_updated === "string" ? row.last_updated : null,
-      ...mergeFundamentals(sym, f),
+      ...(hasSupplementalTickerData(f) ? mergeFundamentals(sym, f) : {}),
     };
   }
 
   for (const sym of upper) {
-    if (prices[sym] || !fundBySym[sym]) continue;
+    if (prices[sym] || !hasSupplementalTickerData(fundBySym[sym])) continue;
     prices[sym] = { symbol: sym, ...mergeFundamentals(sym, fundBySym[sym]) };
   }
 
