@@ -29,11 +29,9 @@ type HoldingsVizMode = "bars" | "heatmap";
 type HoldingsHeatmapItem = { symbol: string; weight: number; pnl: number; pnlPercent: number };
 type HoldingsHeatmapTile = HoldingsHeatmapItem & { x: number; y: number; width: number; height: number };
 
-const HOLDINGS_HEATMAP_SIDE_PX = 600;
-
-function layoutHoldingsHeatmapTiles(items: HoldingsHeatmapItem[], size: number, gap = 2): HoldingsHeatmapTile[] {
+function layoutHoldingsHeatmapTiles(items: HoldingsHeatmapItem[], width: number, height: number, gap = 2): HoldingsHeatmapTile[] {
   const filtered = items.filter((item) => item.weight > 0).sort((a, b) => b.weight - a.weight);
-  if (filtered.length === 0 || size <= 1) return [];
+  if (filtered.length === 0 || width <= 1 || height <= 1) return [];
 
   const split = (list: HoldingsHeatmapItem[], x: number, y: number, w: number, h: number): HoldingsHeatmapTile[] => {
     if (list.length === 0) return [];
@@ -69,7 +67,7 @@ function layoutHoldingsHeatmapTiles(items: HoldingsHeatmapItem[], size: number, 
     return [...split(left, x, y, w, h1), ...split(right, x, y + h1, w, h - h1)];
   };
 
-  return split(filtered, 0, 0, size, size);
+  return split(filtered, 0, 0, width, height);
 }
 
 /** Account filter uses that account's open lots, matching iOS `displayMetrics`. */
@@ -198,6 +196,8 @@ export default function PortfolioPage() {
   const [holdingsVizMode, setHoldingsVizMode] = useState<HoldingsVizMode>("bars");
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
   const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(() => new Set());
+  const heatmapContainerRef = useRef<HTMLDivElement | null>(null);
+  const [heatmapSize, setHeatmapSize] = useState({ width: 0, height: 0 });
 
   const shortlistedSymbols = useMemo(
     () =>
@@ -415,8 +415,8 @@ export default function PortfolioPage() {
     return r;
   }, [assetFilter, heartFilter, holdings, lotsBySymbol, query, selectedAccount, shortlistedSymbols, showActionable, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
 
-  const holdingBars = useMemo(() => {
-    return rows
+  const holdingBarsUniverse = useMemo(() => {
+    return holdings
       .map((stock) => {
         const metrics = positionMetrics(stock, lotsBySymbol[stock.symbol]?.open, selectedAccount);
         if (metrics.quantity <= 0.000001 || metrics.costBasis <= 0.0001) return null;
@@ -430,19 +430,22 @@ export default function PortfolioPage() {
       })
       .filter((row): row is { symbol: string; costBasis: number; pnl: number } => row !== null)
       .sort((a, b) => b.costBasis - a.costBasis);
-  }, [rows, lotsBySymbol, selectedAccount]);
+  }, [holdings, lotsBySymbol, selectedAccount]);
+
+  const holdingBars = useMemo(() => {
+    const universeBySymbol = new Map(holdingBarsUniverse.map((row) => [row.symbol, row]));
+    return rows
+      .map((stock) => universeBySymbol.get(stock.symbol) ?? null)
+      .filter((row): row is { symbol: string; costBasis: number; pnl: number } => row !== null)
+      .sort((a, b) => b.costBasis - a.costBasis);
+  }, [rows, holdingBarsUniverse]);
 
   const holdingBarsScaleBase = useMemo(() => {
-    const baseline = holdings
-      .map((stock) => {
-        const metrics = positionMetrics(stock, lotsBySymbol[stock.symbol]?.open, selectedAccount);
-        if (metrics.quantity <= 0.000001 || metrics.costBasis <= 0.0001) return null;
-        return metrics.costBasis;
-      })
-      .filter((value): value is number => value != null)
+    const baseline = holdingBarsUniverse
+      .map((row) => row.costBasis)
       .reduce((maxValue, value) => (value > maxValue ? value : maxValue), 1);
     return Math.max(baseline, 1);
-  }, [holdings, lotsBySymbol, selectedAccount]);
+  }, [holdingBarsUniverse]);
 
   const holdingsHeatmapTiles = useMemo(() => {
     const items: HoldingsHeatmapItem[] = holdingBars.map((row) => ({
@@ -451,8 +454,24 @@ export default function PortfolioPage() {
       pnl: row.pnl,
       pnlPercent: row.costBasis > 0 ? (row.pnl / row.costBasis) * 100 : 0,
     }));
-    return layoutHoldingsHeatmapTiles(items, HOLDINGS_HEATMAP_SIDE_PX, 0);
-  }, [holdingBars]);
+    return layoutHoldingsHeatmapTiles(items, heatmapSize.width, heatmapSize.height, 0);
+  }, [holdingBars, heatmapSize.height, heatmapSize.width]);
+
+  useEffect(() => {
+    const node = heatmapContainerRef.current;
+    if (!node) return;
+    const updateSize = () => {
+      const rect = node.getBoundingClientRect();
+      setHeatmapSize({
+        width: Math.max(0, rect.width),
+        height: Math.max(0, rect.height),
+      });
+    };
+    updateSize();
+    const observer = new ResizeObserver(() => updateSize());
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!heartNoticeReady.current) {
@@ -568,7 +587,7 @@ export default function PortfolioPage() {
             </div>
           ) : (
             <div className="max-h-[50vh] overflow-y-auto">
-              <div className="relative mx-auto aspect-square w-full max-w-[50vh] overflow-hidden rounded-[10px]">
+              <div ref={heatmapContainerRef} className="relative h-[min(50vh,420px)] w-full overflow-hidden rounded-[10px]">
                 {holdingsHeatmapTiles.map((tile) => {
                   const intensity = Math.min(1, Math.abs(tile.pnlPercent) / 25);
                   const colorVar = tile.pnl >= 0 ? "var(--dashboard-chart-gain)" : "var(--dashboard-chart-loss)";
@@ -581,10 +600,10 @@ export default function PortfolioPage() {
                       onClick={() => setDetailSymbol(tile.symbol)}
                       className="ui-hover-pop absolute m-0 overflow-hidden border-0 p-1.5 text-left text-white"
                       style={{
-                        left: `${(tile.x / HOLDINGS_HEATMAP_SIDE_PX) * 100}%`,
-                        top: `${(tile.y / HOLDINGS_HEATMAP_SIDE_PX) * 100}%`,
-                        width: `${(tile.width / HOLDINGS_HEATMAP_SIDE_PX) * 100}%`,
-                        height: `${(tile.height / HOLDINGS_HEATMAP_SIDE_PX) * 100}%`,
+                        left: heatmapSize.width > 0 ? `${(tile.x / heatmapSize.width) * 100}%` : "0%",
+                        top: heatmapSize.height > 0 ? `${(tile.y / heatmapSize.height) * 100}%` : "0%",
+                        width: heatmapSize.width > 0 ? `${(tile.width / heatmapSize.width) * 100}%` : "0%",
+                        height: heatmapSize.height > 0 ? `${(tile.height / heatmapSize.height) * 100}%` : "0%",
                         backgroundColor: `color-mix(in srgb, ${colorVar} ${mix}%, #111827)`,
                       }}
                     >
