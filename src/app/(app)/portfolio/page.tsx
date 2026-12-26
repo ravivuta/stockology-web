@@ -458,6 +458,7 @@ export default function PortfolioPage() {
   }, [holdingBars, heatmapSize.height, heatmapSize.width]);
 
   useEffect(() => {
+    if (holdingsVizMode !== "heatmap") return;
     const node = heatmapContainerRef.current;
     if (!node) return;
     const updateSize = () => {
@@ -467,11 +468,14 @@ export default function PortfolioPage() {
         height: Math.max(0, rect.height),
       });
     };
-    updateSize();
+    const rafId = window.requestAnimationFrame(updateSize);
     const observer = new ResizeObserver(() => updateSize());
     observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+  }, [holdingsVizMode, holdingBars.length]);
 
   useEffect(() => {
     if (!heartNoticeReady.current) {
