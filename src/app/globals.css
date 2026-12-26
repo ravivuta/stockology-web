@@ -67,10 +67,10 @@
   --rec-caution: #cc8000;
   --rec-wait: #b8860b;
   --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
-  --dashboard-chart-benchmark-line: #111827;
+  --dashboard-chart-benchmark-line: #ffffff;
 
   --chart-portfolio-line: var(--palette-cerulean);
-  --chart-benchmark-line: #111827;
+  --chart-benchmark-line: #ffffff;
 
   /* Landing hero CTA — reused across the app for primary actions (see `appCtaClasses.ts`). */
   --landing-cta-from: #7ed39e;

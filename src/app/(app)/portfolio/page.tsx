@@ -25,6 +25,52 @@ type SortKey = "symbol" | "analyst" | "averageCost" | "costBasis" | "lastPrice" 
 type AssetFilter = "all" | "stocks" | "etfs";
 
 type OpenLotLike = { quantity: number; costBasis: number; account?: string };
+type HoldingsVizMode = "bars" | "heatmap";
+type HoldingsHeatmapItem = { symbol: string; weight: number; pnl: number; pnlPercent: number };
+type HoldingsHeatmapTile = HoldingsHeatmapItem & { x: number; y: number; width: number; height: number };
+
+const HOLDINGS_HEATMAP_SIDE_PX = 600;
+
+function layoutHoldingsHeatmapTiles(items: HoldingsHeatmapItem[], size: number, gap = 2): HoldingsHeatmapTile[] {
+  const filtered = items.filter((item) => item.weight > 0).sort((a, b) => b.weight - a.weight);
+  if (filtered.length === 0 || size <= 1) return [];
+
+  const split = (list: HoldingsHeatmapItem[], x: number, y: number, w: number, h: number): HoldingsHeatmapTile[] => {
+    if (list.length === 0) return [];
+    if (list.length === 1) {
+      return [{
+        ...list[0],
+        x: x + gap / 2,
+        y: y + gap / 2,
+        width: Math.max(0, w - gap),
+        height: Math.max(0, h - gap),
+      }];
+    }
+
+    const total = list.reduce((sum, item) => sum + item.weight, 0);
+    let running = 0;
+    let splitIndex = 0;
+    for (let i = 0; i < list.length; i += 1) {
+      running += list[i].weight;
+      splitIndex = i;
+      if (running >= total * 0.5) break;
+    }
+    splitIndex = Math.min(Math.max(splitIndex, 0), list.length - 2);
+    const left = list.slice(0, splitIndex + 1);
+    const right = list.slice(splitIndex + 1);
+    const leftWeight = left.reduce((sum, item) => sum + item.weight, 0);
+    const frac = leftWeight / Math.max(total, 0.0001);
+
+    if (w >= h) {
+      const w1 = w * frac;
+      return [...split(left, x, y, w1, h), ...split(right, x + w1, y, w - w1, h)];
+    }
+    const h1 = h * frac;
+    return [...split(left, x, y, w, h1), ...split(right, x, y + h1, w, h - h1)];
+  };
+
+  return split(filtered, 0, 0, size, size);
+}
 
 /** Account filter uses that account's open lots, matching iOS `displayMetrics`. */
 function positionMetrics(
@@ -149,6 +195,7 @@ export default function PortfolioPage() {
   const heartNoticeReady = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<string>("__all__");
+  const [holdingsVizMode, setHoldingsVizMode] = useState<HoldingsVizMode>("bars");
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
   const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(() => new Set());
 
@@ -368,6 +415,45 @@ export default function PortfolioPage() {
     return r;
   }, [assetFilter, heartFilter, holdings, lotsBySymbol, query, selectedAccount, shortlistedSymbols, showActionable, sort, sortDirection, stockMatchesAccount, yearChangeBySymbol]);
 
+  const holdingBars = useMemo(() => {
+    return rows
+      .map((stock) => {
+        const metrics = positionMetrics(stock, lotsBySymbol[stock.symbol]?.open, selectedAccount);
+        if (metrics.quantity <= 0.000001 || metrics.costBasis <= 0.0001) return null;
+        const price = (stock.lastPrice ?? 0) > 0 ? (stock.lastPrice as number) : metrics.averageCost;
+        const value = metrics.quantity * price;
+        return {
+          symbol: stock.symbol,
+          costBasis: metrics.costBasis,
+          pnl: value - metrics.costBasis,
+        };
+      })
+      .filter((row): row is { symbol: string; costBasis: number; pnl: number } => row !== null)
+      .sort((a, b) => b.costBasis - a.costBasis);
+  }, [rows, lotsBySymbol, selectedAccount]);
+
+  const holdingBarsScaleBase = useMemo(() => {
+    const baseline = holdings
+      .map((stock) => {
+        const metrics = positionMetrics(stock, lotsBySymbol[stock.symbol]?.open, selectedAccount);
+        if (metrics.quantity <= 0.000001 || metrics.costBasis <= 0.0001) return null;
+        return metrics.costBasis;
+      })
+      .filter((value): value is number => value != null)
+      .reduce((maxValue, value) => (value > maxValue ? value : maxValue), 1);
+    return Math.max(baseline, 1);
+  }, [holdings, lotsBySymbol, selectedAccount]);
+
+  const holdingsHeatmapTiles = useMemo(() => {
+    const items: HoldingsHeatmapItem[] = holdingBars.map((row) => ({
+      symbol: row.symbol,
+      weight: Math.max(row.costBasis + row.pnl, 0.0001),
+      pnl: row.pnl,
+      pnlPercent: row.costBasis > 0 ? (row.pnl / row.costBasis) * 100 : 0,
+    }));
+    return layoutHoldingsHeatmapTiles(items, HOLDINGS_HEATMAP_SIDE_PX, 0);
+  }, [holdingBars]);
+
   useEffect(() => {
     if (!heartNoticeReady.current) {
       heartNoticeReady.current = true;
@@ -388,6 +474,10 @@ export default function PortfolioPage() {
     if (!limitWatchlistSize && heartFilter === "outside") setHeartFilter("");
   }, [heartFilter, limitWatchlistSize]);
 
+  useEffect(() => {
+    setHoldingsVizMode("bars");
+  }, []);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -401,23 +491,117 @@ export default function PortfolioPage() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-visible">
-        <div className="ui-hover-lift relative z-20 shrink-0 overflow-visible rounded-2xl border border-border bg-elevated px-3 py-1">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <section className="ui-hover-lift shrink-0 rounded-2xl border border-border bg-elevated px-3 py-2">
+          <div className="mb-1.5 flex items-center gap-2">
+            <h2 className="text-sm font-semibold tracking-tight">Holdings</h2>
             <select
               value={selectedAccount}
               onChange={(event) => setSelectedAccount(event.target.value)}
               aria-label="Account"
-              className={
-                selectedAccount === "__all__"
-                  ? filterChipClass(false, "green")
-                  : "inline-flex items-center rounded-full border border-transparent bg-[#3370c2] px-2.5 py-0.5 text-xs font-semibold leading-tight text-white dark:bg-[#66abf5] dark:text-black"
-              }
+              className="rounded-md border border-border bg-background px-2 py-1 text-xs font-semibold text-foreground"
             >
               <option value="__all__">All Accounts</option>
               {accountOptions.map((account) => (
                 <option key={account} value={account}>{account}</option>
               ))}
             </select>
+            <div className="ml-auto inline-flex items-center gap-1 rounded-full bg-background/70 p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setHoldingsVizMode("bars");
+                }}
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${holdingsVizMode === "bars" ? "bg-elevated text-foreground" : "text-subtle"}`}
+              >
+                Bars
+              </button>
+              <button
+                type="button"
+                onClick={() => setHoldingsVizMode("heatmap")}
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${holdingsVizMode === "heatmap" ? "bg-elevated text-foreground" : "text-subtle"}`}
+              >
+                Heat map
+              </button>
+            </div>
+          </div>
+          {holdingBars.length === 0 ? (
+            <p className="py-6 text-center text-xs text-subtle">No holdings for the selected account.</p>
+          ) : holdingsVizMode === "bars" ? (
+            <div className="overflow-x-auto">
+              <div className="flex h-24 min-w-max items-end gap-2 px-1 pb-1">
+                {holdingBars.map((row) => {
+                  const barHeight = Math.max(24, Math.min(72, 72 * (row.costBasis / holdingBarsScaleBase)));
+                  const isGain = row.pnl >= 0;
+                  const pnlAbs = Math.abs(row.pnl);
+                  const total = Math.max(row.costBasis + Math.max(row.pnl, 0), row.costBasis, 0.0001);
+                  const pnlHeight = Math.min(barHeight * 0.85, barHeight * (pnlAbs / total));
+                  const baseHeight = Math.max(2, barHeight - pnlHeight);
+                  return (
+                    <button
+                      key={row.symbol}
+                      type="button"
+                      onClick={() => setDetailSymbol(row.symbol)}
+                      className="ui-hover-text flex w-10 shrink-0 flex-col items-center gap-0.5"
+                    >
+                      <span className="w-full truncate text-center text-[8px] font-semibold tabular-nums text-[color:var(--dashboard-chart-cost-basis)]">
+                        {formatWholeCurrency(row.costBasis)}
+                      </span>
+                      <div className="w-5 overflow-hidden rounded-[4px]" style={{ height: `${barHeight}px` }}>
+                        <div
+                          style={{
+                            height: `${pnlHeight}px`,
+                            backgroundColor: isGain ? "var(--dashboard-chart-gain)" : "var(--dashboard-chart-loss)",
+                          }}
+                        />
+                        <div
+                          style={{
+                            height: `${baseHeight}px`,
+                            backgroundColor: "var(--dashboard-chart-cost-basis-stock)",
+                          }}
+                        />
+                      </div>
+                      <span className="w-full truncate text-center text-[8px]">{row.symbol}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="max-h-[50vh] overflow-y-auto">
+              <div className="relative mx-auto aspect-square w-full max-w-[50vh] overflow-hidden rounded-[10px]">
+                {holdingsHeatmapTiles.map((tile) => {
+                  const intensity = Math.min(1, Math.abs(tile.pnlPercent) / 25);
+                  const colorVar = tile.pnl >= 0 ? "var(--dashboard-chart-gain)" : "var(--dashboard-chart-loss)";
+                  const mix = 45 + 55 * intensity;
+                  const showPercent = tile.height >= 36 && tile.width >= 44;
+                  return (
+                    <button
+                      key={tile.symbol}
+                      type="button"
+                      onClick={() => setDetailSymbol(tile.symbol)}
+                      className="ui-hover-pop absolute m-0 overflow-hidden border-0 p-1.5 text-left text-white"
+                      style={{
+                        left: `${(tile.x / HOLDINGS_HEATMAP_SIDE_PX) * 100}%`,
+                        top: `${(tile.y / HOLDINGS_HEATMAP_SIDE_PX) * 100}%`,
+                        width: `${(tile.width / HOLDINGS_HEATMAP_SIDE_PX) * 100}%`,
+                        height: `${(tile.height / HOLDINGS_HEATMAP_SIDE_PX) * 100}%`,
+                        backgroundColor: `color-mix(in srgb, ${colorVar} ${mix}%, #111827)`,
+                      }}
+                    >
+                      <div className="truncate text-[10px] font-bold">{tile.symbol}</div>
+                      {showPercent ? (
+                        <div className="truncate text-[9px] font-semibold tabular-nums">{`${tile.pnlPercent >= 0 ? "+" : ""}${Math.round(tile.pnlPercent)}%`}</div>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <div className="ui-hover-lift relative z-20 shrink-0 overflow-visible rounded-2xl border border-border bg-elevated px-3 py-1">
+          <div className="grid grid-cols-5 gap-1.5">
             <button
               type="button"
               onClick={() =>
@@ -425,7 +609,7 @@ export default function PortfolioPage() {
                   value === "all" ? "etfs" : value === "etfs" ? "stocks" : "all"
                 )
               }
-              className={filterChipClass(assetFilter !== "all", "green")}
+              className={`${filterChipClass(assetFilter !== "all", "green")} w-full justify-center`}
               aria-pressed={assetFilter !== "all"}
               title={
                 assetFilter === "all"
@@ -440,13 +624,13 @@ export default function PortfolioPage() {
             <button
               type="button"
               onClick={() => setShowActionable((value) => !value)}
-              className={filterChipClass(showActionable, "green")}
+              className={`${filterChipClass(showActionable, "green")} w-full justify-center`}
               aria-pressed={showActionable}
             >
               <ActionableFilterIcon active={showActionable} />
               Actionable
             </button>
-            <div className="relative">
+            <div className="relative w-full">
             {heartNotice ? (
               <p className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
                 {heartNotice}
@@ -461,7 +645,7 @@ export default function PortfolioPage() {
                   return "";
                 })
               }
-              className={filterChipClass(heartFilter !== "", "green")}
+              className={`${filterChipClass(heartFilter !== "", "green")} w-full justify-center`}
               aria-pressed={heartFilter !== ""}
               aria-label="Filter holdings by shortlist"
               title={
@@ -481,18 +665,18 @@ export default function PortfolioPage() {
               {heartFilter === "shortlisted" ? "Shortlisted" : heartFilter === "outside" ? "Not shortlisted" : "All holdings"}
             </button>
             </div>
-            <AddAssetButton idPrefix="portfolio-add" className={filterChipClass(false, "green")} />
+            <AddAssetButton idPrefix="portfolio-add" className={`${filterChipClass(false, "green")} w-full justify-center`} />
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className={`${filterChipClass(false, "green")} ${searchOpen ? "pointer-events-none invisible" : ""}`}
+              className={`${filterChipClass(false, "green")} w-full justify-center ${searchOpen ? "pointer-events-none invisible" : ""}`}
               aria-hidden={searchOpen}
               tabIndex={searchOpen ? -1 : 0}
             >
               Search
             </button>
-            <p className="ml-auto shrink-0 text-xs text-subtle">{portfolioCountText}</p>
           </div>
+          <p className="mt-1 text-right text-xs text-subtle">{portfolioCountText}</p>
           {searchOpen ? (
             <div className="mt-2 flex justify-end">
               <input

@@ -2,14 +2,13 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Eye, EyeOff, Pencil } from "lucide-react";
 import { CashAccountsEditor } from "@/components/dashboard/CashAccountsEditor";
 import { FixedIncomeAccountsEditor } from "@/components/dashboard/FixedIncomeAccountsEditor";
 import { appCtaButton } from "@/lib/appCtaClasses";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { PortfolioDonut } from "@/components/dashboard/PortfolioDonut";
-import { StockDetailExpandPanel } from "@/components/stock/StockDetailExpandPanel";
 import { RecommendedActionsWidget } from "@/components/dashboard/RecommendedActionsWidget";
 import { DashboardReturnComparison } from "@/components/dashboard/DashboardReturnComparison";
 import { setLocalStorageItem, shouldPersistRegenerableCache } from "@/lib/local-storage-quota";
@@ -26,7 +25,7 @@ import {
   type TodayChangeDelta,
 } from "@/lib/portfolio-net-worth-series";
 import { isUsMarketTradingDay } from "@/lib/market-hours";
-import { formatCompactNumber, formatWholeCurrency, formatWholePercent } from "@/lib/numberFormat";
+import { formatWholeCurrency, formatWholePercent } from "@/lib/numberFormat";
 import { cashByAccount, displayAccount, isCashSymbol, preferredAccountLabel } from "@/lib/cash-accounts";
 import { fixedIncomeTotal, isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
 import { etfHatchBackgroundImage as etfHatchFor, etfPatternStrokeFor as etfPatternPrimaryFor } from "@/lib/etf-hatch";
@@ -124,8 +123,6 @@ export default function DashboardPage() {
   const cash = usePortfolioStore((s) => s.cashBalance);
   const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
   const lotsBySymbol = usePortfolioStore((s) => s.lotsBySymbol);
-  const [bars, setBars] = useState(true);
-  const [dashStockDetail, setDashStockDetail] = useState<string | null>(null);
   const [summaryTab, setSummaryTab] = useState<"summary" | "performance">("summary");
   const [cashEditorOpen, setCashEditorOpen] = useState(false);
   const [fixedIncomeEditorOpen, setFixedIncomeEditorOpen] = useState(false);
@@ -408,24 +405,6 @@ export default function DashboardPage() {
 
     return { rows, total, cashTotal, fixedIncomeTotal };
   }, [fixedIncomeByAccount, lotsBySymbol, stocks]);
-
-  const gainers = useMemo(
-    () =>
-      [...held]
-        .filter((s) => s.lastPrice && s.lastPrice > s.averageCost)
-        .sort((a, b) => (b.lastPrice! - b.averageCost) * b.quantity - (a.lastPrice! - a.averageCost) * a.quantity),
-    [held]
-  );
-  const losers = useMemo(
-    () =>
-      [...held]
-        .filter((s) => s.lastPrice && s.lastPrice < s.averageCost)
-        .sort((a, b) => (a.lastPrice! - a.averageCost) * a.quantity - (b.lastPrice! - b.averageCost) * b.quantity),
-    [held]
-  );
-
-  const totalGainerCostBasis = useMemo(() => gainers.reduce((a, s) => a + s.quantity * s.averageCost, 0), [gainers]);
-  const totalLoserCostBasis = useMemo(() => losers.reduce((a, s) => a + s.quantity * s.averageCost, 0), [losers]);
 
   const pendingRecs = stocks.filter((s) => {
     const a = s.recommendation?.action ?? "";
@@ -824,62 +803,6 @@ export default function DashboardPage() {
         </motion.section>
       ) : null}
 
-      <motion.section
-        className="dashboard-panel p-5 text-foreground sm:p-6"
-        initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1], delay: reduceMotion ? 0 : 0.15 }}
-      >
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold tracking-tight">Your Holdings - Gainers/Losers</h2>
-          <label className="ui-hover-pop flex cursor-pointer items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-xs text-subtle transition-colors hover:border-border">
-            <span className="font-medium">{bars ? "Bars" : "Heat map"}</span>
-            <input type="checkbox" className="accent-primary" checked={bars} onChange={(e) => setBars(e.target.checked)} />
-          </label>
-        </div>
-
-        <AnimatePresence mode="wait">
-          {!bars ? (
-            <motion.div
-              key="heatmap"
-              initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <HoldingsHeatmap
-                gainers={gainers}
-                losers={losers}
-                selectedSymbol={dashStockDetail}
-                onToggleSymbol={(sym) => setDashStockDetail((x) => (x === sym ? null : sym))}
-              />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="bars"
-              initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="grid min-w-0 gap-8 sm:grid-cols-2"
-            >
-              <GainerLoserBars
-                gainers={gainers}
-                losers={losers}
-                totalGainerCb={totalGainerCostBasis}
-                totalLoserCb={totalLoserCostBasis}
-                selectedSymbol={dashStockDetail}
-                onToggleSymbol={(sym) => setDashStockDetail((x) => (x === sym ? null : sym))}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        {dashStockDetail ? (
-          <div className="mt-6">
-            <StockDetailExpandPanel symbol={dashStockDetail} embedded onClose={() => setDashStockDetail(null)} />
-          </div>
-        ) : null}
-      </motion.section>
       <CashAccountsEditor open={cashEditorOpen} onClose={() => setCashEditorOpen(false)} />
       <FixedIncomeAccountsEditor open={fixedIncomeEditorOpen} onClose={() => setFixedIncomeEditorOpen(false)} />
     </div>
@@ -1197,293 +1120,3 @@ function formatSummaryNumber(value: number): string {
   return `${sign}${Math.round(absValue)}`;
 }
 
-type Row = {
-  symbol: string;
-  quantity: number;
-  averageCost: number;
-  lastPrice?: number;
-};
-
-function EmptyCol({ message, sub }: { message: string; sub: string }) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-background/50 px-4 py-8 text-center dark:border-foreground/15 dark:bg-white/5">
-      <p className="text-sm font-medium text-foreground">{message}</p>
-      <p className="mt-1 max-w-[14rem] text-xs leading-snug text-subtle">{sub}</p>
-    </div>
-  );
-}
-
-function fmtShort(n: number) {
-  return formatCompactNumber(n);
-}
-
-const HEATMAP_SIDE_PX = 600;
-
-type HeatmapItem = {
-  symbol: string;
-  weight: number;
-  pnl: number;
-  pnlPercent: number;
-  costBasis: number;
-};
-
-type HeatmapTile = HeatmapItem & { x: number; y: number; width: number; height: number };
-
-function layoutHeatmapTiles(items: HeatmapItem[], size: number, gap = 2): HeatmapTile[] {
-  const filtered = items.filter((i) => i.weight > 0).sort((a, b) => b.weight - a.weight);
-  if (filtered.length === 0 || size <= 1) return [];
-
-  const split = (list: HeatmapItem[], x: number, y: number, w: number, h: number): HeatmapTile[] => {
-    if (list.length === 0) return [];
-    if (list.length === 1) {
-      return [
-        {
-          ...list[0],
-          x: x + gap / 2,
-          y: y + gap / 2,
-          width: Math.max(0, w - gap),
-          height: Math.max(0, h - gap),
-        },
-      ];
-    }
-    const total = list.reduce((sum, item) => sum + item.weight, 0);
-    let running = 0;
-    let index = 0;
-    for (let i = 0; i < list.length; i++) {
-      running += list[i].weight;
-      index = i;
-      if (running >= total * 0.5) break;
-    }
-    const splitIndex = Math.min(Math.max(index, 0), list.length - 2);
-    const left = list.slice(0, splitIndex + 1);
-    const right = list.slice(splitIndex + 1);
-    const leftWeight = left.reduce((sum, item) => sum + item.weight, 0);
-    const frac = leftWeight / Math.max(total, 0.0001);
-    if (w >= h) {
-      const w1 = w * frac;
-      return [...split(left, x, y, w1, h), ...split(right, x + w1, y, w - w1, h)];
-    }
-    const h1 = h * frac;
-    return [...split(left, x, y, w, h1), ...split(right, x, y + h1, w, h - h1)];
-  };
-
-  return split(filtered, 0, 0, size, size);
-}
-
-function HoldingsHeatmap({
-  gainers,
-  losers,
-  selectedSymbol,
-  onToggleSymbol,
-}: {
-  gainers: Row[];
-  losers: Row[];
-  selectedSymbol: string | null;
-  onToggleSymbol: (symbol: string) => void;
-}) {
-  const items = useMemo<HeatmapItem[]>(() => {
-    return [...gainers, ...losers].map((s) => {
-      const costBasis = Math.max(s.quantity * s.averageCost, 0);
-      const current = s.quantity * (s.lastPrice ?? s.averageCost);
-      const pnl = current - costBasis;
-      return {
-        symbol: s.symbol,
-        weight: Math.max(costBasis, 0.0001),
-        pnl,
-        pnlPercent: costBasis > 0 ? (pnl / costBasis) * 100 : 0,
-        costBasis,
-      };
-    });
-  }, [gainers, losers]);
-
-  const tiles = useMemo(() => layoutHeatmapTiles(items, HEATMAP_SIDE_PX, 0), [items]);
-
-  if (items.length === 0) {
-    return <p className="text-xs text-subtle">No holdings to map.</p>;
-  }
-
-  return (
-    <div className="mx-auto w-full max-w-4xl">
-      <div className="relative aspect-square w-full overflow-hidden rounded-[10px]">
-        {tiles.map((tile) => {
-          const intensity = Math.min(1, Math.abs(tile.pnlPercent) / 25);
-          const colorVar = tile.pnl >= 0 ? "var(--dashboard-chart-gain)" : "var(--dashboard-chart-loss)";
-          const mix = 45 + 55 * intensity;
-          const showPercent = tile.height >= 36 && tile.width >= 44;
-          const showAmount = tile.height >= 54 && tile.width >= 56;
-          const selected = selectedSymbol === tile.symbol;
-          // Overlap by 1 layout px so percentage rounding cannot open a seam.
-          const bleed = 1;
-          return (
-            <button
-              key={tile.symbol}
-              type="button"
-              onClick={() => onToggleSymbol(tile.symbol)}
-              className={`no-ui-hover m-0 overflow-hidden border-0 p-1.5 text-left text-white ${
-                selected ? "z-10 ring-2 ring-white ring-inset" : ""
-              }`}
-              style={{
-                position: "absolute",
-                left: `${((tile.x - bleed) / HEATMAP_SIDE_PX) * 100}%`,
-                top: `${((tile.y - bleed) / HEATMAP_SIDE_PX) * 100}%`,
-                width: `${((tile.width + bleed * 2) / HEATMAP_SIDE_PX) * 100}%`,
-                height: `${((tile.height + bleed * 2) / HEATMAP_SIDE_PX) * 100}%`,
-                backgroundColor: `color-mix(in srgb, ${colorVar} ${mix}%, #111827)`,
-              }}
-            >
-              <div className="text-[11px] font-bold leading-tight sm:text-xs">{tile.symbol}</div>
-              {showPercent ? (
-                <div className="text-[10px] font-semibold tabular-nums text-white/95">
-                  {`${tile.pnlPercent >= 0 ? "+" : ""}${Math.round(tile.pnlPercent)}%`}
-                </div>
-              ) : null}
-              {showAmount ? (
-                <div className="text-[10px] tabular-nums text-white/90">
-                  {`${tile.pnl < 0 ? "-" : ""}${fmtShort(Math.abs(tile.pnl))}`}
-                </div>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-const holdingsBarScrollerClass =
-  "holdings-bar-scroller flex h-44 w-full min-w-0 flex-nowrap items-end gap-2 overflow-x-auto overscroll-x-contain pb-2";
-const holdingsBarButtonClass = "ui-hover-pop flex w-14 shrink-0 flex-col items-center gap-1 rounded-md";
-const holdingsBarTrackClass = "flex w-11 shrink-0 flex-col justify-end overflow-hidden rounded-md shadow-sm";
-
-function GainerLoserBars({
-  gainers,
-  losers,
-  totalGainerCb,
-  totalLoserCb,
-  selectedSymbol,
-  onToggleSymbol,
-}: {
-  gainers: Row[];
-  losers: Row[];
-  totalGainerCb: number;
-  totalLoserCb: number;
-  selectedSymbol: string | null;
-  onToggleSymbol: (symbol: string) => void;
-}) {
-  const sortedG = [...gainers].sort((a, b) => b.quantity * b.averageCost - a.quantity * a.averageCost);
-  const sortedL = [...losers].sort((a, b) => b.quantity * b.averageCost - a.quantity * a.averageCost);
-
-  const maxCostG = Math.max(...sortedG.map((g) => g.quantity * g.averageCost), 1);
-  const maxCostL = Math.max(...sortedL.map((l) => l.quantity * l.averageCost), 1);
-  // Use one cost-basis scale across gainers and losers so similar CB values look similar in height.
-  const sharedScaleMax = Math.max(maxCostG, maxCostL, 1);
-
-  return (
-    <>
-      <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-baseline gap-2">
-          <h3 className="text-sm font-semibold text-[color:var(--dashboard-chart-gain)]">Gainers</h3>
-          <span className="text-xs text-subtle">Cost basis {fmtShort(totalGainerCb)}</span>
-        </div>
-        {sortedG.length === 0 ? (
-          <EmptyCol message="No gainers to chart." sub="Switch to cards or add positions." />
-        ) : (
-          <div className={holdingsBarScrollerClass}>
-            {sortedG.map((g) => {
-              const costBasis = Math.max(g.quantity * g.averageCost, 0.0001);
-              const gain = Math.max((g.lastPrice ?? g.averageCost) * g.quantity - costBasis, 0);
-              const total = costBasis + gain;
-              const scaled = costBasis / sharedScaleMax;
-              const barH = 128 * scaled;
-              const costH = barH * (costBasis / total);
-              const gainH = barH * (gain / total);
-              return (
-                <button
-                  key={g.symbol}
-                  type="button"
-                  onClick={() => onToggleSymbol(g.symbol)}
-                  className={`${holdingsBarButtonClass} ${
-                    selectedSymbol === g.symbol ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""
-                  }`}
-                >
-                  <span className="max-w-full truncate text-[9px] font-bold tabular-nums text-[color:var(--dashboard-chart-gain)]">{fmtShort(gain)}</span>
-                  <div className={holdingsBarTrackClass} style={{ height: barH }}>
-                    <div
-                      className="w-full transition-all duration-500"
-                      style={{
-                        height: gainH,
-                        backgroundColor: "color-mix(in srgb, var(--dashboard-chart-gain) 84%, var(--theme-surface-elevated))",
-                      }}
-                    />
-                    <div
-                      className="w-full"
-                      style={{
-                        height: costH,
-                        backgroundColor: "var(--dashboard-chart-cost-basis-stock)",
-                      }}
-                    />
-                  </div>
-                  <span className="text-[8px] font-medium tabular-nums text-subtle">{fmtShort(costBasis)}</span>
-                  <span className="text-[8px] font-semibold text-foreground">{g.symbol}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-      <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-baseline gap-2">
-          <h3 className="text-sm font-semibold text-[color:var(--dashboard-chart-loss)]">Losers</h3>
-          <span className="text-xs text-subtle">Cost basis {fmtShort(totalLoserCb)}</span>
-        </div>
-        {sortedL.length === 0 ? (
-          <EmptyCol message="No losers to chart." sub="Switch to cards or add positions." />
-        ) : (
-          <div className={holdingsBarScrollerClass}>
-            {sortedL.map((l) => {
-              const costBasis = Math.max(l.quantity * l.averageCost, 0.0001);
-              const loss = Math.abs((l.lastPrice ?? l.averageCost) * l.quantity - costBasis);
-              const currentValue = Math.max(costBasis - loss, 0);
-              const scaledCost = costBasis / sharedScaleMax;
-              const barH = 128 * scaledCost;
-              const curH = barH * (currentValue / costBasis);
-              const lossH = barH * (loss / costBasis);
-              return (
-                <button
-                  key={l.symbol}
-                  type="button"
-                  onClick={() => onToggleSymbol(l.symbol)}
-                  className={`${holdingsBarButtonClass} ${
-                    selectedSymbol === l.symbol
-                      ? "ring-2 ring-[color:var(--dashboard-chart-loss)] ring-offset-2 ring-offset-background"
-                      : ""
-                  }`}
-                >
-                  <span className="max-w-full truncate text-[9px] font-bold tabular-nums text-[color:var(--dashboard-chart-loss)]">{fmtShort(loss)}</span>
-                  <div className={holdingsBarTrackClass} style={{ height: barH }}>
-                    <div
-                      className="w-full transition-all duration-500"
-                      style={{
-                        height: lossH,
-                        backgroundColor: "color-mix(in srgb, var(--dashboard-chart-loss) 82%, var(--theme-surface-elevated))",
-                      }}
-                    />
-                    <div
-                      className="w-full"
-                      style={{
-                        height: curH,
-                        backgroundColor: "var(--dashboard-chart-cost-basis-stock)",
-                      }}
-                    />
-                  </div>
-                  <span className="text-[8px] font-medium tabular-nums text-subtle">{fmtShort(costBasis)}</span>
-                  <span className="text-[8px] font-semibold text-foreground">{l.symbol}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </>
-  );
-}
