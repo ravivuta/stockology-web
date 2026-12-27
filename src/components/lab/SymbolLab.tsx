@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { useShortlist } from "@/hooks/useShortlist";
 import { ManualProfitTargetMark } from "@/components/stock/ManualProfitTargetMark";
 import { Change, EmptyState, SectionTitle } from "@/components/ui/kit";
@@ -247,8 +247,15 @@ export function SymbolLab({ premium }: { premium: boolean }) {
 function PricePreview({ symbol, name, ticker, points }: { symbol: string; name?: string | null; ticker: string; points: PricePoint[] }) {
   const dates = useMemo(() => points.map((p) => p.date), [points]);
   const series = useMemo(() => [{ name: "Price", values: points.map((p) => p.close), tone: "price" as const }], [points]);
+  const chartSignals = useMemo<CSSProperties>(
+    () =>
+      ({
+        "--chart-price": "var(--stock-chart-price-line)",
+      }) as CSSProperties,
+    []
+  );
   return (
-    <div>
+    <div style={chartSignals}>
       <h2 className="text-base font-semibold">
         {name ? `${name} ` : null}
         <span className={ticker}>{symbol}</span> <span className="font-normal text-subtle">prices to replay</span>
