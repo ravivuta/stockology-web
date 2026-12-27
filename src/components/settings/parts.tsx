@@ -136,12 +136,15 @@ export function SectionIndex({ sections }: { sections: readonly { id: string; la
     const release = () => {
       held.current = false;
     };
-    follow();
+    // Runs now, and again when loading content changes the page's height.
+    const resized = new ResizeObserver(follow);
+    resized.observe(document.body);
     window.addEventListener("scroll", follow, { passive: true });
     window.addEventListener("wheel", release, { passive: true });
     window.addEventListener("touchmove", release, { passive: true });
     window.addEventListener("keydown", release);
     return () => {
+      resized.disconnect();
       window.removeEventListener("scroll", follow);
       window.removeEventListener("wheel", release);
       window.removeEventListener("touchmove", release);
