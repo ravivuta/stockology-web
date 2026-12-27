@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export type ChartTone = "you" | "market" | "price" | "quiet" | "loss" | "buy" | "sell";
 export type ChartSeries = { name: string; values: (number | null)[]; tone: ChartTone; area?: boolean; dashed?: boolean };
 /** A horizontal price level. `fill` shades the side where the level applies. */
-export type ChartLevel = { value: number; label: string; tone: ChartTone; fill?: "below" | "above"; dashed?: boolean };
+export type ChartLevel = { value: number; label: string; tone: ChartTone; fill?: "below" | "above"; dashed?: boolean; labelInFill?: boolean };
 export type ChartMark = { index: number; label: string; tone?: ChartTone };
 
 export const CHART_INK: Record<ChartTone, string> = {
@@ -215,9 +215,24 @@ export function LineChart({
                 className={cn("absolute inset-x-0 border-t", l.dashed && "border-dashed")}
                 style={{ top: `${y(l.value)}%`, borderColor: CHART_INK[l.tone] }}
               />
-              <span className="absolute left-0 -translate-y-full pb-0.5 text-xs" style={{ top: `${y(l.value)}%`, color: CHART_INK[l.tone] }}>
-                {l.label}
-              </span>
+              {l.label ? (
+                l.fill && l.labelInFill ? (
+                  <span
+                    className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-sm px-1 text-xs"
+                    style={{
+                      top: `${l.fill === "below" ? (y(l.value) + 100) / 2 : y(l.value) / 2}%`,
+                      color: CHART_INK[l.tone],
+                      background: "color-mix(in srgb, var(--theme-background) 72%, transparent)",
+                    }}
+                  >
+                    {l.label}
+                  </span>
+                ) : (
+                  <span className="absolute left-0 -translate-y-full pb-0.5 text-xs" style={{ top: `${y(l.value)}%`, color: CHART_INK[l.tone] }}>
+                    {l.label}
+                  </span>
+                )
+              ) : null}
             </span>
           ))}
           <motion.div

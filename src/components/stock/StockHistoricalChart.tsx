@@ -151,13 +151,13 @@ export function StockHistoricalChart({
     }
     const bounds = paddedValueDomain([lo, hi], 0.12);
     const out: ChartLevel[] = [];
-    if (sellPrice != null && drawn.has(sellPrice)) out.push({ value: sellPrice, label: `Sell from ${money(sellPrice)}`, tone: "market", fill: "above", dashed: true });
-    if (buyPrice != null && drawn.has(buyPrice)) out.push({ value: buyPrice, label: `${buyWord} under ${money(buyPrice)}`, tone: "you", fill: "below" });
+    if (sellPrice != null && drawn.has(sellPrice)) out.push({ value: sellPrice, label: "Sell zone", tone: "market", fill: "above", dashed: true, labelInFill: true });
+    if (buyPrice != null && drawn.has(buyPrice)) out.push({ value: buyPrice, label: "Buy zone", tone: "you", fill: "below", labelInFill: true });
     if (paid != null && drawn.has(paid)) {
       out.push({ value: paid, label: "", tone: "quiet", dashed: true });
     }
     return { domain: bounds, levels: out };
-  }, [series, paid, buyPrice, buyWord, sellPrice]);
+  }, [series, paid, buyPrice, sellPrice]);
 
   const last = series[0]?.values.at(-1);
   const away = (level: number) => (last ? `${signedPercent(((level - last) / last) * 100)} from here` : "");
