@@ -49,10 +49,10 @@ export function Allocation({ summary: s }: { summary: ReturnType<typeof usePortf
     { key: "total", label: "Total", paid: s.totalInvested, now: s.totalBalance, gain: formatWholePercent(s.totalPnLPct, true) },
   ];
   const swatch: Partial<Record<Row["key"], React.ReactNode>> = {
-    stocks: <Swatch color="var(--chart-paid)" />,
-    etf: <Swatch color="var(--chart-paid)" hatch />,
-    bonds: <Swatch color="var(--dashboard-chart-fixed-income)" />,
-    cash: <Swatch color="var(--chart-market)" />,
+    stocks: <Swatch color="var(--home-chart-cost-line)" />,
+    etf: <Swatch color="var(--home-chart-cost-line)" hatch />,
+    bonds: <Swatch color="var(--home-chart-fixed-line)" />,
+    cash: <Swatch color="var(--home-chart-cash-line)" />,
   };
   const amount = (v: number, of: number) => (
     <>
@@ -74,7 +74,7 @@ export function Allocation({ summary: s }: { summary: ReturnType<typeof usePortf
         ) : (
           <>
             <span className="inline-flex items-center gap-2">
-              <Swatch color="var(--chart-paid)" /> What you paid
+              <Swatch color="var(--home-chart-cost-line)" /> What you paid
             </span>
             {segments.some((x) => x.key.endsWith("gain")) ? (
               <span className="inline-flex items-center gap-2">

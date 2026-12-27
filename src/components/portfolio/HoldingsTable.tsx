@@ -132,7 +132,11 @@ const COLUMN: Record<Exclude<SortKey, "symbol"> | "share", Column> = {
   },
   year: { key: "year", label: "1 year", title: "Change from the adjusted close about a year ago", cell: ({ year }) => percent(year) },
   averageCost: { key: "averageCost", label: "Avg cost", cell: ({ metrics }) => formatCurrency(metrics.averageCost) },
-  costBasis: { key: "costBasis", label: "Paid", cell: ({ metrics }) => formatWholeCurrency(metrics.costBasis) },
+  costBasis: {
+    key: "costBasis",
+    label: "Paid",
+    cell: ({ metrics }) => <span className="font-medium text-[color:var(--home-chart-cost-line)]">{formatWholeCurrency(metrics.costBasis)}</span>,
+  },
   value: { key: "value", label: "Value", cell: ({ metrics }) => formatWholeCurrency(metrics.value) },
   share: {
     key: "share",

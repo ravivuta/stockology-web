@@ -406,9 +406,9 @@ export default function PortfolioPage() {
           <AssetSplit
             parts={[
               { label: "Stocks", value: split.stocks, color: "var(--chart-you)" },
-              { label: "ETFs", value: split.etfs, color: "color-mix(in srgb, var(--chart-you) 62%, var(--theme-background))" },
-              { label: "Cash", value: split.cash, color: "var(--chart-market)" },
-              { label: "Bonds", value: split.bonds, color: "color-mix(in srgb, var(--chart-market) 58%, var(--theme-background))" },
+              { label: "ETFs", value: split.etfs, color: "var(--chart-you)", hatch: true },
+              { label: "Cash", value: split.cash, color: "var(--home-chart-cash-line)" },
+              { label: "Bonds", value: split.bonds, color: "var(--home-chart-fixed-line)" },
             ]}
           />
         </section>

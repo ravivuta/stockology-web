@@ -45,7 +45,7 @@ export function PaidAndGainedBars({
                 <span className="grow-y block" style={{ "--i": i } as React.CSSProperties}>
                   <span className={cn("block rounded-t", gain ? "bg-[var(--chart-you)]" : "bg-[var(--chart-loss)]")} style={{ height: change }} />
                   <span
-                    className="mt-0.5 block bg-[var(--chart-paid)] transition-colors group-hover:bg-[color-mix(in_srgb,var(--chart-paid)_80%,var(--theme-foreground))]"
+                    className="mt-0.5 block bg-[var(--home-chart-cost-line)] transition-colors group-hover:bg-[color-mix(in_srgb,var(--home-chart-cost-line)_80%,var(--theme-foreground))]"
                     style={{ height: kept }}
                   />
                 </span>
@@ -57,7 +57,7 @@ export function PaidAndGainedBars({
         </div>
       </div>
       <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs text-subtle" aria-label="Key">
-        <Key swatch="bg-[var(--chart-paid)]">What you paid</Key>
+        <Key swatch="bg-[var(--home-chart-cost-line)]">What you paid</Key>
         <Key swatch="bg-[var(--chart-you)]">Gained</Key>
         <Key swatch="bg-[var(--chart-loss)]">Lost</Key>
       </ul>

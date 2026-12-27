@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { Figure } from "@/components/ui/kit";
+import { ETF_HATCH } from "@/components/dashboard/MixBar";
 import { formatWholeCurrency, formatWholePercent } from "@/lib/numberFormat";
 import { cn } from "@/lib/utils";
 
@@ -58,7 +59,7 @@ export function AccountTabs({
   );
 }
 
-export type SplitPart = { label: string; value: number; color: string };
+export type SplitPart = { label: string; value: number; color: string; hatch?: boolean };
 
 /** One bar cut into stocks, ETFs, cash and bonds. */
 export function AssetSplit({ parts }: { parts: SplitPart[] }) {
@@ -72,7 +73,7 @@ export function AssetSplit({ parts }: { parts: SplitPart[] }) {
           <span
             key={part.label}
             className="min-w-[3px] rounded-[3px] transition-[flex-grow] duration-500 ease-out"
-            style={{ flex: `${part.value / total} 1 0`, background: part.color }}
+            style={{ flex: `${part.value / total} 1 0`, background: part.color, backgroundImage: part.hatch ? ETF_HATCH : undefined }}
           />
         ))}
       </div>
@@ -80,7 +81,7 @@ export function AssetSplit({ parts }: { parts: SplitPart[] }) {
         {shown.map((part) => (
           <div key={part.label}>
             <dt className="flex items-center gap-2 text-sm text-subtle">
-              <span className="h-2 w-2 rounded-[2px]" style={{ background: part.color }} aria-hidden="true" />
+              <span className="h-2 w-2 rounded-[2px]" style={{ background: part.color, backgroundImage: part.hatch ? ETF_HATCH : undefined }} aria-hidden="true" />
               {part.label}
             </dt>
             <dd className="mt-0.5 text-base">

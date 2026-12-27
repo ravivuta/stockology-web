@@ -16,7 +16,14 @@ export function segmentsOf(m: Mix): Segment[] {
   const equity = (row: "stocks" | "etf", name: string, paid: number, now: number): Segment[] => {
     const hatch = row === "etf";
     return [
-      { key: `${row}-base`, row, hatch, value: Math.min(paid, now), label: now >= paid ? `${name}, what you paid` : `${name}, value now`, color: "var(--chart-paid)" },
+      {
+        key: `${row}-base`,
+        row,
+        hatch,
+        value: Math.min(paid, now),
+        label: now >= paid ? `${name}, what you paid` : `${name}, value now`,
+        color: "var(--home-chart-cost-line)",
+      },
       now >= paid
         ? { key: `${row}-gain`, row, hatch, value: now - paid, label: `${name}, gain`, color: "var(--chart-you)" }
         : { key: `${row}-loss`, row, hatch, value: paid - now, label: `${name}, loss`, color: "var(--chart-loss)" },
@@ -25,8 +32,8 @@ export function segmentsOf(m: Mix): Segment[] {
   return [
     ...equity("stocks", "Stocks", m.stockPaid, m.stockNow),
     ...equity("etf", "ETFs", m.etfPaid, m.etfNow),
-    { key: "bonds", row: "bonds" as const, value: m.bonds, label: "Bonds and CDs", color: "var(--dashboard-chart-fixed-income)" },
-    { key: "cash", row: "cash" as const, value: m.cash, label: "Cash", color: "var(--chart-market)" },
+    { key: "bonds", row: "bonds" as const, value: m.bonds, label: "Bonds and CDs", color: "var(--home-chart-fixed-line)" },
+    { key: "cash", row: "cash" as const, value: m.cash, label: "Cash", color: "var(--home-chart-cash-line)" },
   ].filter((s) => s.value > 0.005);
 }
 
