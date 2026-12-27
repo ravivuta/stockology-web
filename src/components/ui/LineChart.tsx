@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { animate, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { paddedValueDomain } from "@/lib/chart-y-domain";
 
 export type ChartTone = "you" | "market" | "price" | "quiet" | "loss" | "buy" | "sell" | "fixed";
 export type ChartSeries = { name: string; values: (number | null)[]; tone: ChartTone; area?: boolean; dashed?: boolean };
@@ -107,11 +108,7 @@ export function LineChart({
   const [lo, hi] = useMemo(() => {
     if (domain) return domain;
     const all = [...series.flatMap((s) => s.values), ...levels.map((l) => l.value)].filter((v): v is number => v != null && Number.isFinite(v));
-    if (all.length === 0) return [0, 1];
-    const a = Math.min(...all);
-    const b = Math.max(...all);
-    const pad = (b - a || Math.abs(b) || 1) * 0.08;
-    return [a - pad, b + pad];
+    return paddedValueDomain(all, 0.1);
   }, [domain, series, levels]);
 
   const target = useMemo(() => series.map((s) => resample(s.values)), [series]);
