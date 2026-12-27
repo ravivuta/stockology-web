@@ -4,7 +4,7 @@ const MS_DAY = 86400000;
 
 export const CHART_RANGE_ORDER: ChartRangePreset[] = ["1w", "1m", "3m", "6m", "1y"];
 
-export const HOME_COMPARE_DURATION_ORDER: ChartRangePreset[] = ["3m", "1y", "max"];
+export const HOME_COMPARE_DURATION_ORDER: ChartRangePreset[] = ["1m", "3m", "1y", "max"];
 
 export const CHART_RANGE_MS: Record<ChartRangePreset, number> = {
   "1w": 7 * MS_DAY,

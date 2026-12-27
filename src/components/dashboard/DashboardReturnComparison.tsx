@@ -59,8 +59,8 @@ const PALETTE = {
   sma200: "var(--dashboard-chart-cost-basis)",
 } as const;
 
-const SPY_DURATION_ORDER: ChartRangePreset[] = ["3m", "1y"];
-const PORTFOLIO_DURATION_ORDER: ChartRangePreset[] = ["3m", "1y", "max"];
+const SPY_DURATION_ORDER: ChartRangePreset[] = ["1m", "3m", "1y"];
+const PORTFOLIO_DURATION_ORDER: ChartRangePreset[] = ["1m", "3m", "1y", "max"];
 const HOME_CHART_MODES = [
   { id: "vsSpy", label: "vs S&P" },
   { id: "portfolio", label: "Portfolio" },
