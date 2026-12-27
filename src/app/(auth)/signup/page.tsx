@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { AuthSignupPageSkeleton } from "@/components/route-loading/skeletons";
-import { APP_MANAGED_TRIAL_PERIOD } from "@/lib/trial-config";
 
 export default function SignupPage() {
   return (
@@ -16,7 +15,7 @@ export default function SignupPage() {
         swap={{ text: "Have an account?", href: "/login", label: "Sign in" }}
       >
         <p>
-          Free for {APP_MANAGED_TRIAL_PERIOD}, no credit card. Subscribe later from Settings whenever you are ready.
+          Free to use, no credit card. Subscribe from Settings if you want the premium features.
         </p>
       </AuthForm>
     </Suspense>

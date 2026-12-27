@@ -2,7 +2,6 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { withAppBasePath } from "@/lib/base-path";
 import { safeRelativeRedirectPath } from "@/lib/safe-redirect";
-import { ensureUserHasWebTrial } from "@/lib/billing";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 
 function oauthErrorForQuery(message: string): string {
@@ -49,8 +48,7 @@ export async function GET(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (user) {
-    const dataUserId = await syncStocksPmAuthUser(supabase, user.id);
-    await ensureUserHasWebTrial(dataUserId);
+    await syncStocksPmAuthUser(supabase, user.id);
   }
 
   return redirectResponse;

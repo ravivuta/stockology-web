@@ -550,7 +550,7 @@ export function AddAssetForm({
 
         {!hasPremiumFeatureAccess(row ?? null, accountEmail) && isStock ? (
           <p className="text-sm text-subtle">
-            The free plan follows up to 25 companies.{" "}
+            The free version follows up to 25 companies.{" "}
             <Link href={withAppBasePath("/billing/start?next=/portfolio")} className="font-medium text-primary underline-offset-4 hover:underline">
               Subscribe
             </Link>{" "}

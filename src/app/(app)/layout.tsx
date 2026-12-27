@@ -5,7 +5,6 @@ import { PortfolioCloudBridge } from "@/components/PortfolioCloudBridge";
 import { snapshotIndicatesExistingAccount } from "@/lib/cloud-portfolio";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import { getSubscriptionRowForUser } from "@/lib/subscription-admin";
-import { ensureUserHasWebTrial } from "@/lib/billing";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   let user = null;
@@ -21,10 +20,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const dataUserId = await syncStocksPmAuthUser(supabase, user.id);
 
-  // Run all independent operations in parallel — trial check, subscription, and snapshot.
+  // Run all independent operations in parallel: subscription and snapshot.
   // Last app open is recorded only while the Dashboard page is visible.
-  const [, subRow, snapRes] = await Promise.all([
-    ensureUserHasWebTrial(dataUserId),
+  const [subRow, snapRes] = await Promise.all([
     getSubscriptionRowForUser(dataUserId),
     // Holdings are AES-256-CBC encrypted at rest; must read via RPC which decrypts server-side.
     supabase.rpc("get_latest_portfolio_snapshot", { p_user_id: dataUserId }),

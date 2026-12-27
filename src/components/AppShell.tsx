@@ -15,7 +15,7 @@ import { TradeDialog } from "@/components/trade/TradeDialog";
 import { STOCKS_PM_ONBOARDING_USER_META_KEY } from "@/lib/onboarding-meta";
 import { PageLoading } from "@/components/ui/PageLoading";
 import { useHydrateTickerFundamentals } from "@/hooks/useHydrateTickerFundamentals";
-import { isPaidSubscriptionTier } from "@/lib/subscription-state";
+import { paidSubscriptionIsActive } from "@/lib/subscription-state";
 import { canUseAISentimentSetting, hasPremiumFeatureAccess } from "@/lib/subscription-limits";
 import { cn } from "@/lib/utils";
 
@@ -46,14 +46,13 @@ function MobileNav({ pathname }: { pathname: string }) {
   );
 }
 
-function planFromSubscription(row: SubRow, allowed: boolean): string {
-  if (!allowed) return "Free";
+function planFromSubscription(row: SubRow): string {
   if (row?.billing_exempt) return "Admin";
-  if (isPaidSubscriptionTier(row?.subscription_tier)) {
+  if (paidSubscriptionIsActive(row)) {
     const tier = row?.subscription_tier?.trim().toLowerCase();
     return tier === "monthly" ? "Monthly" : tier === "yearly" ? "Yearly" : "Pro";
   }
-  return row?.trial_expires_at ? "Trial" : "Free";
+  return "Free";
 }
 
 export function AppShell({
@@ -76,13 +75,13 @@ export function AppShell({
   const localOnboardingDone = usePortfolioStore((s) => s.onboardingComplete);
   const useAISentimentForRecommendations = usePortfolioStore((s) => s.useAISentimentForRecommendations);
   const useMarketRegimeCashTilt = usePortfolioStore((s) => s.useMarketRegimeCashTilt);
-  const { row, allowed, loading } = useSubscriptionGate(dataUserId, serverSubscription);
+  const { row } = useSubscriptionGate(dataUserId, serverSubscription);
   const canUseAISentiment = canUseAISentimentSetting(row ?? null, user.email);
   const hasPremiumFeatures = hasPremiumFeatureAccess(row ?? null, user.email);
 
   const serverOnboardingDone = user.user_metadata?.[STOCKS_PM_ONBOARDING_USER_META_KEY] === true;
   const onboardingDone = serverOnboardingDone || localOnboardingDone || hasCloudPortfolio;
-  useHydrateTickerFundamentals({ enabled: allowed && onboardingDone });
+  useHydrateTickerFundamentals({ enabled: onboardingDone });
 
   const metaDone = serverOnboardingDone;
   useEffect(() => {
@@ -95,25 +94,20 @@ export function AppShell({
   }, [metaDone, user.id, hasCloudPortfolio, router]);
 
   useEffect(() => {
-    if (!loading && !allowed && pathname !== "/settings") {
-      router.replace("/settings");
-      return;
-    }
     if (pathname === "/onboarding" && onboardingDone) {
       router.replace("/dashboard");
     }
-  }, [allowed, loading, pathname, onboardingDone, router]);
+  }, [pathname, onboardingDone, router]);
 
   useEffect(() => {
-    if (!allowed) return;
     if (!onboardingDone && pathname !== "/onboarding") router.replace("/onboarding");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allowed, onboardingDone, pathname]);
+  }, [onboardingDone, pathname]);
 
   useEffect(() => {
-    if (!allowed || !onboardingDone) return;
+    if (!onboardingDone) return;
     usePortfolioStore.getState().recalcMetrics();
-  }, [allowed, onboardingDone]);
+  }, [onboardingDone]);
 
   useEffect(() => {
     const disableAISentiment = !canUseAISentiment && useAISentimentForRecommendations;
@@ -126,23 +120,7 @@ export function AppShell({
     usePortfolioStore.getState().recalcMetrics();
   }, [canUseAISentiment, hasPremiumFeatures, useAISentimentForRecommendations, useMarketRegimeCashTilt]);
 
-  if (!loading && !allowed && pathname !== "/settings") {
-    return (
-      <div className="app-interactive-ui min-h-dvh bg-background">
-        <PageLoading message="Checking subscription…" compact />
-      </div>
-    );
-  }
-
-  if (!allowed && pathname === "/onboarding") {
-    return (
-      <div className="app-interactive-ui min-h-dvh bg-background">
-        <PageLoading message="Redirecting to billing…" compact />
-      </div>
-    );
-  }
-
-  if (allowed && !onboardingDone && pathname !== "/onboarding") {
+  if (!onboardingDone && pathname !== "/onboarding") {
     return (
       <div className="app-interactive-ui min-h-dvh bg-background">
         <PageLoading message="Preparing your workspace…" compact />
@@ -155,7 +133,7 @@ export function AppShell({
     (typeof user.user_metadata?.name === "string" && user.user_metadata.name) ||
     "";
   const email = user.email ?? "";
-  const planLabel = planFromSubscription(row ?? null, allowed);
+  const planLabel = planFromSubscription(row ?? null);
 
   if (pathname === "/onboarding") {
     if (onboardingDone) {

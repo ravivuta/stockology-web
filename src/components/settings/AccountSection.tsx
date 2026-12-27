@@ -20,13 +20,11 @@ const LEGAL = [
 export function AccountSection({
   userId,
   email,
-  allowed,
   planLoading,
   canDelete,
 }: {
   userId: string | undefined;
   email: string | null;
-  allowed: boolean;
   planLoading: boolean;
   canDelete: boolean;
 }) {
@@ -101,17 +99,15 @@ export function AccountSection({
           </Button>
         }
       />
-      {allowed ? (
-        <SettingRow
-          title="Help"
-          note="How scores, targets and recommendations work."
-          control={
-            <Button small href="/help">
-              Open Help
-            </Button>
-          }
-        />
-      ) : null}
+      <SettingRow
+        title="Help"
+        note="How scores, targets and recommendations work."
+        control={
+          <Button small href="/help">
+            Open Help
+          </Button>
+        }
+      />
       <SettingRow
         title="Delete account"
         note={

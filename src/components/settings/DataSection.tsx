@@ -50,7 +50,7 @@ const CHART_RESET_POINTS = [
   "Both performance charts on Today will be cleared: vs S&P and Portfolio.",
 ];
 
-export function DataSection({ userId, allowed }: { userId: string | undefined; allowed: boolean }) {
+export function DataSection({ userId }: { userId: string | undefined }) {
   const stockCount = usePortfolioStore((s) => s.stocks.length);
   const setSettings = usePortfolioStore((s) => s.setSettings);
   const resetAll = usePortfolioStore((s) => s.resetAll);
@@ -202,17 +202,15 @@ export function DataSection({ userId, allowed }: { userId: string | undefined; a
 
   return (
     <>
-      {allowed ? (
-        <SettingRow
-          title="CSV files"
-          note="Import, export or clear holdings on the Portfolio page."
-          control={
-            <Button small href="/portfolio?import=1">
-              Open Portfolio
-            </Button>
-          }
-        />
-      ) : null}
+      <SettingRow
+        title="CSV files"
+        note="Import, export or clear holdings on the Portfolio page."
+        control={
+          <Button small href="/portfolio?import=1">
+            Open Portfolio
+          </Button>
+        }
+      />
       <SettingRow
         title="Restore from backup"
         note="Go back to one of the last 7 saved days."

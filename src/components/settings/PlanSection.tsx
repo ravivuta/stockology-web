@@ -6,8 +6,8 @@ import { Sk } from "@/components/route-loading/page-skeletons/_common";
 import { Notice } from "@/components/settings/parts";
 import type { SubRow } from "@/hooks/useSubscriptionGate";
 import { withAppBasePath } from "@/lib/base-path";
-import { isPaidSubscriptionTier } from "@/lib/subscription-state";
-import { APP_MANAGED_TRIAL_LABEL } from "@/lib/trial-config";
+import { FREE_TRACKED_STOCK_LIMIT, PREMIUM_TRACKED_STOCK_LIMIT } from "@/lib/subscription-limits";
+import { isPaidSubscriptionTier, paidSubscriptionIsActive } from "@/lib/subscription-state";
 
 /** What `?billing=` means after a trip to Stripe. */
 const BILLING_MESSAGES: Record<string, { tone: "plain" | "good" | "error"; text: string }> = {
@@ -21,7 +21,7 @@ const BILLING_MESSAGES: Record<string, { tone: "plain" | "good" | "error"; text:
   },
   portal_unavailable: {
     tone: "plain",
-    text: "No website subscription was found for this account. Subscribe here to use Stocks PM on the web. An App Store subscription covers the iOS app only.",
+    text: "No website subscription was found for this account. Subscribe here to use premium features on the web. An App Store subscription covers the iOS app only.",
   },
   portal_not_configured: {
     tone: "error",
@@ -46,47 +46,34 @@ const BILLING_MESSAGES: Record<string, { tone: "plain" | "good" | "error"; text:
 const dateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const isAhead = (iso: string | null | undefined): iso is string => !!iso && Date.parse(iso) > Date.now();
 
-function describePlan(row: SubRow | undefined, allowed: boolean): { headline: ReactNode; note: string } {
+function describePlan(row: SubRow | undefined): { headline: ReactNode; note: string } {
   if (row?.billing_exempt === true) {
     return { headline: "Billing-exempt", note: "Access stays active and Stripe billing is bypassed." };
   }
-  const paid = isPaidSubscriptionTier(row?.subscription_tier);
-  const tier = <span className="capitalize">{row?.subscription_tier}</span>;
-  if (!allowed) {
+  if (paidSubscriptionIsActive(row ?? null)) {
     return {
-      headline: paid ? (
-        <>{tier} plan ended</>
-      ) : row?.trial_expires_at && !isAhead(row.trial_expires_at) ? (
-        "Your free trial has ended"
-      ) : (
-        "No active plan"
+      headline: (
+        <>
+          <span className="capitalize">{row?.subscription_tier}</span> plan
+        </>
       ),
-      note: "Only Settings is open until you subscribe here. An App Store subscription covers the iOS app only.",
-    };
-  }
-  if (paid) {
-    return {
-      headline: <>{tier} plan</>,
       note: "Your website subscription is active.",
     };
   }
-  const days = isAhead(row?.trial_expires_at) ? Math.ceil((Date.parse(row.trial_expires_at) - Date.now()) / 864e5) : null;
   return {
-    headline: days == null ? "Free trial" : `${days} ${days === 1 ? "day" : "days"} left in your trial`,
-    note: "Subscribe when you want to keep access.",
+    headline: "Free version",
+    note: `Follow up to ${FREE_TRACKED_STOCK_LIMIT} companies. Subscribe to follow ${PREMIUM_TRACKED_STOCK_LIMIT} and use Lab replays, AI news scores and the market outlook.`,
   };
 }
 
 export function PlanSection({
   row,
   loading,
-  allowed,
   billingState,
   billingDetail,
 }: {
   row: SubRow | undefined;
   loading: boolean;
-  allowed: boolean;
   billingState: string | null;
   billingDetail: string | null;
 }) {
@@ -101,9 +88,10 @@ export function PlanSection({
   }
 
   const exempt = row?.billing_exempt === true;
-  const paid = isPaidSubscriptionTier(row?.subscription_tier);
+  const paid = paidSubscriptionIsActive(row ?? null);
+  const lapsed = !paid && isPaidSubscriptionTier(row?.subscription_tier);
   const message = billingState ? BILLING_MESSAGES[billingState] : undefined;
-  const { headline, note } = describePlan(row, allowed);
+  const { headline, note } = describePlan(row);
 
   return (
     <div className="page-in border-t border-border pt-5">
@@ -122,32 +110,26 @@ export function PlanSection({
               </Button>
             </>
           ) : (
-            <Button look={allowed ? "outline" : "primary"} onClick={() => window.location.assign(withAppBasePath("/billing/start?next=/settings"))}>
+            <Button look="primary" onClick={() => window.location.assign(withAppBasePath("/billing/start?next=/settings"))}>
               Subscribe now
             </Button>
           )}
         </div>
       )}
 
-      {row ? (
+      {exempt || paid || lapsed ? (
         <dl className="mt-7 flex flex-wrap gap-x-12 gap-y-4">
-          {row.subscription_tier ? (
+          {row?.subscription_tier ? (
             <Stat label="Tier">
               <span className="capitalize">{row.subscription_tier}</span>
             </Stat>
           ) : null}
-          {row.is_active != null ? <Stat label="Active">{row.is_active ? "Yes" : "No"}</Stat> : null}
+          {row?.is_active != null ? <Stat label="Active">{row.is_active ? "Yes" : "No"}</Stat> : null}
           {exempt ? <Stat label="Billing exempt">Yes</Stat> : null}
-          {row.trial_expires_at ? <Stat label={isAhead(row.trial_expires_at) ? "Trial until" : "Trial ended"}>{dateTime(row.trial_expires_at)}</Stat> : null}
-          {row.subscription_expires_at ? (
+          {row?.subscription_expires_at ? (
             <Stat label={isAhead(row.subscription_expires_at) ? "Subscription until" : "Subscription ended"}>{dateTime(row.subscription_expires_at)}</Stat>
           ) : null}
         </dl>
-      ) : null}
-      {allowed && !exempt && !paid ? (
-        <p className="mt-4 text-sm text-subtle">
-          New accounts get a {APP_MANAGED_TRIAL_LABEL} trial with no card. You pay only if you start a subscription.
-        </p>
       ) : null}
     </div>
   );

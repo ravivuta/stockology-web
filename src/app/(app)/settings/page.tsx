@@ -86,7 +86,7 @@ function SettingsInner() {
   const [userId, setUserId] = useState<string | undefined>();
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountChecked, setAccountChecked] = useState(false);
-  const { row, loading, allowed } = useSubscriptionGate(userId);
+  const { row, loading } = useSubscriptionGate(userId);
   const portfolioSize = usePortfolioStore((s) => s.portfolioSize);
   const stockCount = usePortfolioStore((s) => s.stocks.length);
   const riskAppetite = usePortfolioStore((s) => s.riskAppetite);
@@ -247,10 +247,10 @@ function SettingsInner() {
   }, []);
 
   useEffect(() => {
-    if (billingState === "success" && !loading && !allowed) {
+    if (billingState === "success" && !planLoading && !premiumFeatures) {
       router.replace(withAppBasePath("/billing/refresh?next=/dashboard"));
     }
-  }, [allowed, billingState, loading, router]);
+  }, [premiumFeatures, billingState, planLoading, router]);
   return (
     <>
       <PageHeader title="Settings" note="Changes save as you make them." />
@@ -261,7 +261,6 @@ function SettingsInner() {
             <PlanSection
               row={row}
               loading={planLoading}
-              allowed={allowed}
               billingState={billingState}
               billingDetail={searchParams.get("billing_detail")}
             />
@@ -528,11 +527,11 @@ function SettingsInner() {
           </SettingsSection>
 
           <SettingsSection id="data" title="Data">
-            <DataSection userId={userId} allowed={allowed || planLoading} />
+            <DataSection userId={userId} />
           </SettingsSection>
 
           <SettingsSection id="account" title="Account">
-            <AccountSection userId={userId} email={accountEmail} allowed={allowed || planLoading} planLoading={planLoading} canDelete={canDeleteAccount} />
+            <AccountSection userId={userId} email={accountEmail} planLoading={planLoading} canDelete={canDeleteAccount} />
           </SettingsSection>
         </div>
       </div>

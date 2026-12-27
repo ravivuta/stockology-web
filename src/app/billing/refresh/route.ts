@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { safeRelativeRedirectPath } from "@/lib/safe-redirect";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import { getSubscriptionRowForUser } from "@/lib/subscription-admin";
-import { subscriptionAllowsAccess } from "@/lib/subscription-state";
+import { paidSubscriptionIsActive } from "@/lib/subscription-state";
 import { syncLatestStripeSubscriptionForUser } from "@/lib/stripe/subscription-sync";
 
 export const runtime = "nodejs";
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     if (currentRow?.billing_exempt === true) {
       return NextResponse.redirect(new URL(withAppBasePath(returnTo), request.url));
     }
-    if (subscriptionAllowsAccess(currentRow)) {
+    if (paidSubscriptionIsActive(currentRow)) {
       return NextResponse.redirect(new URL(withAppBasePath(returnTo), request.url));
     }
 

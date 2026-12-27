@@ -22,7 +22,7 @@ import { PriceLandscape } from "@/components/landing/PriceLandscape";
 import { ScrubChart } from "@/components/landing/ScrubChart";
 import { SIM_RULES, SIM_SPY, dateBetween, percent } from "@/components/landing/sampleData";
 import { withAppBasePath } from "@/lib/base-path";
-import { APP_MANAGED_TRIAL_PERIOD } from "@/lib/trial-config";
+import { FREE_TRACKED_STOCK_LIMIT, PREMIUM_TRACKED_STOCK_LIMIT } from "@/lib/subscription-limits";
 
 const simDay = dateBetween(Date.UTC(2024, 0, 2), Date.UTC(2025, 11, 31));
 
@@ -177,7 +177,7 @@ function Hero({ hasSession }: { hasSession: boolean }) {
           </p>
           <div className="lp-actions">
             <Cta href={hasSession ? "/dashboard" : "/signup"} big>
-              {hasSession ? "Open dashboard" : `Start free for ${APP_MANAGED_TRIAL_PERIOD}`}
+              {hasSession ? "Open dashboard" : "Start free"}
             </Cta>
             <a href="#how" className="lp-ghost">
               See how it decides
@@ -274,13 +274,22 @@ function Pricing({ hasSession }: { hasSession: boolean }) {
       </div>
       <div className="lp-wrap">
         <div>
-          <h2>Free for {APP_MANAGED_TRIAL_PERIOD}</h2>
-          <p>Every feature, no card. Decide after you’ve seen it work on your own portfolio.</p>
+          <h2>Free to use</h2>
+          <p>
+            Follow up to {FREE_TRACKED_STOCK_LIMIT} companies with no card. Subscribe to follow {PREMIUM_TRACKED_STOCK_LIMIT} and
+            add Lab replays, AI news scores and the market outlook.
+          </p>
           <Cta href={hasSession ? "/dashboard" : "/signup"} big>
             {hasSession ? "Open dashboard" : "Start free"}
           </Cta>
         </div>
         <dl className="lp-panel">
+          <div>
+            <dt>
+              Free <small>No card</small>
+            </dt>
+            <dd>$0</dd>
+          </div>
           <div>
             <dt>
               Yearly <small data-tone="market">Saves 27%</small>
