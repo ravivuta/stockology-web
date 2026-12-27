@@ -8,8 +8,8 @@ import type { BuyRange } from "./watchlistRows";
 /** Every row shares these two lines, so the whole column reads as one chart. */
 const SCALE_LEFT = 8;
 const SCALE_RIGHT = 92;
-const MIN_BAND = 28;
-const MAX_BAND = 72;
+const MIN_BAND = 34;
+const MAX_BAND = 74;
 const MAX_SPREAD_FOR_WIDTH = 1.2; // 120% from buy to target
 
 export function ScaleHeader({ children }: { children: React.ReactNode }) {
@@ -55,7 +55,8 @@ function currentTonePosition(range: BuyRange): { x: number; state: "below" | "in
 export function BuyScale({ range, order, tall }: { range: BuyRange | null; order: number; tall?: boolean }) {
   const reduce = useReducedMotion();
   const move = { duration: reduce ? 0 : 0.7, delay: reduce ? 0 : Math.min(order, 14) * 0.028, ease: [0.22, 1, 0.36, 1] as const };
-  const line = tall ? "top-2 bottom-2" : "inset-y-1";
+  const bandTop = tall ? "top-1/2 -translate-y-1/2" : "top-1/2 -translate-y-1/2";
+  const bandHeight = tall ? "h-[3px]" : "h-[3px]";
   const spoken = !range
     ? "No buy price yet"
     : `${formatWholePercent(Math.abs(range.overBuyPct))} ${range.overBuyPct <= 0 ? "under" : "over"} the ${formatCurrency(range.buy)} buy price. ${
@@ -67,9 +68,9 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
     return (
       <div className={cn("relative w-full text-xs", "h-[52px]")} title={spoken}>
         <span className="sr-only">{spoken}</span>
-        <span className={cn("absolute left-0 bg-primary/[0.10]", line)} style={{ width: `${SCALE_LEFT}%` }} />
-        <span className={cn("absolute rounded-full border border-border-subtle bg-foreground/5", line)} style={{ left: `${SCALE_LEFT}%`, width: "34%" }} />
-        <span className={cn("absolute w-px bg-primary", line)} style={{ left: `${SCALE_LEFT}%` }} />
+        <span className={cn("absolute left-0 bg-primary/20", bandTop, bandHeight)} style={{ width: `${SCALE_LEFT}%` }} />
+        <span className={cn("absolute rounded-full bg-foreground/25", bandTop, bandHeight)} style={{ left: `${SCALE_LEFT}%`, width: "34%" }} />
+        <span className="absolute -translate-x-1/2 text-[9px] text-primary/90" style={{ left: `${SCALE_LEFT}%`, top: "66%" }}>B</span>
         <span className="absolute top-1/2 ml-2.5 -translate-y-1/2 text-subtle" style={{ left: `${SCALE_LEFT}%` }}>
           No target
         </span>
@@ -90,22 +91,22 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
       <span className="sr-only">{spoken}</span>
 
       {/* Below-buy zone */}
-      <span className={cn("absolute left-0 bg-primary/[0.10]", line)} style={{ width: `${buyX}%` }} />
+      <span className={cn("absolute left-0 bg-primary/20", bandTop, bandHeight)} style={{ width: `${buyX}%` }} />
 
       {/* Target-above zone (only when target exists) */}
-      {targetX != null ? <span className={cn("absolute right-0 bg-red-500/14 dark:bg-red-400/16", line)} style={{ left: `${targetX}%` }} /> : null}
+      {targetX != null ? <span className={cn("absolute right-0 bg-red-500/22 dark:bg-red-400/22", bandTop, bandHeight)} style={{ left: `${targetX}%` }} /> : null}
 
       {/* Buy→Target band */}
       {targetX != null ? (
-        <span className={cn("absolute rounded-full border border-border-subtle bg-foreground/5", line)} style={{ left: `${buyX}%`, width: `${targetX - buyX}%` }} />
+        <span className={cn("absolute rounded-full bg-foreground/25", bandTop, bandHeight)} style={{ left: `${buyX}%`, width: `${targetX - buyX}%` }} />
       ) : (
-        <span className={cn("absolute rounded-full border border-border-subtle bg-foreground/5", line)} style={{ left: `${buyX}%`, width: "34%" }} />
+        <span className={cn("absolute rounded-full bg-foreground/25", bandTop, bandHeight)} style={{ left: `${buyX}%`, width: "34%" }} />
       )}
 
       {/* Buy marker */}
-      <span className={cn("absolute w-px bg-primary", line)} style={{ left: `${buyX}%` }} />
+      <span className="absolute h-[8px] w-px -translate-x-1/2 bg-primary/90" style={{ left: `${buyX}%`, top: "calc(50% - 4px)" }} />
       {tall ? (
-        <span className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-primary/90" style={{ left: `${buyX}%` }}>
+        <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-primary/90" style={{ left: `${buyX}%`, top: "66%" }}>
           B
         </span>
       ) : null}
@@ -113,9 +114,9 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
       {/* Target marker */}
       {targetX != null ? (
         <>
-          <span className={cn("absolute w-px bg-red-500/80 dark:bg-red-400/85", line)} style={{ left: `${targetX}%` }} />
+          <span className="absolute h-[8px] w-px -translate-x-1/2 bg-red-500/90 dark:bg-red-400/90" style={{ left: `${targetX}%`, top: "calc(50% - 4px)" }} />
           {tall ? (
-            <span className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-loss/90" style={{ left: `${targetX}%` }}>
+            <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-loss/90" style={{ left: `${targetX}%`, top: "66%" }}>
               T
             </span>
           ) : null}
@@ -124,10 +125,10 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
 
       {/* Current marker and label */}
       <motion.span className="pointer-events-none absolute inset-0" initial={{ x: `${buyX}%` }} animate={{ x: `${nowX}%` }} transition={move}>
-        <span className={cn("absolute -left-[5px] top-1/2 -mt-[5px] h-2.5 w-2.5 rounded-full", state === "below" ? "bg-primary" : state === "above" ? "bg-red-500 dark:bg-red-400" : "bg-foreground")} />
+        <span className={cn("absolute -left-[4px] top-1/2 -mt-[4px] h-2 w-2 rounded-full ring-1 ring-background", state === "below" ? "bg-primary" : state === "above" ? "bg-red-500 dark:bg-red-400" : "bg-foreground")} />
         <span
           className={cn(
-            "absolute top-1/2 -translate-y-1/2 whitespace-nowrap bg-background px-1 group-hover:bg-row-hover",
+            "absolute -top-1 whitespace-nowrap bg-background px-1 text-[9px] group-hover:bg-row-hover",
             nowX > 66 ? "-ml-2.5 -translate-x-full" : "ml-2.5",
             stateClass
           )}
