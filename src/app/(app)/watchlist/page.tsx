@@ -152,8 +152,8 @@ export default function WatchlistPage() {
   const [csvOpen, setCsvOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [view, setView] = useState<WatchView>("range");
-  const [sort, setSort] = useState<SortKey>("buy");
-  const [sortDirection, setSortDirection] = useState<SortDirection>(SORTS.buy.first);
+  const [sort, setSort] = useState<SortKey>("score");
+  const [sortDirection, setSortDirection] = useState<SortDirection>(SORTS.score.first);
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [heartTarget, setHeartTarget] = useState<WatchRow | null>(null);
@@ -461,7 +461,7 @@ export default function WatchlistPage() {
                 setSort(next);
                 setSortDirection(SORTS[next].first);
               }}
-              options={(Object.keys(SORTS) as SortKey[]).map((key) => [key, SORTS[key].label] as const)}
+              options={(Object.keys(SORTS) as SortKey[]).filter((key) => key !== "buy").map((key) => [key, SORTS[key].label] as const)}
               className="-ml-3.5 [&>select]:text-base [&>select]:font-semibold [&>select]:text-foreground"
             />
             <IconButton
