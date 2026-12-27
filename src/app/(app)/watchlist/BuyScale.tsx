@@ -62,9 +62,23 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
         range.target ? `Target ${formatCurrency(range.target)}.` : "No target yet."
       }`;
 
-  if (!range && !tall) return <span className="flex h-7 items-center text-xs text-subtle">{spoken}</span>;
+  if (!range) {
+    if (!tall) return <span className="flex h-7 items-center text-xs text-subtle">{spoken}</span>;
+    return (
+      <div className={cn("relative w-full text-xs", "h-[52px]")} title={spoken}>
+        <span className="sr-only">{spoken}</span>
+        <span className={cn("absolute left-0 bg-primary/[0.10]", line)} style={{ width: `${SCALE_LEFT}%` }} />
+        <span className={cn("absolute rounded-full border border-border-subtle bg-foreground/5", line)} style={{ left: `${SCALE_LEFT}%`, width: "34%" }} />
+        <span className={cn("absolute w-px bg-primary", line)} style={{ left: `${SCALE_LEFT}%` }} />
+        <span className="absolute left-1 top-0 text-[10px] text-primary/90">Buy zone</span>
+        <span className="absolute top-1/2 ml-2.5 -translate-y-1/2 text-subtle" style={{ left: `${SCALE_LEFT}%` }}>
+          no target
+        </span>
+      </div>
+    );
+  }
 
-  const spread = range && range.target != null && range.target > range.buy ? (range.target - range.buy) / range.buy : null;
+  const spread = range.target != null && range.target > range.buy ? (range.target - range.buy) / range.buy : null;
   const spreadNormalized = spread != null ? clamp(spread, 0, MAX_SPREAD_FOR_WIDTH) / MAX_SPREAD_FOR_WIDTH : 0;
   const bandWidth = MIN_BAND + (MAX_BAND - MIN_BAND) * spreadNormalized;
   const buyX = SCALE_LEFT;
