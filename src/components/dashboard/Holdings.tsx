@@ -18,6 +18,7 @@ import { HeatMap } from "@/components/dashboard/HeatMap";
 import { moveOf, startMove } from "@/components/dashboard/moves";
 
 type View = "all" | "actionable" | "shortlisted" | "heat";
+type SortColumn = "company" | "price" | "today" | "year" | "value" | "gain" | "score" | "upside" | "nextStep";
 const FIRST = 15;
 
 /** About 50 points of the last trading year per symbol, for the small lines. */
@@ -62,6 +63,35 @@ function upsideTextClass(upside: number | null | undefined): string {
 
 const TH = "whitespace-nowrap pb-2.5 pl-4 pr-0 text-right font-normal lg:pl-7";
 const TD = "whitespace-nowrap pl-4 pr-0 text-right lg:pl-7";
+
+function moveSortRank(stock: StockHolding): number {
+  const action = (stock.recommendation?.action ?? "").trim().toUpperCase();
+  switch (action) {
+    case "SELL":
+      return 4;
+    case "REDUCE":
+      return 3;
+    case "ADD":
+      return 2;
+    case "BUY":
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+function yearChangePercent(line: number[] | undefined): number {
+  if (!line || line.length < 2) return Number.NEGATIVE_INFINITY;
+  const start = line[0] ?? 0;
+  const end = line[line.length - 1] ?? 0;
+  if (!(start > 0) || !Number.isFinite(end)) return Number.NEGATIVE_INFINITY;
+  return ((end - start) / start) * 100;
+}
+
+function compareNumbers(a: number, b: number, direction: "asc" | "desc"): number {
+  if (a === b) return 0;
+  return direction === "asc" ? (a < b ? -1 : 1) : a > b ? -1 : 1;
+}
 
 function Row({ stock, line, ticker, i }: { stock: StockHolding; line: number[] | undefined; ticker: string; i: number }) {
   const { money } = useMoney();
@@ -119,15 +149,85 @@ function Row({ stock, line, ticker, i }: { stock: StockHolding; line: number[] |
 export function Holdings({ held }: { held: StockHolding[] }) {
   const [view, setView] = useState<View>("all");
   const [all, setAll] = useState(false);
+  const [sortColumn, setSortColumn] = useState<SortColumn>("value");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const { isShortlisted, tickerClass } = useShortlist();
   const lines = useYearLines(useMemo(() => held.map((s) => s.symbol).sort().join(","), [held]));
-  const rows = useMemo(
+  const filteredRows = useMemo(
     () =>
       held
-        .filter((s) => (view === "actionable" ? moveOf(s) : view === "shortlisted" ? isShortlisted(s) : true))
-        .sort((a, b) => b.quantity * (b.lastPrice ?? 0) - a.quantity * (a.lastPrice ?? 0)),
+        .filter((s) => (view === "actionable" ? moveOf(s) : view === "shortlisted" ? isShortlisted(s) : true)),
     [held, view, isShortlisted]
   );
+  const rows = useMemo(() => {
+    const sorted = [...filteredRows];
+    sorted.sort((a, b) => {
+      if (sortColumn === "score" && (a.isETF === true) !== (b.isETF === true)) {
+        return a.isETF === true ? -1 : 1;
+      }
+
+      let cmp = 0;
+      switch (sortColumn) {
+        case "company":
+          cmp = a.symbol.localeCompare(b.symbol);
+          break;
+        case "price":
+          cmp = compareNumbers(a.lastPrice ?? 0, b.lastPrice ?? 0, sortDirection);
+          break;
+        case "today":
+          cmp = compareNumbers(a.dailyChangePercent ?? Number.NEGATIVE_INFINITY, b.dailyChangePercent ?? Number.NEGATIVE_INFINITY, sortDirection);
+          break;
+        case "year":
+          cmp = compareNumbers(yearChangePercent(lines[a.symbol]), yearChangePercent(lines[b.symbol]), sortDirection);
+          break;
+        case "value":
+          cmp = compareNumbers(a.quantity * (a.lastPrice ?? 0), b.quantity * (b.lastPrice ?? 0), sortDirection);
+          break;
+        case "gain":
+          cmp = compareNumbers((a.lastPrice ?? 0) - a.averageCost, (b.lastPrice ?? 0) - b.averageCost, sortDirection);
+          break;
+        case "score":
+          cmp = compareNumbers(a.score ?? Number.NEGATIVE_INFINITY, b.score ?? Number.NEGATIVE_INFINITY, sortDirection);
+          break;
+        case "upside":
+          cmp = compareNumbers(
+            analystTargetUpsidePct(a.lastPrice, selectedAnalystTarget(a).value) ?? Number.NEGATIVE_INFINITY,
+            analystTargetUpsidePct(b.lastPrice, selectedAnalystTarget(b).value) ?? Number.NEGATIVE_INFINITY,
+            sortDirection
+          );
+          break;
+        case "nextStep":
+          cmp = compareNumbers(moveSortRank(a), moveSortRank(b), sortDirection);
+          break;
+      }
+      if (cmp !== 0) return cmp;
+      return a.symbol.localeCompare(b.symbol);
+    });
+    return sorted;
+  }, [filteredRows, lines, sortColumn, sortDirection]);
+
+  function toggleSort(next: SortColumn) {
+    if (sortColumn === next) {
+      setSortDirection((dir) => (dir === "desc" ? "asc" : "desc"));
+      return;
+    }
+    setSortColumn(next);
+    setSortDirection(next === "company" ? "asc" : "desc");
+  }
+
+  function SortHeader({ label, column, className }: { label: string; column: SortColumn; className?: string }) {
+    const active = sortColumn === column;
+    return (
+      <th scope="col" className={className}>
+        <button type="button" onClick={() => toggleSort(column)} className="inline-flex min-h-9 items-center gap-1 hover:text-foreground">
+          <span>{label}</span>
+          <span aria-hidden className={cn("text-[10px]", !active && "opacity-50")}>
+            {active ? (sortDirection === "asc" ? "▲" : "▼") : "↕"}
+          </span>
+        </button>
+      </th>
+    );
+  }
 
   if (held.length === 0) {
     return (
@@ -178,33 +278,15 @@ export function Holdings({ held }: { held: StockHolding[] }) {
           <table className="w-full text-[15px]">
             <thead>
               <tr className="border-b border-border text-xs text-subtle">
-                <th scope="col" className="pb-2.5 pl-0 text-left font-normal">
-                  Company
-                </th>
-                <th scope="col" className={cn(TH, "max-sm:hidden")}>
-                  Price
-                </th>
-                <th scope="col" className={cn(TH, "max-sm:hidden")}>
-                  Today
-                </th>
-                <th scope="col" className={cn(TH, "max-xl:hidden")}>
-                  1 year
-                </th>
-                <th scope="col" className={TH}>
-                  Value
-                </th>
-                <th scope="col" className={cn(TH, "max-sm:hidden")}>
-                  Gain
-                </th>
-                <th scope="col" className={cn(TH, "max-lg:hidden")}>
-                  Score
-                </th>
-                <th scope="col" className={cn(TH, "max-lg:hidden")}>
-                  To target
-                </th>
-                <th scope="col" className={TH}>
-                  Next step
-                </th>
+                <SortHeader label="Company" column="company" className="pb-2.5 pl-0 text-left font-normal" />
+                <SortHeader label="Price" column="price" className={cn(TH, "max-sm:hidden")} />
+                <SortHeader label="Today" column="today" className={cn(TH, "max-sm:hidden")} />
+                <SortHeader label="1 year" column="year" className={cn(TH, "max-xl:hidden")} />
+                <SortHeader label="Value" column="value" className={TH} />
+                <SortHeader label="Gain" column="gain" className={cn(TH, "max-sm:hidden")} />
+                <SortHeader label="Score" column="score" className={cn(TH, "max-lg:hidden")} />
+                <SortHeader label="To target" column="upside" className={cn(TH, "max-lg:hidden")} />
+                <SortHeader label="Next step" column="nextStep" className={TH} />
               </tr>
             </thead>
             <tbody>

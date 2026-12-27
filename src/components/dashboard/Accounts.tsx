@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { Change, SectionTitle } from "@/components/ui/kit";
 import { gainPct, share, useMoney } from "@/components/dashboard/amounts";
 import { MixBar, segmentsOf } from "@/components/dashboard/MixBar";
 import type { AccountRow } from "@/components/dashboard/usePortfolioSummary";
+import { ALL_ACCOUNTS } from "@/components/portfolio/PortfolioSummary";
 
 export function Accounts({ rows, total }: { rows: AccountRow[]; total: number }) {
   const { shown, money, signedMoney } = useMoney();
@@ -48,6 +50,8 @@ export function Accounts({ rows, total }: { rows: AccountRow[]; total: number })
       cash: cell(r.cash, sum),
     };
   });
+  const portfolioUrlForAccount = (account: string) =>
+    account === "Other" ? "/portfolio" : `/portfolio?account=${encodeURIComponent(account === "All accounts" ? ALL_ACCOUNTS : account)}`;
 
   return (
     <section>
@@ -66,7 +70,9 @@ export function Accounts({ rows, total }: { rows: AccountRow[]; total: number })
           {cells.map((c) => (
             <tr key={c.r.account} className="h-16 border-b border-border-subtle last:border-0">
               <th scope="row" className="max-w-[12rem] truncate pl-0 pr-6 text-left font-medium" title={c.r.account}>
-                {c.r.account}
+                <Link href={portfolioUrlForAccount(c.r.account)} className="hover:text-foreground text-subtle">
+                  {c.r.account}
+                </Link>
               </th>
               <td className="w-[30%] pl-0 pr-4">{c.bar}</td>
               <td className="pl-4 pr-0 text-right">{c.total}</td>
@@ -83,7 +89,12 @@ export function Accounts({ rows, total }: { rows: AccountRow[]; total: number })
         {cells.map((c) => (
           <li key={c.r.account} className="border-b border-border-subtle py-4 last:border-0">
             <div className="mb-3 flex items-start justify-between gap-4 text-[15px]">
-              <h3 className="min-w-0 truncate font-medium">{c.r.account}</h3>
+              <div className="min-w-0">
+                <h3 className="truncate font-medium">{c.r.account}</h3>
+                <Link href={portfolioUrlForAccount(c.r.account)} className="text-sm text-subtle hover:text-foreground">
+                  Open in portfolio
+                </Link>
+              </div>
               <div className="text-right">{c.total}</div>
             </div>
             {c.bar}

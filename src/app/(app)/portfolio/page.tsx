@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { PortfolioSimulateLink } from "@/components/nav/PortfolioSimulateLink";
 import { AddAssetButton } from "@/components/portfolio/AddAssetForm";
@@ -55,6 +56,7 @@ function isActionable(action: string | undefined): boolean {
 }
 
 export default function PortfolioPage() {
+  const searchParams = useSearchParams();
   const stocks = usePortfolioStore((s) => s.stocks);
   const portfolioSize = usePortfolioStore((s) => s.portfolioSize);
   const limitWatchlistSize = usePortfolioStore((s) => s.limitWatchlistSize);
@@ -159,6 +161,14 @@ export default function PortfolioPage() {
   useEffect(() => {
     if (selectedAccount !== ALL_ACCOUNTS && !accountOptions.includes(selectedAccount)) setSelectedAccount(ALL_ACCOUNTS);
   }, [accountOptions, selectedAccount]);
+
+  useEffect(() => {
+    const requestedAccount = searchParams.get("account");
+    if (!requestedAccount || selectedAccount !== ALL_ACCOUNTS) return;
+    if (requestedAccount === ALL_ACCOUNTS) return;
+    const match = accountOptions.find((name) => accountKey(name) === accountKey(requestedAccount));
+    if (match) setSelectedAccount(match);
+  }, [accountOptions, searchParams, selectedAccount]);
 
   /** What the chosen account is made of. */
   const split = useMemo(() => {
