@@ -13,8 +13,8 @@ export type ChartMark = { index: number; label: string; tone?: ChartTone };
 export const CHART_INK: Record<ChartTone, string> = {
   you: "var(--chart-you)",
   market: "var(--chart-market)",
-  price: "var(--theme-foreground)",
-  quiet: "var(--theme-text-secondary)",
+  price: "var(--chart-price, var(--theme-foreground))",
+  quiet: "var(--chart-quiet, var(--theme-text-secondary))",
   loss: "var(--chart-loss)",
   buy: "var(--rec-buy)",
   sell: "var(--rec-sell)",

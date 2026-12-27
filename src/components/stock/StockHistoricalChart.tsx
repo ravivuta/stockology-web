@@ -51,7 +51,12 @@ const RANGE_LABEL: Record<ChartRange, string> = { "1w": "1W", "1mo": "1M", "3mo"
 const MIN_PRICE_SHARE = 0.3;
 
 /** The chart's two accents carry the buy and sell colors here: green zones and dots to buy, red to sell. */
-const SIGNALS = { "--chart-you": "var(--rec-buy)", "--chart-market": "var(--rec-sell)" } as CSSProperties;
+const SIGNALS = {
+  "--chart-you": "var(--rec-buy)",
+  "--chart-market": "var(--rec-sell)",
+  "--chart-price": "var(--stock-chart-price-line)",
+  "--chart-quiet": "var(--stock-chart-sma-line)",
+} as CSSProperties;
 
 type Trade = { index: number; quantity: number; price: number };
 
