@@ -93,7 +93,7 @@ export function MarketPanel() {
           smaPeriod={200}
           overlaySmaPeriods={[50, 200]}
           smaDashed
-          dashedPattern="6 4"
+          dashedPattern="20 14"
           compact
           points={points}
           loading={spyLoading}

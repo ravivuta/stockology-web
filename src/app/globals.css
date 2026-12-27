@@ -27,7 +27,7 @@
   --chart-loss: #a60000;
   --stock-chart-price-line: #007aff;
   --stock-chart-sma-line: #da8800;
-  --home-chart-spy-line: var(--theme-foreground);
+  --home-chart-spy-line: #000000;
   --home-chart-portfolio-line: var(--rec-buy);
   --home-chart-sma50-line: #da8800;
   --home-chart-sma200-line: #3370c2;

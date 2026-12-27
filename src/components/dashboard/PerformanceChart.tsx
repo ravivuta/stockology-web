@@ -135,7 +135,7 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
           formatTick={formatTick}
           formatDate={formatDate}
           levels={percent ? [{ value: 0, label: "", tone: "quiet", dashed: true }] : undefined}
-          dashedPattern="6 4"
+          dashedPattern="20 14"
         />
       )}
 
