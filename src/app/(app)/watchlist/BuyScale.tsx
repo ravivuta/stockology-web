@@ -6,78 +6,122 @@ import { formatCurrency, formatWholePercent } from "@/lib/numberFormat";
 import type { BuyRange } from "./watchlistRows";
 
 /** Every row shares these two lines, so the whole column reads as one chart. */
-const BUY_X = 14;
-const TARGET_X = 78;
+const SCALE_LEFT = 8;
+const SCALE_RIGHT = 92;
+const MIN_BAND = 28;
+const MAX_BAND = 72;
+const MAX_SPREAD_FOR_WIDTH = 1.2; // 120% from buy to target
 
 export function ScaleHeader({ children }: { children: React.ReactNode }) {
   return (
-    <span className="relative block h-11 text-xs font-normal">
-      <span className="absolute top-0 -translate-x-1/2" style={{ left: `${BUY_X}%` }}>
-        {children}
-      </span>
-      <span className="absolute top-0 inline-flex h-11 -translate-x-1/2 items-center text-gold" style={{ left: `${TARGET_X}%` }}>
-        Target
-      </span>
+    <span className="flex h-11 items-center justify-between px-3 text-xs font-normal">
+      <span>{children}</span>
+      <span className="text-subtle">Current / Buy / Target</span>
     </span>
   );
 }
 
-/** The price as a dot between the buy price (lime line) and the target (gold line). */
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n));
+}
+
+function markerLabelClass(color: "green" | "red" | "neutral") {
+  if (color === "green") return "text-primary";
+  if (color === "red") return "text-gold";
+  return "text-subtle";
+}
+
+function currentTonePosition(range: BuyRange): { x: number; state: "below" | "inside" | "above"; currentPrice: number } {
+  const spread = range.target != null && range.target > range.buy ? (range.target - range.buy) / range.buy : null;
+  const spreadNormalized = spread != null ? clamp(spread, 0, MAX_SPREAD_FOR_WIDTH) / MAX_SPREAD_FOR_WIDTH : 0;
+  const bandWidth = MIN_BAND + (MAX_BAND - MIN_BAND) * spreadNormalized;
+  const buyX = SCALE_LEFT;
+  const targetX = clamp(buyX + bandWidth, buyX + MIN_BAND, SCALE_RIGHT);
+  const currentPrice = range.buy * (1 + range.overBuyPct / 100);
+
+  if (spread == null) {
+    const nowX = clamp(buyX + (range.overBuyPct / 100) * 28, SCALE_LEFT - 8, SCALE_RIGHT);
+    return { x: nowX, state: range.overBuyPct <= 0 ? "below" : "above", currentPrice };
+  }
+
+  const at = ((currentPrice - range.buy) / (range.target! - range.buy));
+  const nowX = buyX + at * (targetX - buyX);
+  if (at < 0) return { x: clamp(nowX, SCALE_LEFT - 8, SCALE_RIGHT), state: "below", currentPrice };
+  if (at > 1) return { x: clamp(nowX, SCALE_LEFT, SCALE_RIGHT + 1), state: "above", currentPrice };
+  return { x: clamp(nowX, SCALE_LEFT, SCALE_RIGHT), state: "inside", currentPrice };
+}
+
+/** Per-row buy→target band with current marker and over/under zones. */
 export function BuyScale({ range, order, tall }: { range: BuyRange | null; order: number; tall?: boolean }) {
   const reduce = useReducedMotion();
-  const at = range?.at ?? null;
-  const x = at == null ? null : Math.min(84, Math.max(3, BUY_X + at * (TARGET_X - BUY_X)));
-  const under = range != null && range.overBuyPct <= 0;
-  const past = at != null && at >= 1;
-  const tone = under ? "bg-primary" : past ? "bg-gold" : "bg-foreground";
   const move = { duration: reduce ? 0 : 0.7, delay: reduce ? 0 : Math.min(order, 14) * 0.028, ease: [0.22, 1, 0.36, 1] as const };
-  const line = tall ? "-top-px bottom-0" : "inset-y-1";
+  const line = tall ? "top-2 bottom-2" : "inset-y-1";
   const spoken = !range
     ? "No buy price yet"
-    : `${formatWholePercent(Math.abs(range.overBuyPct))} ${under ? "under" : "over"} the ${formatCurrency(range.buy)} buy price. ${
+    : `${formatWholePercent(Math.abs(range.overBuyPct))} ${range.overBuyPct <= 0 ? "under" : "over"} the ${formatCurrency(range.buy)} buy price. ${
         range.target ? `Target ${formatCurrency(range.target)}.` : "No target yet."
       }`;
 
   if (!range && !tall) return <span className="flex h-7 items-center text-xs text-subtle">{spoken}</span>;
 
+  const spread = range && range.target != null && range.target > range.buy ? (range.target - range.buy) / range.buy : null;
+  const spreadNormalized = spread != null ? clamp(spread, 0, MAX_SPREAD_FOR_WIDTH) / MAX_SPREAD_FOR_WIDTH : 0;
+  const bandWidth = MIN_BAND + (MAX_BAND - MIN_BAND) * spreadNormalized;
+  const buyX = SCALE_LEFT;
+  const targetX = spread != null ? clamp(buyX + bandWidth, buyX + MIN_BAND, SCALE_RIGHT) : null;
+  const { x: nowX, state, currentPrice } = currentTonePosition(range);
+  const stateClass = state === "below" ? markerLabelClass("green") : state === "above" ? markerLabelClass("red") : markerLabelClass("neutral");
+
   return (
     <div className={cn("relative w-full text-xs", tall ? "h-[52px]" : "h-7")} title={spoken}>
       <span className="sr-only">{spoken}</span>
-      <span className={cn("absolute left-0 bg-primary/[0.07]", line)} style={{ width: `${BUY_X}%` }} />
-      <span className={cn("absolute w-px bg-primary", line)} style={{ left: `${BUY_X}%` }} />
-      <span className={cn("absolute w-px bg-gold/70", line)} style={{ left: `${TARGET_X}%` }} />
-      {range == null ? null : x == null ? (
-        <span className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-3.5 text-subtle" style={{ left: `${BUY_X}%` }}>
-          {formatWholePercent(range.overBuyPct, true)}, no target
-        </span>
+
+      {/* Below-buy zone */}
+      <span className={cn("absolute left-0 bg-primary/[0.10]", line)} style={{ width: `${buyX}%` }} />
+
+      {/* Target-above zone (only when target exists) */}
+      {targetX != null ? <span className={cn("absolute right-0 bg-gold/12", line)} style={{ left: `${targetX}%` }} /> : null}
+
+      {/* Buy→Target band */}
+      {targetX != null ? (
+        <span className={cn("absolute rounded-full border border-border-subtle bg-foreground/5", line)} style={{ left: `${buyX}%`, width: `${targetX - buyX}%` }} />
       ) : (
-        <>
-          <motion.span
-            className={cn("absolute top-1/2 -mt-px h-0.5 opacity-30", tone)}
-            style={{ left: `${Math.min(x, BUY_X)}%`, width: `${Math.abs(x - BUY_X)}%`, originX: x < BUY_X ? 1 : 0 }}
-            initial={{ scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            transition={move}
-          />
-          {/* As wide as the scale, so its own percent offset is a position on the scale. */}
-          <motion.span className="pointer-events-none absolute inset-0" initial={{ x: `${BUY_X}%` }} animate={{ x: `${x}%` }} transition={move}>
-            <span className={cn("absolute -left-[5px] top-1/2 -mt-[5px] h-2.5 w-2.5 rounded-full", tone)} />
-            <span
-              className={cn(
-                "absolute top-1/2 -translate-y-1/2 whitespace-nowrap",
-                // Its own background keeps the lines from running through the digits.
-                "bg-background px-1 group-hover:bg-row-hover",
-                at != null && at > 0.6 && !past ? "left-0 -ml-2.5 -translate-x-full" : "ml-2.5",
-                under ? "text-primary" : past ? "text-gold" : "text-subtle"
-              )}
-              // Under the buy price the label sits to the right of the lime line, not on it.
-              style={under ? { left: `${BUY_X - x}%` } : undefined}
-            >
-              {formatWholePercent(range.overBuyPct, true)}
-            </span>
-          </motion.span>
-        </>
+        <span className={cn("absolute rounded-full border border-border-subtle bg-foreground/5", line)} style={{ left: `${buyX}%`, width: "34%" }} />
       )}
+
+      {/* Buy marker */}
+      <span className={cn("absolute w-px bg-primary", line)} style={{ left: `${buyX}%` }} />
+      {tall ? (
+        <span className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-primary" style={{ left: `${buyX}%` }}>
+          Buy {formatCurrency(range.buy)}
+        </span>
+      ) : null}
+
+      {/* Target marker */}
+      {targetX != null ? (
+        <>
+          <span className={cn("absolute w-px bg-gold/80", line)} style={{ left: `${targetX}%` }} />
+          {tall ? (
+            <span className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-gold" style={{ left: `${targetX}%` }}>
+              Target {formatCurrency(range.target)}
+            </span>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Current marker and label */}
+      <motion.span className="pointer-events-none absolute inset-0" initial={{ x: `${buyX}%` }} animate={{ x: `${nowX}%` }} transition={move}>
+        <span className={cn("absolute -left-[5px] top-1/2 -mt-[5px] h-2.5 w-2.5 rounded-full", state === "below" ? "bg-primary" : state === "above" ? "bg-gold" : "bg-foreground")} />
+        <span
+          className={cn(
+            "absolute top-1/2 -translate-y-1/2 whitespace-nowrap bg-background px-1 group-hover:bg-row-hover",
+            nowX > 66 ? "-ml-2.5 -translate-x-full" : "ml-2.5",
+            stateClass
+          )}
+        >
+          {tall ? `Now ${formatCurrency(currentPrice)}` : formatWholePercent(range.overBuyPct, true)}
+        </span>
+      </motion.span>
     </div>
   );
 }
