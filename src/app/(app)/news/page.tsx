@@ -4,19 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { NewsListSkeleton } from "@/components/route-loading/page-skeletons/news";
 import { Button, EmptyState, PageHeader, Segmented } from "@/components/ui/kit";
-import { fixedIncomeTotal } from "@/lib/fixed-income-accounts";
 import {
   fetchNewsFeedFromSupabase,
   filterNewsItems,
   refreshNewsSentimentFromSupabase,
   type NewsFeedItem,
 } from "@/lib/news-feed";
-import { computeLivePortfolioTotal } from "@/lib/portfolio-net-worth-series";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { MarketPanel, SentimentPanel } from "./NewsSide";
-import { NewsStory, STOCK_GRID, STORY_GRID, newsDay, type NewsDay } from "./NewsStory";
+import { NewsStory, STORY_GRID, newsDay, type NewsDay } from "./NewsStory";
 import { useTickerClass } from "@/hooks/useShortlist";
 
 type FeedFilter = "all" | "macro" | "portfolio";
@@ -25,18 +23,12 @@ const DAYS: NewsDay[] = ["Today", "Yesterday", "Earlier"];
 
 export default function NewsPage() {
   const stocks = usePortfolioStore((s) => s.stocks);
-  const cash = usePortfolioStore((s) => s.cashBalance);
-  const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
   const traderModeEnabled = usePortfolioStore((s) => s.traderModeEnabled);
   const useAISentimentForRecommendations = usePortfolioStore((s) => s.useAISentimentForRecommendations);
   // Investor mode / AI-score-off: still show headlines; only hide sentiment chrome.
   const showSentiment = traderModeEnabled === true && useAISentimentForRecommendations === true;
   const tickerClass = useTickerClass();
   const bySymbol = useMemo(() => new Map(stocks.map((s) => [s.symbol.toUpperCase(), s])), [stocks]);
-  const total = useMemo(
-    () => computeLivePortfolioTotal(stocks, cash, fixedIncomeTotal(fixedIncomeByAccount)),
-    [stocks, cash, fixedIncomeByAccount]
-  );
   const symbolsKey = useMemo(() => [...bySymbol.keys()].sort().join(","), [bySymbol]);
 
   const [items, setItems] = useState<NewsFeedItem[]>([]);
@@ -92,12 +84,6 @@ export default function NewsPage() {
   const countLabel = `${filtered.length} ${filtered.length === 1 ? "headline" : "headlines"}${searching ? " found" : ""}`;
 
   const withCount = (label: string, count: number) => (loading || loadError ? label : `${label} ${count}`);
-
-  const shareOf = (symbol: string): number | null => {
-    const s = bySymbol.get(symbol);
-    const value = (s?.quantity ?? 0) * (s?.lastPrice ?? 0);
-    return value > 0 && total > 0 ? (value / total) * 100 : null;
-  };
 
   if (noConfig) {
     return (
@@ -177,7 +163,6 @@ export default function NewsPage() {
             DAYS.map((day) => {
               const rows = filtered.filter((i) => newsDay(i.publishedAt) === day);
               if (rows.length === 0) return null;
-              const first = rows[0] === filtered[0];
               return (
                 <section key={day} className="mb-10">
                   <div className={cn("flex min-h-9 items-center pb-2", STORY_GRID)}>
@@ -185,13 +170,6 @@ export default function NewsPage() {
                       {day}
                       <span className="ml-2.5 text-sm font-normal text-subtle">{rows.length}</span>
                     </h2>
-                    {first && feedFilter !== "macro" ? (
-                      <div className={cn("hidden text-xs text-subtle", STOCK_GRID)} aria-hidden="true">
-                        <span>Stock</span>
-                        <span className="text-right">Price</span>
-                        <span className="text-right">Of portfolio</span>
-                      </div>
-                    ) : null}
                   </div>
                   <ul>
                     {rows.map((item) => (
@@ -201,8 +179,6 @@ export default function NewsPage() {
                         day={day}
                         lead={item === filtered[0] && !searching}
                         index={filtered.indexOf(item)}
-                        stock={bySymbol.get(item.symbol)}
-                        share={shareOf(item.symbol)}
                         tickerClass={tickerClass(item.symbol)}
                         showSentiment={showSentiment}
                       />
