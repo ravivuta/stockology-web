@@ -16,7 +16,7 @@ import {
 } from "@/lib/theme-mode";
 
 /**
- * Marketing `/` stays light; `/login` and `/signup` stay dark.
+ * Marketing `/`, `/login` and `/signup` stay dark.
  * Those routes use forcedTheme so they do not overwrite the saved Auto/Light/Dark choice.
  * Auto is light from 7:00 to 19:00 local time and dark at night.
  */
@@ -48,7 +48,7 @@ function AutoDaypartSync() {
 function ThemeBridge({ children }: { children: React.ReactNode }) {
   const pathname = normalizeAppPathname(usePathname());
   const forcedTheme =
-    pathname === "/login" || pathname === "/signup" ? "dark" : pathname === "/" ? "light" : undefined;
+    pathname === "/" || pathname === "/login" || pathname === "/signup" ? "dark" : undefined;
 
   useEffect(() => {
     try {
