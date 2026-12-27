@@ -27,7 +27,7 @@ function clamp(n: number, min: number, max: number): number {
 
 function markerLabelClass(color: "green" | "red" | "neutral") {
   if (color === "green") return "text-primary";
-  if (color === "red") return "text-gold";
+  if (color === "red") return "text-loss";
   return "text-subtle";
 }
 
@@ -80,7 +80,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
       <span className={cn("absolute left-0 bg-primary/[0.10]", line)} style={{ width: `${buyX}%` }} />
 
       {/* Target-above zone (only when target exists) */}
-      {targetX != null ? <span className={cn("absolute right-0 bg-gold/12", line)} style={{ left: `${targetX}%` }} /> : null}
+      {targetX != null ? <span className={cn("absolute right-0 bg-red-500/14 dark:bg-red-400/16", line)} style={{ left: `${targetX}%` }} /> : null}
 
       {/* Buy→Target band */}
       {targetX != null ? (
@@ -100,9 +100,9 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
       {/* Target marker */}
       {targetX != null ? (
         <>
-          <span className={cn("absolute w-px bg-gold/80", line)} style={{ left: `${targetX}%` }} />
+          <span className={cn("absolute w-px bg-red-500/80 dark:bg-red-400/85", line)} style={{ left: `${targetX}%` }} />
           {tall ? (
-            <span className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-gold" style={{ left: `${targetX}%` }}>
+            <span className="absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-loss" style={{ left: `${targetX}%` }}>
               Target {formatCurrency(range.target)}
             </span>
           ) : null}
@@ -111,7 +111,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
 
       {/* Current marker and label */}
       <motion.span className="pointer-events-none absolute inset-0" initial={{ x: `${buyX}%` }} animate={{ x: `${nowX}%` }} transition={move}>
-        <span className={cn("absolute -left-[5px] top-1/2 -mt-[5px] h-2.5 w-2.5 rounded-full", state === "below" ? "bg-primary" : state === "above" ? "bg-gold" : "bg-foreground")} />
+        <span className={cn("absolute -left-[5px] top-1/2 -mt-[5px] h-2.5 w-2.5 rounded-full", state === "below" ? "bg-primary" : state === "above" ? "bg-red-500 dark:bg-red-400" : "bg-foreground")} />
         <span
           className={cn(
             "absolute top-1/2 -translate-y-1/2 whitespace-nowrap bg-background px-1 group-hover:bg-row-hover",
@@ -122,6 +122,13 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
           {tall ? `Now ${formatCurrency(currentPrice)}` : formatWholePercent(range.overBuyPct, true)}
         </span>
       </motion.span>
+
+      {tall ? (
+        <>
+          <span className="absolute left-1 top-0 text-[10px] text-primary/90">Buy zone</span>
+          {targetX != null ? <span className="absolute right-1 top-0 text-[10px] text-loss/90">Sell zone</span> : null}
+        </>
+      ) : null}
     </div>
   );
 }
