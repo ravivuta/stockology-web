@@ -13,7 +13,7 @@ const describe = (row: HoldingBar) =>
 
 const PLOT = 250;
 
-/** What was paid, with the gain stacked on top. A loss leaves a dashed gap where the money was. */
+/** What was paid, with gain/loss stacked on top. */
 export function PaidAndGainedBars({
   rows,
   scale,
@@ -43,10 +43,7 @@ export function PaidAndGainedBars({
               >
                 <span className={cn("block whitespace-nowrap pb-2 text-xs", gain ? "text-primary" : "text-loss")}>{signedWhole(row.pnl)}</span>
                 <span className="grow-y block" style={{ "--i": i } as React.CSSProperties}>
-                  <span
-                    className={cn("block rounded-t", gain ? "bg-[var(--chart-you)]" : "border border-b-0 border-dashed border-loss")}
-                    style={{ height: change }}
-                  />
+                  <span className={cn("block rounded-t", gain ? "bg-[var(--chart-you)]" : "bg-[var(--chart-loss)]")} style={{ height: change }} />
                   <span
                     className="mt-0.5 block bg-[var(--chart-paid)] transition-colors group-hover:bg-[color-mix(in_srgb,var(--chart-paid)_80%,var(--theme-foreground))]"
                     style={{ height: kept }}
@@ -62,7 +59,7 @@ export function PaidAndGainedBars({
       <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs text-subtle" aria-label="Key">
         <Key swatch="bg-[var(--chart-paid)]">What you paid</Key>
         <Key swatch="bg-[var(--chart-you)]">Gained</Key>
-        <Key swatch="border border-dashed border-loss">Lost</Key>
+        <Key swatch="bg-[var(--chart-loss)]">Lost</Key>
       </ul>
     </div>
   );
