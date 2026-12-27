@@ -167,6 +167,7 @@ function LotForm({ symbol, lot, onDone }: { symbol: string; lot: TradeLot; onDon
   const [date, setDate] = useState(Number.isFinite(parsedDate) ? new Date(parsedDate).toISOString().slice(0, 10) : "");
   const [quantity, setQuantity] = useState(String(Number(lot.quantity.toFixed(8))));
   const [price, setPrice] = useState(String(Number(lot.costBasis.toFixed(4))));
+  const [account, setAccount] = useState(lot.account?.trim() || "");
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const nextQuantity = parse(quantity);
@@ -178,11 +179,12 @@ function LotForm({ symbol, lot, onDone }: { symbol: string; lot: TradeLot; onDon
   function save(e: FormEvent) {
     e.preventDefault();
     if (!valid) return setError("Enter a valid quantity, price, and date.");
+    if (!account.trim()) return setError("Account is required.");
     editOpenLot(symbol, lot.id, {
       purchaseDate: date,
       quantity: nextQuantity,
       costBasis: nextPrice,
-      account: lot.account?.trim() || "",
+      account: account.trim(),
       isRetirementAccount: lot.isRetirementAccount ?? null,
     });
     void flushCurrentPortfolioSnapshotNow(true);
@@ -195,10 +197,10 @@ function LotForm({ symbol, lot, onDone }: { symbol: string; lot: TradeLot; onDon
         <Field label="Shares" inputMode="decimal" autoComplete="off" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
         <Field label="Price per share" inputMode="decimal" autoComplete="off" value={price} onChange={(e) => setPrice(e.target.value)} />
         <Field label="Date bought" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="col-span-2" />
+        <Field label="Account" autoComplete="off" value={account} onChange={(e) => setAccount(e.target.value)} className="col-span-2" />
       </div>
       <dl className="mt-5 border-t border-border text-[15px]">
         {[
-          ["Account", lot.account?.trim() || "No account"],
           ["Account type", lot.isRetirementAccount == null ? "Not set" : lot.isRetirementAccount ? "Retirement" : "Taxable"],
           ["Total paid", total != null ? money(total) : "–"],
         ].map(([label, value]) => (

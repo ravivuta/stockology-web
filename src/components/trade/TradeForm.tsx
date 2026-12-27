@@ -178,6 +178,7 @@ function TradeDetails({
       store.recordTrade(symbol, "BUY", enteredQty, enteredPrice, date, { account: account || undefined, isRetirementAccount: retirement });
     } else {
       if (!sellAccount) return setError(sellable.length === 0 ? `You have no ${symbol} shares to sell.` : "Choose the account to sell from.");
+      if (!sellAccount.name.trim()) return setError("Choose the account to sell from.");
       if (tooMany) return setError(tooManyText);
       account = sellAccount.name;
       if (lot) {

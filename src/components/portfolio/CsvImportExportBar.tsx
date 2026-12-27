@@ -450,6 +450,15 @@ export function CsvImportExportBar({
             ...adj,
             account: defaultAccountName || adj.account?.trim(),
           }));
+    if (importMode === "portfolio") {
+      const missingAccount =
+        normalizedWithDefaults.some((row) => row.qty > 0 && !row.account?.trim()) ||
+        tradesWithDefaults.some((trade) => !trade.account?.trim()) ||
+        cashWithDefaults.some((adj) => Math.abs(adj.amount) > 1e-6 && !adj.account?.trim());
+      if (missingAccount) {
+        throw new Error("Account is required for every holding, trade, and cash row.");
+      }
+    }
     const outcome = importCsvRows(
       importMode === "watchlist" ? importRows : normalizedWithDefaults,
       importMode,

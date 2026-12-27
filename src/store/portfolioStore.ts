@@ -11,6 +11,7 @@ import { loadHistoricalPayloadForSymbol } from "@/lib/historical-price-client";
 import {
   CASH_SYMBOL,
   DEFAULT_ACCOUNT,
+  hasExplicitAccount,
   applyCashDelta,
   cashEquivalentShareOfInvestedPct,
   isSplitNeutralHoldingChange,
@@ -69,6 +70,7 @@ export type TradeJournalEntry = {
   lastPriceBefore: number;
   /** Open lot id added on BUY (remove on undo). */
   lotId?: string;
+  account?: string;
   /** False when rebuilt from tax lots (cloud sync); undo is not supported for that row. */
   undoable?: boolean;
 };
@@ -181,7 +183,7 @@ type State = {
   lastRefreshAt: string | null;
   lastLocalMutationAt: string | null;
   clearCachesOnReset: () => void;
-  setCash: (n: number) => void;
+  setCash: (n: number, account: string) => void;
   applyCashLotsEdit: (amountsByAccount: Record<string, number>) => { previousCash: number; nextCash: number; markedPending: boolean };
   applyFixedIncomeLotsEdit: (amountsByAccount: Record<string, number>, options?: { adjustCash?: boolean }) => {
     previousFixedIncome: number;
@@ -758,7 +760,7 @@ function cashDeltasFromDetectedQtyChanges(
   for (const key of keys) {
     const before = pre.get(key);
     const after = post.get(key);
-    const name = before?.name ?? after?.name ?? DEFAULT_ACCOUNT;
+    const name = before?.name ?? after?.name ?? "";
     const symbol = (key.split("|")[1] ?? "").toUpperCase();
     const preQty = before?.qty ?? 0;
     const postQty = after?.qty ?? 0;
@@ -890,7 +892,7 @@ function accountForImportedSell(
       });
     if (ranked[0]) return ranked[0].name;
   }
-  return DEFAULT_ACCOUNT;
+  return "";
 }
 
 function summarizeOpenLots(openLots: TradeLot[]) {
@@ -1457,10 +1459,11 @@ export const usePortfolioStore = create<State>()(
           localStorage.removeItem("stocks-pm-portfolio");
         }
       },
-      setCash: (n) =>
+      setCash: (n, account) =>
         set((st) => {
+          if (!hasExplicitAccount(account)) return {};
           const mutationAt = new Date().toISOString();
-          const lots = replaceCashLots(migrateCashLots(st.lotsBySymbol, st.cashBalance), { [DEFAULT_ACCOUNT]: n });
+          const lots = replaceCashLots(migrateCashLots(st.lotsBySymbol, st.cashBalance), { [account.trim()]: n });
           const nextCash = cashLotQuantity(lots[CASH_SYMBOL]);
           const recalcCtx: RecalcContext = {
             etfProfitTarget: st.etfProfitTarget,
@@ -1507,6 +1510,12 @@ export const usePortfolioStore = create<State>()(
         set((st) => {
           const mutationAt = new Date().toISOString();
           previousCash = st.cashBalance;
+          const incomingTotal = Object.values(amountsByAccount).reduce((sum, amount) => sum + Math.max(0, Number(amount) || 0), 0);
+          const hasCashLots = (st.lotsBySymbol[CASH_SYMBOL]?.open ?? []).some((lot) => Math.abs(Number(lot.quantity) || 0) > 0.005);
+          if (!hasCashLots && st.cashBalance > 0.005 && incomingTotal <= 0.005) {
+            nextCash = st.cashBalance;
+            return {};
+          }
           const lots = replaceCashLots(migrateCashLots(st.lotsBySymbol, st.cashBalance), amountsByAccount);
           nextCash = cashLotQuantity(lots[CASH_SYMBOL]);
           const recalcCtx: RecalcContext = {
@@ -1771,9 +1780,8 @@ export const usePortfolioStore = create<State>()(
 
           const knownAccounts = knownPortfolioAccountNames(st.lotsBySymbol, st.fixedIncomeByAccount);
           const nextAccountRaw = updates.account?.trim() || "";
-          const nextAccount = nextAccountRaw
-            ? canonicalAccount(nextAccountRaw, knownAccounts)
-            : "";
+          if (!hasExplicitAccount(nextAccountRaw)) return {};
+          const nextAccount = canonicalAccount(nextAccountRaw, knownAccounts);
           const openLots = bundle.open.map((lot) =>
             lot.id === lotId
               ? {
@@ -1920,6 +1928,7 @@ export const usePortfolioStore = create<State>()(
         }),
       recordTrade: (symbol, side, qty, price, date, options) => {
         if (qty <= 0 || !Number.isFinite(price)) return;
+        if (!hasExplicitAccount(options?.account)) return;
         const sym = symbol.toUpperCase();
         set((st) => {
           const mutationAt = new Date().toISOString();
@@ -2003,7 +2012,7 @@ export const usePortfolioStore = create<State>()(
                 };
               });
             }
-            const entry: TradeJournalEntry = { ...journalBase, side: "BUY", lotId };
+            const entry: TradeJournalEntry = { ...journalBase, side: "BUY", lotId, account: accountName };
             const journal = [...st.tradeJournal, entry].slice(-200);
             const derived = derivePortfolioState(stocks, newCash, ctx, st, { shouldRecalculateLimits: false });
             return {
@@ -2064,7 +2073,7 @@ export const usePortfolioStore = create<State>()(
               averageCost: remainingQty > 0 ? remainingCost / remainingQty : 0,
             };
           });
-          const entry: TradeJournalEntry = { ...journalBase, side: "SELL", quantity: sellQty };
+          const entry: TradeJournalEntry = { ...journalBase, side: "SELL", quantity: sellQty, account: creditAccount };
           const journal = [...st.tradeJournal, entry].slice(-200);
           const derived = derivePortfolioState(stocks, newCash, ctx, st, { shouldRecalculateLimits: false });
           return {
@@ -2090,6 +2099,7 @@ export const usePortfolioStore = create<State>()(
           const cur = { ...(lots[sym] || { open: [], sold: [] }) };
           const targetLot = cur.open.find((lot) => lot.id === lotId);
           if (!targetLot || targetLot.quantity <= 0) return {};
+          if (!hasExplicitAccount(targetLot.account)) return {};
 
           const sellQty = Math.min(qty, targetLot.quantity, existing.quantity);
           if (sellQty <= 0) return {};
@@ -2133,6 +2143,7 @@ export const usePortfolioStore = create<State>()(
             quantityBefore: existing.quantity,
             averageCostBefore: existing.averageCost,
             lastPriceBefore: existing.lastPrice ?? price,
+            account: displayAccount(targetLot.account),
           };
 
           const ctx: RecalcContext = {
@@ -2170,7 +2181,7 @@ export const usePortfolioStore = create<State>()(
           const journal = s.tradeJournal.slice(0, -1);
           const cashDelta = entry.cashBefore - s.cashBalance;
           if (entry.side === "BUY") {
-            const lots = applyCashDelta(migrateCashLots({ ...s.lotsBySymbol }, s.cashBalance), undefined, cashDelta);
+            const lots = applyCashDelta(migrateCashLots({ ...s.lotsBySymbol }, s.cashBalance), entry.account, cashDelta);
             const newCash = cashLotQuantity(lots[CASH_SYMBOL]);
             const cur = { ...(lots[sym] || { open: [], sold: [] }) };
             if (entry.lotId) {
@@ -2216,7 +2227,7 @@ export const usePortfolioStore = create<State>()(
             };
           }
           /* undo SELL */
-          const lots = applyCashDelta(migrateCashLots({ ...s.lotsBySymbol }, s.cashBalance), undefined, cashDelta);
+          const lots = applyCashDelta(migrateCashLots({ ...s.lotsBySymbol }, s.cashBalance), entry.account, cashDelta);
           const newCash = cashLotQuantity(lots[CASH_SYMBOL]);
           const cur = { ...(lots[sym] || { open: [], sold: [] }) };
           const [head, ...restSold] = cur.sold;
@@ -2338,10 +2349,10 @@ export const usePortfolioStore = create<State>()(
             const unaccounted = holdingQty - lotQty;
             if (unaccounted > 0.0001 && fallbackPrice > 0) {
               const lotAccounts = [...sharesByAccount.keys()];
-              const account = lotAccounts.length === 1 ? lotAccounts[0] : DEFAULT_ACCOUNT;
-              proceedsByAccount.set(account, (proceedsByAccount.get(account) ?? 0) + unaccounted * fallbackPrice);
-            } else if (lotQty <= 0 && holdingQty > 0 && fallbackPrice > 0) {
-              proceedsByAccount.set(DEFAULT_ACCOUNT, holdingQty * fallbackPrice);
+              const account = lotAccounts.length === 1 ? lotAccounts[0] : "";
+              if (hasExplicitAccount(account)) {
+                proceedsByAccount.set(account, (proceedsByAccount.get(account) ?? 0) + unaccounted * fallbackPrice);
+              }
             }
             for (const [account, proceeds] of proceedsByAccount) {
               lots = applyCashDelta(lots, account, proceeds, { confineToAccount: true });
@@ -2637,6 +2648,27 @@ export const usePortfolioStore = create<State>()(
         const hasStatusColumn = options?.hasStatusColumn === true;
         // Cancel any in-flight optimizePendingStocks loop from a previous import.
         optimizationGeneration += 1;
+        if (mode === "portfolio") {
+          const missingAccount =
+            rows.some((row) => Math.max(0, row.qty) > 0 && !hasExplicitAccount(row.account)) ||
+            trades.some((trade) => !hasExplicitAccount(trade.account)) ||
+            cashAdjustments.some((adj) => Math.abs(adj.amount) > 1e-6 && !hasExplicitAccount(adj.account));
+          if (missingAccount) {
+            return {
+              importType: "holdings",
+              importedSymbols: [],
+              importedCount: 0,
+              addedCount: 0,
+              prunedWatchlistCount: 0,
+              importedTradeCount: 0,
+              netUpdates: [],
+              lotDetailUpdates: [],
+              liquidationCashCredited: 0,
+              cashAdjustedBy: 0,
+              splitAdjustedSymbols: [],
+            };
+          }
+        }
         const accountLabels = collapseAccountLabels([
           ...rows.map((row) => row.account),
           ...trades.map((trade) => trade.account),

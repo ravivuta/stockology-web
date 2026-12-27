@@ -27,7 +27,6 @@ export function FixedIncomeAccountsEditor({ open, onClose }: { open: boolean; on
     for (const account of Object.keys(cashByAccount(lotsBySymbol[CASH_SYMBOL]))) remember(account);
     for (const account of Object.keys(fixedIncomeByAccount)) remember(account);
     for (const profile of loadSavedProfiles()) remember(profile.name);
-    remember("Default Account");
     return [...names.values()].sort((a, b) => a.localeCompare(b));
   }, [lotsBySymbol, stocks, fixedIncomeByAccount]);
 

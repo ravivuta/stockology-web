@@ -195,7 +195,7 @@ export function usePortfolioSummary() {
         const fallbackCost = remainingQty * averageCost;
         const isEtf = stock.isETF === true;
         addToAccount(
-          displayAccount(null),
+          "",
           fallbackValue,
           fallbackCost,
           0,

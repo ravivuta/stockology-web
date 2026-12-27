@@ -1,9 +1,8 @@
 export const CASH_SYMBOL = "$CASH";
 export const SETTINGS_SYMBOL = "$SETTINGS";
 export const CASH_UNIT_PRICE = 1;
+/** Saved label on existing rows. Never used as a fallback for a missing account. */
 export const DEFAULT_ACCOUNT = "Default Account";
-export const UNASSIGNED_ACCOUNT = DEFAULT_ACCOUNT;
-const LEGACY_UNASSIGNED_ACCOUNT = "Unassigned";
 
 const EPSILON = 0.005;
 
@@ -29,7 +28,7 @@ export function isSettingsSymbol(symbol: string | null | undefined): boolean {
 
 export function displayAccount(account: string | null | undefined): string {
   const trimmed = (account ?? "").trim();
-  if (!trimmed) return DEFAULT_ACCOUNT;
+  if (!trimmed) return "";
 
   // iOS strips these UI suffixes so "Fidelity" and "Fidelity (Retirement)" stay one cash/lot bucket.
   let normalized = trimmed;
@@ -39,13 +38,23 @@ export function displayAccount(account: string | null | undefined): string {
   } else if (lower.endsWith("(taxable)")) {
     normalized = trimmed.slice(0, -"(taxable)".length).trim();
   }
-  if (!normalized) return DEFAULT_ACCOUNT;
+  if (!normalized) return "";
 
   const key = normalized.toLowerCase();
-  if (key === LEGACY_UNASSIGNED_ACCOUNT.toLowerCase() || key === DEFAULT_ACCOUNT.toLowerCase()) {
+  if (key === DEFAULT_ACCOUNT.toLowerCase()) {
     return DEFAULT_ACCOUNT;
   }
   return normalized;
+}
+
+/** True when the user or saved row named an account. Blank and whitespace do not count. */
+export function hasExplicitAccount(account: string | null | undefined): boolean {
+  return displayAccount(account).length > 0;
+}
+
+export function explicitAccount(account: string | null | undefined): string | null {
+  const name = displayAccount(account);
+  return name ? name : null;
 }
 
 /** Case-insensitive account identity (after display normalization). */
@@ -194,13 +203,9 @@ export function knownCashAccounts(
   }
 
   const values = [...names.values()];
-  if (values.length === 0) return [UNASSIGNED_ACCOUNT];
+  if (values.length === 0) return [];
 
-  return values.sort((a, b) => {
-    if (a === UNASSIGNED_ACCOUNT) return 1;
-    if (b === UNASSIGNED_ACCOUNT) return -1;
-    return a.localeCompare(b);
-  });
+  return values.sort((a, b) => a.localeCompare(b));
 }
 
 /** Accounts that currently hold shares, cash, or fixed income. Case variants collapse to one label. */
@@ -237,9 +242,9 @@ export function migrateCashLots(
   const existing = lotsBySymbol[CASH_SYMBOL];
   const hasLots = (existing?.open ?? []).some((lot) => Math.abs(Number(lot.quantity) || 0) > EPSILON);
   if (hasLots) return lotsBySymbol;
-  const cash = Math.max(0, fallbackCash);
-  if (cash <= EPSILON) return lotsBySymbol;
-  return replaceCashLots(lotsBySymbol, { [UNASSIGNED_ACCOUNT]: cash });
+  // Do not invent an account for cash that was saved without lots.
+  void fallbackCash;
+  return lotsBySymbol;
 }
 
 export function replaceCashLots(
@@ -317,6 +322,7 @@ export function applyCashDelta(
   const bundle = next[CASH_SYMBOL];
   const knownCashNames = bundle.open.map((lot) => displayAccount(lot.account));
   const preferred = canonicalAccount(account, knownCashNames);
+  if (!hasExplicitAccount(preferred)) return lotsBySymbol;
 
   if (signedDollars > 0) {
     credit(bundle, preferred, signedDollars);
@@ -325,9 +331,6 @@ export function applyCashDelta(
     remaining = debitPreferred(bundle, preferred, remaining);
     // A one-account CSV import must not spend cash that belongs to other accounts.
     if (!options?.confineToAccount) {
-      if (remaining > EPSILON && accountKey(preferred) !== accountKey(UNASSIGNED_ACCOUNT)) {
-        remaining = debitPreferred(bundle, UNASSIGNED_ACCOUNT, remaining);
-      }
       if (remaining > EPSILON) {
         const order = bundle.open
           .map((_, index) => index)

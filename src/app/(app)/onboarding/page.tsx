@@ -82,6 +82,7 @@ export default function OnboardingPage() {
   const [i, setI] = useState(0);
   const [direction, setDirection] = useState(1);
   const [cash, setCash] = useState("10,000");
+  const [cashAccount, setCashAccount] = useState("");
   const [risk, setRisk] = useState<Risk>("Medium");
   const [isFinishing, setIsFinishing] = useState(false);
   const [stage, setStage] = useState(0);
@@ -123,7 +124,12 @@ export default function OnboardingPage() {
     setStage(1);
 
     try {
-      setCashStore(v);
+      if (v > 0 && !cashAccount.trim()) {
+        setFailed(true);
+        setIsFinishing(false);
+        return;
+      }
+      setCashStore(v, cashAccount.trim());
       if (v > 0) {
         const flowResult = await recordExternalCashFlow({
           amount: v,
@@ -221,6 +227,7 @@ export default function OnboardingPage() {
   }
 
   function next() {
+    if (step === "cash" && cashAmount > 0 && !cashAccount.trim()) return;
     if (i < STEPS.length - 1) go(i + 1);
     else void finish();
   }
@@ -308,6 +315,18 @@ export default function OnboardingPage() {
                     />
                   </span>
                 </label>
+                <label className="mt-8 block">
+                  <span className="text-sm text-subtle">Account name</span>
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    value={cashAccount}
+                    onChange={(e) => setCashAccount(e.target.value)}
+                    placeholder="Brokerage, IRA, Roth"
+                    maxLength={50}
+                    className="mt-1 w-full border-b border-border-strong bg-transparent py-2 text-lg outline-none placeholder:text-subtle focus:border-primary"
+                  />
+                </label>
               </Step>
             ) : step === "risk" ? (
               <Step title="How much risk suits you?" lead="It decides which companies can reach your shortlist." aside={<ShortlistPreview cash={cashAmount} risk={risk} />}>
@@ -386,7 +405,7 @@ export default function OnboardingPage() {
                 Back
               </Button>
             ) : null}
-            <Button look="primary" className="ml-auto min-w-36" onClick={next}>
+            <Button look="primary" className="ml-auto min-w-36" onClick={next} disabled={step === "cash" && cashAmount > 0 && !cashAccount.trim()}>
               {i < STEPS.length - 1 ? "Continue" : "Get started"}
             </Button>
           </div>

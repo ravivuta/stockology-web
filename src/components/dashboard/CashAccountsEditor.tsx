@@ -18,8 +18,7 @@ export function CashAccountsEditor({ open, onClose }: { open: boolean; onClose: 
     const names = new Map<string, string>();
     const remember = (account: string) => {
       const key = displayAccount(account).toLowerCase();
-      if (!key) return;
-      names.set(key, preferredAccountLabel(names.get(key), account));
+      names.set(key, preferredAccountLabel(names.get(key), account) || account);
     };
     for (const account of knownCashAccounts(lotsBySymbol, stocks.map((stock) => stock.symbol))) {
       remember(account);

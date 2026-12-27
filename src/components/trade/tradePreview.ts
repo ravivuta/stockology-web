@@ -16,7 +16,7 @@ const noon = (date: string) => Date.parse(`${date.slice(0, 10)}T12:00:00Z`);
 export function sellableAccounts(open: TradeLot[]): { name: string; quantity: number; retirement: boolean }[] {
   const grouped = new Map<string, { name: string; quantity: number; retirement: boolean }>();
   for (const lot of open) {
-    const name = lot.account?.trim() || "Default Account";
+    const name = lot.account?.trim() || "";
     const row = grouped.get(name.toLowerCase()) ?? { name, quantity: 0, retirement: lot.isRetirementAccount === true };
     row.quantity += lot.quantity;
     grouped.set(name.toLowerCase(), row);
