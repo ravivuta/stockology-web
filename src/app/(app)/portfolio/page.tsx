@@ -306,17 +306,24 @@ export default function PortfolioPage() {
           pnl: value - metrics.costBasis,
         };
       })
-      .filter((row): row is { symbol: string; costBasis: number; pnl: number } => row !== null)
-      .sort((a, b) => b.costBasis + b.pnl - (a.costBasis + a.pnl));
+      .filter((row): row is { symbol: string; costBasis: number; pnl: number } => row !== null);
   }, [holdings, lotsBySymbol, selectedAccount]);
 
   const holdingBars: HoldingBar[] = useMemo(() => {
-    const universeBySymbol = new Map(holdingBarsUniverse.map((row) => [row.symbol, row]));
     return rows
-      .map((stock) => universeBySymbol.get(stock.symbol) ?? null)
-      .filter((row): row is { symbol: string; costBasis: number; pnl: number } => row !== null)
-      .sort((a, b) => b.costBasis + b.pnl - (a.costBasis + a.pnl));
-  }, [rows, holdingBarsUniverse]);
+      .map((stock) => {
+        const metrics = positionMetrics(stock, lotsBySymbol[stock.symbol]?.open, selectedAccount);
+        if (metrics.quantity <= 0.000001 || metrics.costBasis <= 0.0001) return null;
+        const price = (stock.lastPrice ?? 0) > 0 ? (stock.lastPrice as number) : metrics.averageCost;
+        const value = metrics.quantity * price;
+        return {
+          symbol: stock.symbol,
+          costBasis: metrics.costBasis,
+          pnl: value - metrics.costBasis,
+        };
+      })
+      .filter((row): row is HoldingBar => row !== null);
+  }, [rows, lotsBySymbol, selectedAccount]);
 
   const barScale = useMemo(
     () => holdingBarsUniverse.reduce((max, row) => Math.max(max, row.costBasis, row.costBasis + row.pnl), 1),
