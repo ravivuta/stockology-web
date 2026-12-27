@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
+import { Check } from "lucide-react";
 
 const STORAGE_KEY = "stocksPmTermsAccepted";
 
@@ -12,13 +13,16 @@ export function readTermsAccepted(): boolean {
 export function TermsConsent({
   accepted,
   onChange,
+  inputRef,
 }: {
   accepted: boolean;
   onChange: (accepted: boolean) => void;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   return (
-    <label className="mt-6 flex items-start gap-3 text-left text-xs leading-relaxed text-zinc-300">
+    <label className="flex cursor-pointer items-start gap-3 text-sm text-subtle">
       <input
+        ref={inputRef}
         type="checkbox"
         checked={accepted}
         onChange={(event) => {
@@ -26,11 +30,12 @@ export function TermsConsent({
           window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
           onChange(next);
         }}
-        className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+        className="peer mt-px h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-[5px] border border-subtle checked:border-lime checked:bg-lime"
       />
+      <Check aria-hidden="true" strokeWidth={3} className="pointer-events-none -ml-8 mr-1 mt-[3px] h-4 w-4 shrink-0 translate-x-[2px] text-lime-ink opacity-0 peer-checked:opacity-100" />
       <span>
         I understand Stocks PM is not financial advice and that I can lose money. I accept the{" "}
-        <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold text-emerald-400 underline">
+        <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
           Terms & Conditions
         </a>{" "}
         and will consult a qualified financial advisor before making investment decisions.

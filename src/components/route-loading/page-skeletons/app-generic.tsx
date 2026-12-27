@@ -8,30 +8,17 @@ import { routeBusy, Sk } from "@/components/route-loading/page-skeletons/_common
  */
 export function AppShellContentSkeleton() {
   return (
-    <div className="w-full space-y-6 pb-4" {...routeBusy}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Sk className="h-8 w-44 rounded-lg" />
-        <div className="flex flex-wrap gap-2">
-          <Sk className="h-10 w-28 rounded-full" />
-          <Sk className="h-10 w-24 rounded-lg border border-border/60" />
-        </div>
-      </div>
-      <div className="rounded-2xl border border-border bg-elevated p-5 shadow-[var(--theme-shadow-card)] sm:p-6 dark:border-white/[0.08]">
-        <Sk className="h-4 w-52 rounded-md" />
-        <div className="mt-4 space-y-3">
-          <Sk className="h-3 w-full rounded-md" />
-          <Sk className="h-3 w-[96%] max-w-full rounded-md" />
-          <Sk className="h-3 w-[88%] max-w-full rounded-md" />
-        </div>
-        <Sk className="mt-6 h-36 w-full rounded-xl border border-border/50 dark:border-white/[0.06]" />
-      </div>
-      <div className="rounded-2xl border border-border bg-elevated p-5 sm:p-6 dark:border-white/[0.08]">
-        <Sk className="h-4 w-40 rounded-md" />
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => (
-            <Sk key={i} className="h-20 w-full rounded-xl" />
-          ))}
-        </div>
+    <div {...routeBusy}>
+      <Sk className="mb-7 h-[2.5rem] w-44 rounded-lg sm:h-[2.8125rem]" />
+      <div className="border-t border-border">
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+          <div key={i} className="flex min-h-14 items-center gap-6 border-b border-border-subtle">
+            <Sk className="h-4 w-14 rounded" />
+            <Sk className="h-4 w-32 rounded" />
+            <Sk className="ml-auto h-4 w-20 rounded" />
+            <Sk className="hidden h-4 w-16 rounded sm:block" />
+          </div>
+        ))}
       </div>
     </div>
   );

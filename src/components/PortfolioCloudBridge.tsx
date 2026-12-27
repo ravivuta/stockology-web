@@ -15,15 +15,16 @@ import {
   ACTIVE_AUTH_USER_KEY,
   ACTIVE_DATA_USER_KEY,
   clearPortfolioSessionStorageFlags,
+  emptyPortfolioStore,
   readPortfolioDraftForUser,
   saveCurrentPortfolioDraftForUser,
 } from "@/lib/clear-portfolio-client-state";
 import {
   flushCurrentPortfolioSnapshotNow,
-  localPortfolioMutationIsUnsaved,
   noteUnsavedLocalPortfolioMutation,
   pushPortfolioSnapshotSlice,
   retryPendingPortfolioSnapshot,
+  unsavedPortfolioSlice,
 } from "@/lib/portfolio-snapshot-client";
 import { localSettingsAreDirty, usePortfolioStore } from "@/store/portfolioStore";
 
@@ -98,20 +99,23 @@ export function PortfolioCloudBridge({
     // Bump suffix when client-side identity or restore logic changes so clients re-apply once.
     const key = `stocks-pm-cloud-hydrated:v4:${dataUserId}`;
     try {
-      const prevActive = sessionStorage.getItem(ACTIVE_DATA_USER_KEY);
-      const prevAuthUserId = sessionStorage.getItem(ACTIVE_AUTH_USER_KEY);
+      // The book lives in localStorage, so its owner does too: a new tab must notice a changed account.
+      const prevActive = localStorage.getItem(ACTIVE_DATA_USER_KEY) ?? sessionStorage.getItem(ACTIVE_DATA_USER_KEY);
+      const prevAuthUserId = localStorage.getItem(ACTIVE_AUTH_USER_KEY) ?? sessionStorage.getItem(ACTIVE_AUTH_USER_KEY);
       const authUserChanged = !!prevAuthUserId && prevAuthUserId !== authUserId;
       const dataUserChanged = !!prevActive && prevActive !== dataUserId;
 
       if (dataUserChanged) {
         if (authUserChanged) {
           saveCurrentPortfolioDraftForUser(prevActive);
-          usePortfolioStore.getState().resetAll();
+          emptyPortfolioStore();
         }
         clearPortfolioSessionStorageFlags();
       }
       sessionStorage.setItem(ACTIVE_DATA_USER_KEY, dataUserId);
       sessionStorage.setItem(ACTIVE_AUTH_USER_KEY, authUserId);
+      localStorage.setItem(ACTIVE_DATA_USER_KEY, dataUserId);
+      localStorage.setItem(ACTIVE_AUTH_USER_KEY, authUserId);
 
       const state = usePortfolioStore.getState();
       const hasLocalState =
@@ -158,23 +162,12 @@ export function PortfolioCloudBridge({
         };
         const cloudLooksEmpty = !hasMeaningfulSlice(cloudSlice);
 
-        if (localPortfolioMutationIsUnsaved(dataUserId, usePortfolioStore.getState().lastLocalMutationAt)) {
+        // Only this account's own unsaved edit may win over the cloud. It is pushed again once sync is ready.
+        const unsaved = unsavedPortfolioSlice(dataUserId, cloudSnapshot.updated_at);
+        if (unsaved) {
+          usePortfolioStore.getState().replaceFromCloudSync({ ...unsaved, onboardingComplete: true });
           sessionStorage.setItem(key, "1");
           setSyncReady(true);
-          void flushCurrentPortfolioSnapshotNow(true, { allowEmptyHoldings: true }).then((saved) => {
-            if (saved.error || saved.skipped) return;
-            if (localPortfolioMutationIsUnsaved(dataUserId, usePortfolioStore.getState().lastLocalMutationAt)) return;
-            usePortfolioStore.getState().replaceFromCloudSync({
-              cashBalance: cloudSlice.cashBalance,
-              fixedIncomeByAccount: cloudSlice.fixedIncomeByAccount,
-              stocks: mergedStocks,
-              lotsBySymbol: mergedLots,
-              onboardingComplete:
-                parsedCloud.cashBalance > 0 ||
-                Object.values(parsedCloud.fixedIncomeByAccount).some((value) => Number(value) > 0.005) ||
-                mergedStocks.length > 0,
-            });
-          });
           return;
         }
 

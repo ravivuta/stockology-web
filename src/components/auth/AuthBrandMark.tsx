@@ -1,17 +1,16 @@
 import { TransitionLink } from "@/components/TransitionLink";
-import { AppLogo } from "@/components/AppLogo";
+import { BrandMark } from "@/components/landing/BrandMark";
 
 export function AuthBrandMark() {
   return (
     <TransitionLink
       href="/"
       prefetch={false}
-      className="mb-8 inline-flex items-center gap-2.5 no-underline transition-opacity hover:opacity-90"
+      aria-label="Stocks PM home"
+      className="ui-press inline-flex min-h-11 items-center gap-2.5 text-[17px] font-semibold tracking-[-0.01em]"
     >
-      <AppLogo size={40} className="ring-1 ring-white/10" />
-      <span className="text-[17px] font-semibold tracking-tight text-white">
-        Stocks PM
-      </span>
+      <BrandMark />
+      Stocks PM
     </TransitionLink>
   );
 }

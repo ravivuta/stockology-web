@@ -2,79 +2,57 @@
 
 import { routeBusy, Sk } from "@/components/route-loading/page-skeletons/_common";
 
-/**
- * Mirrors `app/(app)/news/page.tsx`: bordered header with icon + title,
- * xl 12-column grid (main article grid sm:2, sticky aside with View tabs, Search, Symbol detail).
- */
+/** The headline list alone. The page shows it while stories load, so the route skeleton hands over without a jump. */
+export function NewsListSkeleton() {
+  return (
+    <>
+      <div className="flex min-h-9 items-center pb-2">
+        <Sk className="h-4 w-20 rounded" />
+      </div>
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <div
+          key={i}
+          className={`flex items-start gap-6 border-t border-border-subtle ${i === 0 ? "py-6" : "py-4"}`}
+        >
+          <div className="min-w-0 flex-1">
+            <Sk className={i === 0 ? "h-8 w-[88%] rounded-md" : "h-6 w-[82%] rounded"} />
+            {i === 0 ? <Sk className="mt-2 h-8 w-2/3 rounded-md" /> : null}
+            <Sk className="mt-3 h-4 w-36 rounded" />
+          </div>
+          <div className="hidden w-[272px] justify-between md:flex">
+            <Sk className="h-9 w-20 rounded" />
+            <Sk className="h-9 w-14 rounded" />
+            <Sk className="h-4 w-12 rounded" />
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function NewsPageSkeleton() {
   return (
-    <div className="w-full space-y-8 px-1 py-2 pb-10" {...routeBusy}>
-      <div className="flex flex-col gap-6 border-b border-border/60 pb-8 dark:border-white/[0.06] sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-3">
-            <Sk className="h-11 w-11 shrink-0 rounded-2xl" />
-            <div className="space-y-2">
-              <Sk className="h-8 w-24 rounded-lg sm:h-9 sm:w-28" />
-              <Sk className="h-3 w-full max-w-md rounded-md" />
-            </div>
+    <div {...routeBusy}>
+      <Sk className="mb-7 h-[2.5rem] w-28 rounded-lg sm:h-[2.8125rem]" />
+      <div className="min-[1360px]:grid min-[1360px]:grid-cols-[minmax(0,1fr)_304px] min-[1360px]:gap-x-14">
+        <div className="mb-6 border-t border-border min-[1360px]:col-start-2 min-[1360px]:row-start-1 min-[1360px]:mb-0 min-[1360px]:border-0">
+          <div className="flex min-h-14 items-center justify-between border-b border-border min-[1360px]:hidden">
+            <Sk className="h-4 w-20 rounded" />
+            <Sk className="h-4 w-24 rounded" />
           </div>
-          <Sk className="mt-4 hidden h-3 w-full max-w-2xl rounded-md sm:block" />
-          <Sk className="mt-2 hidden h-3 w-full max-w-xl rounded-md sm:block" />
+          <div className="hidden min-[1360px]:block">
+            <Sk className="mt-2 h-4 w-20 rounded" />
+            <Sk className="mt-5 h-8 w-32 rounded-md" />
+            <Sk className="mt-4 h-[230px] w-full rounded-md" />
+          </div>
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-12 xl:gap-10">
-        <div className="order-2 min-w-0 xl:order-1 xl:col-span-8">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <Sk className="h-4 w-32 rounded-md" />
+        <div className="min-w-0 min-[1360px]:col-start-1 min-[1360px]:row-start-1">
+          <div className="mb-7 flex flex-col gap-3 sm:flex-row-reverse sm:items-center sm:justify-between">
+            <Sk className="h-11 w-full rounded-[10px] sm:w-64" />
+            <Sk className="h-11 w-64 rounded-full sm:h-9" />
           </div>
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <li key={i} className="list-none">
-                <div className="flex h-full flex-col rounded-2xl border border-border/80 bg-elevated p-4 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                  <div className="mb-3 flex flex-wrap gap-2">
-                    <Sk className="h-7 w-16 rounded-lg" />
-                    <Sk className="h-7 w-20 rounded-full" />
-                  </div>
-                  <Sk className="h-4 w-full rounded-md" />
-                  <Sk className="mt-2 h-4 w-full rounded-md" />
-                  <Sk className="mt-2 h-4 w-[88%] rounded-md" />
-                  <div className="mt-auto flex flex-wrap gap-2 pt-4">
-                    <Sk className="h-3 w-20 rounded" />
-                    <Sk className="h-3 w-16 rounded" />
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <NewsListSkeleton />
         </div>
-
-        <aside className="order-1 min-w-0 space-y-6 xl:order-2 xl:col-span-4 xl:sticky xl:top-6 xl:self-start">
-          <div className="rounded-2xl border border-border/80 bg-elevated p-1 shadow-sm dark:border-white/[0.08] dark:bg-white/[0.03]">
-            <Sk className="mx-4 mt-3 h-2.5 w-8 rounded" />
-            <div className="mt-2 flex flex-col gap-1 p-1 sm:flex-row sm:flex-wrap xl:flex-col">
-              {[0, 1, 2].map((i) => (
-                <Sk key={i} className="h-11 w-full rounded-xl sm:min-w-[7.5rem] sm:w-auto xl:w-full" />
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-border/80 bg-elevated p-4 shadow-sm dark:border-white/[0.08] dark:bg-white/[0.03]">
-            <Sk className="h-2.5 w-14 rounded" />
-            <Sk className="mt-3 h-11 w-full rounded-xl" />
-          </div>
-
-          <div className="rounded-2xl border border-border/80 bg-elevated p-4 shadow-sm dark:border-white/[0.08] dark:bg-white/[0.03]">
-            <Sk className="h-2.5 w-24 rounded" />
-            <Sk className="mt-2 h-3 w-full rounded-md" />
-            <div className="mt-3 flex flex-wrap gap-2">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <Sk key={i} className="h-8 w-14 rounded-lg" />
-              ))}
-            </div>
-            <Sk className="mt-4 h-32 w-full rounded-xl border-t border-border/60 pt-4 dark:border-white/[0.06]" />
-          </div>
-        </aside>
       </div>
     </div>
   );

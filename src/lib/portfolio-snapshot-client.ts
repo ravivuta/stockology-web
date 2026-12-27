@@ -162,9 +162,24 @@ function rememberDurablePendingSnapshot(
   writeDurablePendingSnapshots(pending);
 }
 
-function clearDurablePendingSnapshot(dataUserId: string, fingerprint: string): void {
+/**
+ * The edit this account still has to save, or null. A failed save always counts. One that was only
+ * interrupted counts unless the cloud copy is newer, which means it landed or another device moved on.
+ */
+export function unsavedPortfolioSlice(dataUserId: string, cloudUpdatedAt: string | null | undefined): PortfolioSlice | null {
+  const pending = readDurablePendingSnapshots()[dataUserId];
+  if (!pending) return null;
+  if (pending.retryCount === 0 && Date.parse(cloudUpdatedAt ?? "") > Date.parse(pending.updatedAt)) {
+    clearDurablePendingSnapshot(dataUserId);
+    return null;
+  }
+  return pending.slice;
+}
+
+/** Saves run one at a time, so whatever just saved is newer than any copy still waiting. */
+function clearDurablePendingSnapshot(dataUserId: string): void {
   const pending = readDurablePendingSnapshots();
-  if (pending[dataUserId]?.fingerprint !== fingerprint) return;
+  if (!pending[dataUserId]) return;
   delete pending[dataUserId];
   writeDurablePendingSnapshots(pending);
 }
@@ -175,19 +190,15 @@ function scheduleDurableRetry(dataUserId: string, delayMs = 5000): void {
 
   const timer = window.setTimeout(() => {
     durableRetryTimersByUser.delete(dataUserId);
-    const pending = readDurablePendingSnapshots()[dataUserId];
-    if (!pending) return;
-    void pushPortfolioSnapshotSlice(dataUserId, pending.slice, {
-      force: true,
-      allowEmptyHoldings: pending.allowEmptyHoldings,
-      localMutationAt: pending.localMutationAt,
-    });
+    retryPendingPortfolioSnapshot(dataUserId);
   }, delayMs);
 
   durableRetryTimersByUser.set(dataUserId, timer);
 }
 
 export function retryPendingPortfolioSnapshot(dataUserId: string): void {
+  // A newer save is already on its way. Retrying the old copy after it would undo it.
+  if (snapshotPushQueueByUser.has(dataUserId)) return;
   const pending = readDurablePendingSnapshots()[dataUserId];
   if (!pending) return;
   void pushPortfolioSnapshotSlice(dataUserId, pending.slice, {
@@ -273,17 +284,12 @@ function markSnapshotSavedLocalMutation(dataUserId: string, localMutationAt: str
 }
 
 /** True when this browser has a portfolio edit that has not been confirmed in the snapshot. */
-export function localPortfolioMutationIsUnsaved(
-  dataUserId: string,
-  lastLocalMutationAt: string | null | undefined
-): boolean {
+export function localPortfolioMutationIsUnsaved(dataUserId: string): boolean {
   if (!dataUserId) return false;
+  if (readDurablePendingSnapshots()[dataUserId]) return true;
   const savedMs = Date.parse(readSavedLocalMutations()[dataUserId] ?? "");
   const pendingMs = Date.parse(pendingLocalMutationAtByUser.get(dataUserId) ?? "");
-  const localMs = Date.parse(lastLocalMutationAt ?? "");
-  if (Number.isFinite(pendingMs) && (!Number.isFinite(savedMs) || pendingMs > savedMs)) return true;
-  if (Number.isFinite(localMs) && Number.isFinite(savedMs) && localMs > savedMs) return true;
-  return false;
+  return Number.isFinite(pendingMs) && (!Number.isFinite(savedMs) || pendingMs > savedMs);
 }
 
 async function savePortfolioSnapshotViaServer(
@@ -330,8 +336,14 @@ async function executePortfolioSnapshotSlice(
 
   const fingerprint = portfolioSyncFingerprint(slice);
   if (!options?.force && getLastPushedPortfolioFingerprint(dataUserId) === fingerprint) {
+    markSnapshotSavedLocalMutation(dataUserId, options?.localMutationAt);
     return { error: null, skipped: true, fingerprint };
   }
+
+  // Kept until the save lands, so closing the page midway does not lose the edit.
+  const earlier = readDurablePendingSnapshots()[dataUserId];
+  const failedBefore = earlier?.fingerprint === fingerprint ? earlier : undefined;
+  rememberDurablePendingSnapshot(dataUserId, slice, options, fingerprint, failedBefore?.retryCount ?? 0, failedBefore?.notified);
 
   const supabase = options?.supabase ?? createClient();
   let saved = await upsertPortfolioSnapshotForCloudUser(supabase, dataUserId, slice, {
@@ -340,6 +352,7 @@ async function executePortfolioSnapshotSlice(
   let error = saved.error;
 
   if (saved.skipped) {
+    clearDurablePendingSnapshot(dataUserId);
     return { error: null, skipped: true, fingerprint };
   }
 
@@ -349,6 +362,7 @@ async function executePortfolioSnapshotSlice(
     error = fallback.error;
     saved = { error: fallback.error, skipped: fallback.skipped };
     if (fallback.skipped) {
+      clearDurablePendingSnapshot(dataUserId);
       return { error: null, skipped: true, fingerprint };
     }
   }
@@ -356,7 +370,7 @@ async function executePortfolioSnapshotSlice(
   if (!error) {
     markLastPushedPortfolioFingerprint(dataUserId, fingerprint);
     markSnapshotSavedLocalMutation(dataUserId, options?.localMutationAt);
-    clearDurablePendingSnapshot(dataUserId, fingerprint);
+    clearDurablePendingSnapshot(dataUserId);
   } else {
     const pending = readDurablePendingSnapshots()[dataUserId];
     const previousRetryCount = pending?.fingerprint === fingerprint ? pending.retryCount ?? 0 : 0;

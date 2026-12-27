@@ -4,7 +4,6 @@ import "lenis/dist/lenis.css";
 import "./landing/landing.css";
 
 import Lenis from "lenis";
-import { Hanken_Grotesk } from "next/font/google";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -24,8 +23,6 @@ import { ScrubChart } from "@/components/landing/ScrubChart";
 import { SIM_RULES, SIM_SPY, dateBetween, percent } from "@/components/landing/sampleData";
 import { withAppBasePath } from "@/lib/base-path";
 import { APP_MANAGED_TRIAL_PERIOD } from "@/lib/trial-config";
-
-const hanken = Hanken_Grotesk({ subsets: ["latin"], variable: "--font-hanken", display: "swap" });
 
 const simDay = dateBetween(Date.UTC(2024, 0, 2), Date.UTC(2025, 11, 31));
 
@@ -335,7 +332,7 @@ function Questions() {
 export function Landing({ hasSession }: { hasSession: boolean }) {
   useGlide();
   return (
-    <div className={`lp ${hanken.variable}`}>
+    <div className="lp">
       <Nav hasSession={hasSession} />
       <main>
         <Hero hasSession={hasSession} />

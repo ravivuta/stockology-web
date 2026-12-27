@@ -1,6 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Check, CircleHelp, Download, Ellipsis, Trash2 } from "lucide-react";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { ACTIVE_DATA_USER_KEY } from "@/lib/clear-portfolio-client-state";
 import { resolveStocksPmDataUserId } from "@/lib/resolve-stocks-pm-data-user-id";
@@ -12,11 +15,9 @@ import { reimportDetectedSplitHistory } from "@/lib/supabase-stock-history";
 import { recordLiveHistoricalPrice } from "@/lib/historical-price-cache";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
-import { fieldInputClass } from "@/lib/field-input";
 import { useSubscriptionGate } from "@/hooks/useSubscriptionGate";
 import { trackedStockLimit, trackedStockLimitMessage } from "@/lib/subscription-limits";
 import {
-  CSV_IMPORT_FIELDS,
   parsePortfolioCsv,
   parseWatchlistCsv,
   shouldShowCsvMapping,
@@ -24,57 +25,36 @@ import {
   csvHasPopulatedAccountColumn,
   csvDetectedAccountNames,
   suggestCsvColumnMapping,
-  normalizeCsvHeader,
   extractCsvHeaders,
   csvHasStatusColumn,
   exportPortfolioCsv,
   exportWatchlistCsv,
   downloadCsv,
-  isBlankMappingValue,
-  type CsvColumnMapping,
-  type CsvColumnStandard,
   type CsvExportStock,
-  type CsvImportField,
   type CsvImportTrade,
   type CsvImportRow,
   type CsvCashAdjustment,
 } from "@/lib/csvPortfolio";
-import { AppModal, ModalSection } from "@/components/ui/AppModal";
+import { AppModal } from "@/components/ui/AppModal";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
+import { Button, IconButton } from "@/components/ui/kit";
+import { CsvImportDialog, type ImportResult, type ImportStep, type ParsedImport, type PendingImport } from "@/components/portfolio/CsvImportDialog";
+import {
+  loadSavedMappingMemory,
+  loadSavedMappingPresets,
+  normalizeCloudPreset,
+  persistSavedMappingPresets,
+  removeSavedMappingPreset,
+  saveMappingMemory,
+  upsertSavedMappingPreset,
+  type CsvMappingsFunctionResponse,
+  type SavedCsvMappingPreset,
+} from "@/components/portfolio/csvMappingPresets";
 import { parseStockPeg } from "@/lib/stock-metric-parse";
-import { formatCurrency, formatNumberMax2 } from "@/lib/numberFormat";
+import { formatCurrency } from "@/lib/numberFormat";
 import { activeHoldingAccountNames } from "@/lib/cash-accounts";
 import { upsertProfile } from "@/lib/account-profiles";
-
-const HIDDEN_MAPPING_FIELDS = new Set<CsvColumnStandard>(["name", "account", "retirementAccount"]);
-const FIELD_LABELS: Partial<Record<CsvColumnStandard, string>> = {
-  qty: "Qty",
-  price: "Avg cost",
-};
-
-function getMappingFieldsForMode(importMode: "portfolio" | "watchlist"): CsvImportField[] {
-  const byKey = new Map(CSV_IMPORT_FIELDS.map((field) => [field.key, field]));
-  const symbol = byKey.get("symbol");
-  const qty = byKey.get("qty");
-  const price = byKey.get("price");
-
-  if (importMode === "portfolio") {
-    const rest = CSV_IMPORT_FIELDS.filter((field) => !["symbol", "qty", "price"].includes(field.key));
-    return [
-      symbol ? { ...symbol, label: "Symbol", required: true } : { key: "symbol", label: "Symbol", required: true, description: "Required ticker column." },
-      qty ? { ...qty, label: "Qty", required: true } : { key: "qty", label: "Qty", required: true, description: "Required. Use with Avg cost for holdings." },
-      price ? { ...price, label: "Avg cost", required: true } : { key: "price", label: "Avg cost", required: true, description: "Required. Use with Qty for holdings." },
-      ...rest.map((field) => ({ ...field, label: FIELD_LABELS[field.key] ?? field.label, required: false })),
-    ];
-  }
-
-  return [
-    symbol ? { ...symbol, label: "Symbol", required: true } : { key: "symbol", label: "Symbol", required: true, description: "Required ticker column." },
-  ];
-}
-
-const CSV_MAPPING_MEMORY_KEY = "stocks-pm-csv-mapping-memory:v1";
-const CSV_MAPPING_PRESETS_KEY = "stocks-pm-csv-mapping-presets:v1";
+import { cn } from "@/lib/utils";
 
 type Props = {
   exportFilename: string;
@@ -84,63 +64,8 @@ type Props = {
   importMode?: "portfolio" | "watchlist";
 };
 
-type PendingMappingImport = {
-  text: string;
-  headers: string[];
-  mapping: CsvColumnMapping;
-  defaultAccountName: string;
-  defaultRetirementAccount: "no" | "yes" | "";
-  activePresetId: string | null;
-  accountsPopulated: boolean;
-};
-
-type ImportProgress = {
-  active: boolean;
-  label: string;
-  value: number;
-};
-
-type SavedCsvMappingPreset = {
-  id: string;
-  name: string;
-  mapping: CsvColumnMapping;
-  defaultAccountName: string;
-  defaultRetirementAccount: "no" | "yes";
-  updatedAt: string;
-};
-
-type CloudCsvMappingPresetRow = {
-  id?: string;
-  name?: string;
-  mapping?: unknown;
-  defaultAccountName?: string;
-  defaultRetirementAccount?: "no" | "yes";
-  retirementAccountSelection?: "no" | "yes";
-  updatedAt?: string;
-};
-
-type CsvMappingsFunctionResponse = {
-  success?: boolean;
-  mappings?: CloudCsvMappingPresetRow[];
-};
-
-function describeAccountType(value: "no" | "yes"): string {
-  return value === "yes" ? "Retirement" : "Taxable";
-}
-
-function canSubmitMappingImport(pending: PendingMappingImport | null): boolean {
-  if (!pending) return false;
-  const symbol = pending.mapping.symbol;
-  if (isBlankMappingValue(symbol) || symbol?.toLowerCase() === "none") return false;
-  if (pending.accountsPopulated) return true;
-  if (!pending.defaultAccountName.trim()) return false;
-  if (!(pending.defaultRetirementAccount === "no" || pending.defaultRetirementAccount === "yes")) return false;
-  return true;
-}
-
-function describePreset(preset: SavedCsvMappingPreset): string {
-  const accountName = preset.defaultAccountName.trim() || "No default account name";
-  return `${accountName} • ${describeAccountType(preset.defaultRetirementAccount)}`;
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 function chunk<T>(arr: T[], size: number): T[][] {
@@ -204,101 +129,6 @@ function mapHydrationRowToPatch(row: TickerHydrationPriceRow): Partial<StockHold
   return patch;
 }
 
-function loadSavedMappingMemory(): Partial<Record<string, CsvColumnStandard>> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(CSV_MAPPING_MEMORY_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as Partial<Record<string, CsvColumnStandard>>;
-  } catch {
-    return {};
-  }
-}
-
-function saveMappingMemory(mapping: CsvColumnMapping) {
-  if (typeof window === "undefined") return;
-  try {
-    const previous = loadSavedMappingMemory();
-    const next = { ...previous };
-    for (const [standard, source] of Object.entries(mapping) as Array<[CsvColumnStandard, string]>) {
-      if (!source || source.toLowerCase() === "none") continue;
-      next[normalizeCsvHeader(source)] = standard;
-    }
-    window.localStorage.setItem(CSV_MAPPING_MEMORY_KEY, JSON.stringify(next));
-  } catch {
-    // ignore storage failures
-  }
-}
-
-function loadSavedMappingPresets(): SavedCsvMappingPreset[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(CSV_MAPPING_PRESETS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((item): item is SavedCsvMappingPreset => {
-        return typeof item?.id === "string" && typeof item?.name === "string" && typeof item?.updatedAt === "string";
-      })
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  } catch {
-    return [];
-  }
-}
-
-function persistSavedMappingPresets(presets: SavedCsvMappingPreset[]) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(CSV_MAPPING_PRESETS_KEY, JSON.stringify(presets));
-  } catch {
-    // ignore storage failures
-  }
-}
-
-function upsertSavedMappingPreset(preset: Omit<SavedCsvMappingPreset, "id" | "updatedAt"> & { id?: string }): SavedCsvMappingPreset[] {
-  const trimmedName = preset.name.trim();
-  if (!trimmedName) return loadSavedMappingPresets();
-  const existing = loadSavedMappingPresets();
-  const normalizedName = trimmedName.toLowerCase();
-  const match = preset.id
-    ? existing.find((item) => item.id === preset.id)
-    : existing.find((item) => item.name.trim().toLowerCase() === normalizedName);
-  const retirementFlag =
-    preset.defaultRetirementAccount === "yes" ? true : preset.defaultRetirementAccount === "no" ? false : null;
-  const knownAccounts = [
-    ...existing.map((item) => item.defaultAccountName),
-    ...existing.map((item) => item.name),
-    ...activeHoldingAccountNames(
-      usePortfolioStore.getState().lotsBySymbol,
-      usePortfolioStore.getState().fixedIncomeByAccount
-    ),
-  ];
-  const canonicalMappingName = upsertProfile(trimmedName, retirementFlag, knownAccounts) || trimmedName;
-  const canonicalDefaultAccount =
-    upsertProfile(preset.defaultAccountName.trim() || canonicalMappingName, retirementFlag, [
-      ...knownAccounts,
-      canonicalMappingName,
-    ]) || canonicalMappingName;
-  const nextPreset: SavedCsvMappingPreset = {
-    id: match?.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    name: match?.name ?? canonicalMappingName,
-    mapping: preset.mapping,
-    defaultAccountName: canonicalDefaultAccount,
-    defaultRetirementAccount: preset.defaultRetirementAccount,
-    updatedAt: new Date().toISOString(),
-  };
-  const next = [nextPreset, ...existing.filter((item) => item.id !== nextPreset.id)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  persistSavedMappingPresets(next);
-  return next;
-}
-
-function removeSavedMappingPreset(id: string): SavedCsvMappingPreset[] {
-  const next = loadSavedMappingPresets().filter((item) => item.id !== id);
-  persistSavedMappingPresets(next);
-  return next;
-}
-
 function dedupeSymbolRows(rows: CsvImportRow[]): CsvImportRow[] {
   const seen = new Set<string>();
   const out: CsvImportRow[] = [];
@@ -323,13 +153,14 @@ function hasExistingPositionData(
   return !!lots && (lots.open.length > 0 || lots.sold.length > 0);
 }
 
+
+/** Import, export and delete. Opening `/portfolio?import=1` starts the holdings import. */
 export function CsvImportExportBar({
   exportFilename,
   exportStocks,
   compact = false,
   importMode = "portfolio",
 }: Props) {
-  const fileRef = useRef<HTMLInputElement>(null);
   const importCsvRows = usePortfolioStore((s) => s.importCsvRows);
   const clearAllHoldingsKeepingWatchlist = usePortfolioStore((s) => s.clearAllHoldingsKeepingWatchlist);
   const recalc = usePortfolioStore((s) => s.recalcMetrics);
@@ -339,19 +170,46 @@ export function CsvImportExportBar({
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const { row } = useSubscriptionGate(userId);
   const lotsBySymbol = usePortfolioStore((s) => s.lotsBySymbol);
+  const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
   const toExport = exportStocks ?? storeStocks;
-  const [flash, setFlash] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-  const [pendingMappingImport, setPendingMappingImport] = useState<PendingMappingImport | null>(null);
-  const [presetPendingDelete, setPresetPendingDelete] = useState<SavedCsvMappingPreset | null>(null);
-  const [progress, setProgress] = useState<ImportProgress>({ active: false, label: "", value: 0 });
+
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<ImportStep>("file");
+  const [pending, setPending] = useState<PendingImport | null>(null);
+  const [parsed, setParsed] = useState<ParsedImport | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState({ label: "", value: 0 });
   const [savedPresets, setSavedPresets] = useState<SavedCsvMappingPreset[]>([]);
+
+  const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [exported, setExported] = useState(false);
   const [deleteHoldingsOpen, setDeleteHoldingsOpen] = useState(false);
-  const mappingFields = getMappingFieldsForMode(importMode);
-  const importLabel = importMode === "watchlist" ? "Import watchlist (CSV)" : "Import holdings (CSV)";
-  // importBusy tracks only the import's own progress — not background optimization.
-  // importCsvRows already cancels any in-flight optimizePendingStocks via optimizationGeneration,
-  // so blocking import on `optimizing` just locks the button during normal post-load auto-optimize.
-  const importBusy = progress.active;
+  // Only the import's own work locks the buttons. importCsvRows already cancels background optimization.
+  const importBusy = step === "working";
+
+  const startImport = useCallback(() => {
+    setOpen(true);
+    if (importBusy) return;
+    setStep("file");
+    setPending(null);
+    setParsed(null);
+    setResult(null);
+    setError(null);
+  }, [importBusy]);
+
+  const importRequested = useSearchParams().get("import") === "1" && importMode === "portfolio";
+  useEffect(() => {
+    if (!importRequested) return;
+    startImport();
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [importRequested, startImport]);
+
+  useEffect(() => {
+    if (!exported) return;
+    const timer = window.setTimeout(() => setExported(false), 2400);
+    return () => window.clearTimeout(timer);
+  }, [exported]);
 
   useEffect(() => {
     let cancelled = false;
@@ -369,30 +227,6 @@ export function CsvImportExportBar({
       cancelled = true;
     };
   }, []);
-
-  function normalizeCloudPreset(item: CloudCsvMappingPresetRow): SavedCsvMappingPreset | null {
-    const name = typeof item.name === "string" ? item.name.trim() : "";
-    if (!name) return null;
-
-    const mapping = item.mapping && typeof item.mapping === "object" ? (item.mapping as CsvColumnMapping) : ({} as CsvColumnMapping);
-    const defaultAccountName =
-      typeof item.defaultAccountName === "string" && item.defaultAccountName.trim()
-        ? item.defaultAccountName.trim()
-        : name;
-    const defaultRetirementAccount =
-      item.defaultRetirementAccount === "yes" || item.retirementAccountSelection === "yes"
-        ? "yes"
-        : "no";
-
-    return {
-      id: typeof item.id === "string" && item.id.trim() ? item.id : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name,
-      mapping,
-      defaultAccountName,
-      defaultRetirementAccount,
-      updatedAt: typeof item.updatedAt === "string" && item.updatedAt.trim() ? item.updatedAt : new Date().toISOString(),
-    };
-  }
 
   const fetchCloudSavedPresets = useCallback(async (): Promise<SavedCsvMappingPreset[] | null> => {
     if (!hasSupabaseConfig()) return null;
@@ -484,18 +318,6 @@ export function CsvImportExportBar({
     })();
   }, [fetchCloudSavedPresets, saveCloudSavedPresets]);
 
-  function beginImportProgress(label: string, value: number) {
-    setProgress({ active: true, label, value });
-  }
-
-  function updateImportProgress(label: string, value: number) {
-    setProgress({ active: true, label, value });
-  }
-
-  function finishImportProgress() {
-    setProgress({ active: false, label: "", value: 0 });
-  }
-
   async function hydrateImportedSymbols(symbols: string[]) {
     if (!hasSupabaseConfig()) return;
     const supabase = createClient();
@@ -574,20 +396,16 @@ export function CsvImportExportBar({
     rowErrors: string[] = [],
     cashAdjustments: CsvCashAdjustment[] = [],
     hasStatusColumn = false
-  ) {
+  ): Promise<ImportResult> {
     const importedSymbols = [...new Set(rows.map((row) => row.symbol.toUpperCase()))];
     const currentSymbols = new Set(storeStocks.map((stock) => stock.symbol.toUpperCase()));
     const newSymbols = importedSymbols.filter((symbol) => !currentSymbols.has(symbol));
     const stockCap = trackedStockLimit(row ?? null, accountEmail);
     if (currentSymbols.size + newSymbols.length > stockCap) {
-      setFlash({
-        kind: "err",
-        text: trackedStockLimitMessage(currentSymbols.size, row ?? null, accountEmail),
-      });
-      return;
+      throw new Error(trackedStockLimitMessage(currentSymbols.size, row ?? null, accountEmail));
     }
 
-    updateImportProgress("Applying import", 58);
+    setProgress({ label: "Applying import", value: 58 });
     const knownForImport = activeHoldingAccountNames(
       usePortfolioStore.getState().lotsBySymbol,
       usePortfolioStore.getState().fixedIncomeByAccount
@@ -661,170 +479,207 @@ export function CsvImportExportBar({
       Math.abs(outcome.liquidationCashCredited) > 1e-6;
 
     if (outcome.importedSymbols.length > 0) {
-      updateImportProgress("Loading market data", 76);
+      setProgress({ label: "Loading market data", value: 76 });
       await hydrateImportedSymbols(outcome.importedSymbols);
     }
 
     if (importMutatedPortfolio) {
       recalc();
       usePortfolioStore.setState({ lastRefreshAt: new Date().toISOString() });
-      updateImportProgress("Saving snapshot", 92);
+      setProgress({ label: "Saving snapshot", value: 92 });
       snapshotWarning = await saveImportSnapshot();
     }
 
-    const invalidNote =
-      skipped.length > 0
-        ? ` Skipped invalid tickers: ${skipped.slice(0, 8).join(", ")}${skipped.length > 8 ? "…" : ""}.`
-        : "";
-    const rowErrorNote =
-      rowErrors.length > 0
-        ? `Skipped invalid rows (${rowErrors.length}): ${rowErrors.slice(0, 8).join(" | ")}${rowErrors.length > 8 ? " | …" : ""}`
-        : "";
+    const warnings = [
+      snapshotWarning ?? "",
+      skipped.length > 0 ? `Not valid tickers, so left out: ${skipped.join(", ")}.` : "",
+      ...rowErrors,
+    ].filter(Boolean);
 
     if (importMode === "watchlist") {
       const alreadyTracked = normalizedRows.length - outcome.addedCount;
       const preservedHoldings = normalizedRows.filter((row) =>
         hasExistingPositionData(row.symbol, storeStocks, lotsBySymbol)
       ).length;
-      const trackedNote = alreadyTracked > 0 ? ` ${alreadyTracked} already tracked.` : "";
-      const preservedNote =
-        preservedHoldings > 0 ? ` Preserved ${preservedHoldings} existing holding${preservedHoldings === 1 ? "" : "s"} and lot history.` : "";
-      setFlash({
-        kind: "ok",
-        text: `Imported ${outcome.addedCount} new watchlist symbol(s).${trackedNote}${preservedNote}${invalidNote}${rowErrorNote ? `\n${rowErrorNote}` : ""}`,
-      });
-      return;
+      return {
+        title:
+          outcome.addedCount > 0
+            ? `${plural(outcome.addedCount, "symbol")} added to your watchlist`
+            : "No new symbols to add",
+        groups: [],
+        notes: [
+          alreadyTracked > 0 ? `${alreadyTracked} already on your list.` : "",
+          preservedHoldings > 0 ? `${plural(preservedHoldings, "holding")} you own kept as ${preservedHoldings === 1 ? "it was" : "they were"}.` : "",
+        ].filter(Boolean),
+        warnings,
+      };
     }
 
-    const prunedNote =
-      outcome.prunedWatchlistCount > 0
-        ? ` Removed ${outcome.prunedWatchlistCount} stale watchlist-only symbol(s).`
-        : "";
-    const beforeImportSymbols = new Set(storeStocks.map((stock) => stock.symbol.toUpperCase()));
-    const buyUpdates = outcome.netUpdates.filter((update) => update.action === "BUY" && !beforeImportSymbols.has(update.symbol));
-    const addUpdates = outcome.netUpdates.filter((update) => update.action === "BUY" && beforeImportSymbols.has(update.symbol));
-    const soldUpdates = outcome.netUpdates.filter((update) => update.action === "SELL");
-    const describeUpdates = (updates: Array<{ symbol: string; qty: number; account?: string }>, sign: "+" | "-") =>
-      updates
-        .map((update) => {
-          const account = update.account ? ` (${update.account})` : "";
-          return `${update.symbol} ${sign}${formatNumberMax2(update.qty)}${account}`;
-        })
-        .join("\n  ");
+    const heldBefore = new Set(storeStocks.filter((stock) => stock.quantity > 0).map((stock) => stock.symbol.toUpperCase()));
+    // The store sells holdings the file leaves out, but does not list them in netUpdates.
+    const reported = new Set(outcome.netUpdates.map((update) => update.symbol.toUpperCase()));
+    const quantityNow = new Map(usePortfolioStore.getState().stocks.map((stock) => [stock.symbol, stock.quantity]));
+    const leftOut = storeStocks
+      .filter((stock) => !stock.symbol.startsWith("$") && !reported.has(stock.symbol.toUpperCase()))
+      .filter((stock) => (quantityNow.get(stock.symbol) ?? 0) < stock.quantity - 1e-6)
+      .map((stock) => stock.symbol);
+    const groups: ImportResult["groups"] = [
+      {
+        label: "New holdings",
+        side: "BUY" as const,
+        updates: outcome.netUpdates.filter((update) => update.action === "BUY" && !heldBefore.has(update.symbol)),
+      },
+      {
+        label: "Added to",
+        side: "BUY" as const,
+        updates: outcome.netUpdates.filter((update) => update.action === "BUY" && heldBefore.has(update.symbol)),
+      },
+      { label: "Sold", side: "SELL" as const, updates: outcome.netUpdates.filter((update) => update.action === "SELL") },
+    ].filter((group) => group.updates.length > 0);
+    const lotsOnly = groups.length === 0 && outcome.lotDetailUpdates.length > 0;
 
-    const hasDeltaUpdates = buyUpdates.length + addUpdates.length + soldUpdates.length > 0;
-    const hasStructuralUpdates = outcome.lotDetailUpdates.length > 0;
-    const cashAdjustmentNote =
-      Math.abs(outcome.cashAdjustedBy) > 1e-6
-        ? `Cash ${outcome.cashAdjustedBy > 0 ? "increased" : "decreased"} by ${formatCurrency(Math.abs(outcome.cashAdjustedBy))} from CSV holdings updates.`
-        : "";
-
-    const structuralSummary =
-      hasStructuralUpdates && !hasDeltaUpdates
-        ? [
-            "CSV lot details updated.",
-            `Updated lots: ${outcome.lotDetailUpdates.map((symbol) => symbol).join(", ")}`,
-          ].join("\n")
-        : "";
-
-    const summaryText = hasDeltaUpdates
-      ? [
-          "CSV updates applied.",
-          `Buy: ${buyUpdates.length}${buyUpdates.length > 0 ? `\n  ${describeUpdates(buyUpdates, "+")}` : ""}`,
-          `Add: ${addUpdates.length}${addUpdates.length > 0 ? `\n  ${describeUpdates(addUpdates, "+")}` : ""}`,
-          `Sold: ${soldUpdates.length}${soldUpdates.length > 0 ? `\n  ${describeUpdates(soldUpdates, "-")}` : ""}`,
-          cashAdjustmentNote,
-        ]
-          .filter(Boolean)
-          .join("\n")
-      : structuralSummary || "No updates detected from CSV.";
-
-    setFlash({
-      kind: "ok",
-      text: [summaryText, prunedNote.trim(), invalidNote.trim(), rowErrorNote, snapshotWarning ?? ""].filter(Boolean).join("\n"),
-    });
+    return {
+      title: groups.length > 0 ? "Your portfolio is up to date" : lotsOnly ? "Lot details updated" : leftOut.length > 0 ? "Your portfolio is up to date" : "Nothing changed",
+      groups,
+      notes: [
+        leftOut.length > 0 ? `Marked as sold where the file leaves them out: ${leftOut.join(", ")}.` : "",
+        groups.length === 0 && !lotsOnly && leftOut.length === 0 ? "Everything in this file was already in your portfolio." : "",
+        lotsOnly ? `Updated lots: ${outcome.lotDetailUpdates.join(", ")}.` : "",
+        (groups.length > 0 || leftOut.length > 0) && Math.abs(outcome.cashAdjustedBy) > 1e-6
+          ? `Cash ${outcome.cashAdjustedBy > 0 ? "went up" : "went down"} by ${formatCurrency(Math.abs(outcome.cashAdjustedBy))} to match.`
+          : "",
+        outcome.prunedWatchlistCount > 0 ? `Removed ${plural(outcome.prunedWatchlistCount, "old watchlist symbol")}.` : "",
+      ].filter(Boolean),
+      warnings,
+    };
   }
 
-  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+  function readFile(file: File) {
+    setError(null);
     const reader = new FileReader();
+    reader.onerror = () => setError("That file could not be read. Try choosing it again.");
     reader.onload = () => {
       void (async () => {
         try {
-          beginImportProgress("Reading CSV file", 16);
           const text = String(reader.result ?? "");
+          const base: PendingImport = {
+            fileName: file.name,
+            text,
+            needsMapping: false,
+            headers: [],
+            mapping: {},
+            defaultAccountName: "",
+            defaultRetirementAccount: "",
+            activePresetId: null,
+            accountsPopulated: false,
+            detectedAccounts: [],
+          };
           if (importMode === "portfolio" && shouldShowCsvMapping(text)) {
             const headers = extractCsvHeaders(text);
             const mapping = suggestCsvColumnMapping(headers, loadSavedMappingMemory());
             const detectedAccounts = csvDetectedAccountNames(text);
-            const gate = holdingsImportGate(text);
-            if (gate.kind === "import") {
-              updateImportProgress("Parsing CSV", 36);
-              const res = await parsePortfolioCsv(text, { columnMapping: mapping });
-              if (!res.ok) {
-                setFlash({ kind: "err", text: res.error });
-                finishImportProgress();
-                return;
-              }
-              await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments, csvHasStatusColumn(text));
-              updateImportProgress("Finishing import", 100);
-              finishImportProgress();
+            // Files that already say everything skip the matching steps.
+            if (holdingsImportGate(text).kind === "import") {
+              await check({ ...base, headers, mapping, detectedAccounts });
               return;
             }
-            // Mapping/profile is the next step; do not block load with a row-fix error.
             setSavedPresets((current) => (current.length > 0 ? current : loadSavedMappingPresets()));
             const knownForDetected = activeHoldingAccountNames(
               usePortfolioStore.getState().lotsBySymbol,
               usePortfolioStore.getState().fixedIncomeByAccount
             );
-            setPendingMappingImport({
-              text,
+            setPending({
+              ...base,
+              needsMapping: true,
               headers,
               mapping,
+              detectedAccounts,
               defaultAccountName:
-                detectedAccounts.length === 1
-                  ? upsertProfile(detectedAccounts[0], null, knownForDetected)
-                  : "",
-              defaultRetirementAccount: "",
-              activePresetId: null,
+                detectedAccounts.length === 1 ? upsertProfile(detectedAccounts[0], null, knownForDetected) : "",
               accountsPopulated: csvHasPopulatedAccountColumn(text),
             });
-            finishImportProgress();
+            setStep("columns");
             return;
           }
-
-          updateImportProgress("Parsing CSV", 36);
-          if (importMode === "watchlist") {
-            const res = parseWatchlistCsv(text);
-            if (!res.ok) {
-              setFlash({ kind: "err", text: res.error });
-              finishImportProgress();
-              return;
-            }
-            await applyImport(res.rows, res.skipped, undefined, []);
-          } else {
-            const res = await parsePortfolioCsv(text);
-            if (!res.ok) {
-              setFlash({ kind: "err", text: res.error });
-              finishImportProgress();
-              return;
-            }
-            await applyImport(res.rows, res.skipped, undefined, res.trades, res.rowErrors, res.cashAdjustments, csvHasStatusColumn(text));
-          }
-          updateImportProgress("Finishing import", 100);
-        } catch (error) {
-          setFlash({
-            kind: "err",
-            text: error instanceof Error ? error.message : "CSV import failed.",
-          });
-        } finally {
-          window.setTimeout(() => finishImportProgress(), 350);
+          await check(base);
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : "CSV import failed.");
         }
       })();
     };
     reader.readAsText(file, "utf-8");
+  }
+
+  /** Reads the rows without changing anything, then shows them. */
+  async function check(next: PendingImport) {
+    setError(null);
+    const mapped = next.headers.length > 0;
+    const res =
+      importMode === "watchlist"
+        ? parseWatchlistCsv(next.text)
+        : await parsePortfolioCsv(next.text, mapped ? { columnMapping: next.mapping } : undefined);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setPending(next);
+    setParsed({ trades: [], rowErrors: [], cashAdjustments: [], ...res });
+    setStep("check");
+  }
+
+  async function confirmImport() {
+    if (!pending || !parsed) return;
+    setError(null);
+    setProgress({ label: "Reading rows", value: 18 });
+    setStep("working");
+    try {
+      if (pending.needsMapping) {
+        saveMappingMemory(pending.mapping);
+        const presetName = pending.accountsPopulated ? "" : pending.defaultAccountName.trim();
+        if (presetName) {
+          const next = upsertSavedMappingPreset({
+            id: pending.activePresetId ?? undefined,
+            name: presetName,
+            mapping: pending.mapping,
+            defaultAccountName: pending.defaultAccountName,
+            defaultRetirementAccount: pending.defaultRetirementAccount === "yes" ? "yes" : "no",
+          });
+          setSavedPresets(next);
+          void saveCloudSavedPresets(next);
+        }
+      }
+      const outcome = await applyImport(
+        parsed.rows,
+        parsed.skipped,
+        pending.needsMapping
+          ? {
+              defaultAccountName: pending.defaultAccountName,
+              defaultRetirementAccount:
+                pending.mapping.retirementAccount && pending.mapping.retirementAccount.toLowerCase() !== "none"
+                  ? undefined
+                  : pending.defaultRetirementAccount === "yes",
+            }
+          : undefined,
+        parsed.trades,
+        parsed.rowErrors,
+        parsed.cashAdjustments,
+        importMode === "portfolio" && csvHasStatusColumn(pending.text)
+      );
+      setResult(outcome);
+      setStep("done");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "CSV import failed.");
+      setStep("check");
+    }
+    // The dialog may have been closed while this ran: bring the outcome back.
+    setOpen(true);
+  }
+
+  function deletePreset(id: string) {
+    const next = removeSavedMappingPreset(id);
+    setSavedPresets(next);
+    void saveCloudSavedPresets(next);
+    setPending((current) => (current && current.activePresetId === id ? { ...current, activePresetId: null } : current));
   }
 
   function onExport() {
@@ -836,11 +691,11 @@ export function CsvImportExportBar({
           (lotsBySymbol[s.symbol]?.sold.length ?? 0) > 0)
     );
     if (holdings.length === 0) {
-      setFlash({ kind: "err", text: "No holdings to export yet." });
+      setMessage({ kind: "err", text: "You have no holdings to export yet." });
       return;
     }
     downloadCsv(exportFilename, exportPortfolioCsv(holdings, lotsBySymbol));
-    setFlash({ kind: "ok", text: "Holdings CSV downloaded." });
+    setExported(true);
   }
 
   function onExportWatchlist() {
@@ -851,17 +706,17 @@ export function CsvImportExportBar({
         (lotsBySymbol[s.symbol]?.sold.length ?? 0) === 0
     );
     if (watchlist.length === 0) {
-      setFlash({ kind: "err", text: "No watchlist-only symbols to export." });
+      setMessage({ kind: "err", text: "Every symbol you follow is also a holding, so there is nothing to export here." });
       return;
     }
     const base = exportFilename.replace(/\.csv$/i, "");
     downloadCsv(`${base}_watchlist.csv`, exportWatchlistCsv(watchlist));
-    setFlash({ kind: "ok", text: "Watchlist CSV downloaded." });
+    setExported(true);
   }
 
   async function onDeleteHoldings() {
     clearAllHoldingsKeepingWatchlist();
-    recalc({ shouldRecalculateLimits: false, recordMutation: false });
+    recalc({ shouldRecalculateLimits: false });
     const cleared = usePortfolioStore.getState();
     const snapshotError = await saveImportSnapshot(
       { allowEmptyHoldings: true },
@@ -872,424 +727,94 @@ export function CsvImportExportBar({
         lotsBySymbol: cleared.lotsBySymbol,
       }
     );
-    setFlash({
+    setMessage({
       kind: snapshotError ? "err" : "ok",
       text: snapshotError
-        ? `Deleted all holdings and credited each account, but the snapshot did not save. ${snapshotError}`
-        : "Deleted all holdings and lot history. Each account was credited for those shares at the latest price, symbols stayed on your watchlist, and a snapshot was saved.",
+        ? `All holdings were deleted and each account was credited, but the change was not saved to your account. ${snapshotError}`
+        : "All holdings and their lot history are gone. Each account was credited for its shares at the latest price, and the symbols are still on your watchlist.",
     });
   }
 
+  const exportLabel = exported ? "Downloaded" : "Export CSV";
+  const exportAction = importMode === "portfolio" ? onExport : onExportWatchlist;
+  const isPortfolio = importMode === "portfolio";
+
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".csv,text/csv,text/plain"
-        className="sr-only"
-        aria-label={importLabel}
-        onChange={onPickFile}
-      />
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={importBusy}
-          className={`ui-hover-pop rounded-lg border border-primary/40 bg-background font-medium text-foreground dark:border-primary/30 ${
-            compact ? "px-2.5 py-1.5 text-xs" : "px-3 py-2 text-sm"
-          } ${importBusy ? "cursor-wait opacity-60" : ""}`}
-        >
-          {importLabel}
-        </button>
-        {importMode === "portfolio" ? (
-          <button
-            type="button"
-            onClick={onExport}
-            disabled={importBusy}
-            className={`ui-hover-pop rounded-lg border border-primary/40 bg-background font-medium text-foreground dark:border-primary/30 ${
-              compact ? "px-2.5 py-1.5 text-xs" : "px-3 py-2 text-sm"
-            } ${importBusy ? "cursor-wait opacity-60" : ""}`}
-          >
-            Export Holdings
+    <>
+      {/* On wide screens the portfolio's import button is in the top bar. */}
+      <Button onClick={startImport} small={compact} className={cn("px-3 sm:px-5", isPortfolio && "lg:hidden")}>
+        {importBusy ? "Importing…" : "Import CSV"}
+      </Button>
+      <Button
+        onClick={exportAction}
+        disabled={importBusy}
+        small={compact}
+        className={cn("min-w-[8.5rem]", isPortfolio && "max-sm:hidden")}
+      >
+        {exported ? <Check className="h-[18px] w-[18px] text-primary" strokeWidth={2} aria-hidden="true" /> : null}
+        <span aria-live="polite">{exportLabel}</span>
+      </Button>
+      {isPortfolio ? (
+        <MoreMenu>
+          <button type="button" role="menuitem" disabled={importBusy} onClick={exportAction} className={cn(MENU_ITEM, "sm:hidden")}>
+            <Download {...MENU_ICON} /> Export CSV
           </button>
-        ) : (
+          <Link role="menuitem" href="/csv-help" className={MENU_ITEM}>
+            <CircleHelp {...MENU_ICON} /> CSV help
+          </Link>
           <button
             type="button"
-            onClick={onExportWatchlist}
-            disabled={importBusy}
-            className={`ui-hover-pop rounded-lg border border-border bg-background font-medium text-foreground dark:border-white/10 ${
-              compact ? "px-2.5 py-1.5 text-xs" : "px-3 py-2 text-sm"
-            } ${importBusy ? "cursor-wait opacity-60" : ""}`}
-          >
-            Export Watchlist
-          </button>
-        )}
-        {importMode === "portfolio" ? (
-          <button
-            type="button"
-            onClick={() => setDeleteHoldingsOpen(true)}
+            role="menuitem"
             disabled={importBusy || storeStocks.every((stock) => stock.quantity <= 0)}
-            className={`ui-hover-pop rounded-lg border border-error/45 bg-background font-medium text-error dark:border-error/35 ${
-              compact ? "px-2.5 py-1.5 text-xs" : "px-3 py-2 text-sm"
-            } ${importBusy || storeStocks.every((stock) => stock.quantity <= 0) ? "cursor-not-allowed opacity-60" : ""}`}
+            onClick={() => setDeleteHoldingsOpen(true)}
+            className={cn(MENU_ITEM, "text-error")}
           >
-            Delete Holdings
+            <Trash2 {...MENU_ICON} /> Delete all holdings
           </button>
-        ) : null}
-      </div>
-      {importBusy ? (
-        <div className="min-w-[14rem] flex-1">
-          <div className="h-2 overflow-hidden rounded-full bg-border/80 dark:bg-white/[0.08]">
-            <div
-              className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
-              style={{ width: `${progress.value}%` }}
-            />
-          </div>
-          <p className={`mt-1 ${compact ? "text-[11px]" : "text-xs"} text-subtle`} role="status" aria-live="polite">
-            {progress.label}…
-          </p>
-        </div>
+        </MoreMenu>
       ) : null}
-      <AppModal
-        open={pendingMappingImport != null}
-        onClose={() => setPendingMappingImport(null)}
-        size="lg"
-        titleId="csv-mapping-title"
-        describedById="csv-mapping-description"
-      >
-        <ModalSection className="border-b border-border px-5 pb-4 pt-5 dark:border-foreground/10">
-          <h2 id="csv-mapping-title" className="text-lg font-semibold tracking-tight text-foreground">
-            Map CSV columns
-          </h2>
-          <p id="csv-mapping-description" className="mt-2 text-sm leading-relaxed text-subtle">
-            Match your file’s columns to the iOS import fields before importing. `Symbol` is required. For holdings, `Quantity` and `Price` must both be mapped. If both are left
-            blank, the row imports as watchlist-only.
-          </p>
-        </ModalSection>
-        <ModalSection className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          <div className="space-y-3">
-            {importMode === "portfolio" ? (
-              <>
-                <div className="rounded-2xl border border-border/80 bg-background/60 p-3">
-                  <div className="flex flex-col gap-3">
-                    <div>
-                      <p className="text-sm font-medium text-foreground">* Mapping Profile</p>
-                      <p className="mt-1 text-xs text-subtle">Apply a previously saved mapping profile, including profile name and account type defaults, before reviewing the column matches.</p>
-                    </div>
-                    {savedPresets.length > 0 ? (
-                      <div className="space-y-2">
-                        {savedPresets.map((preset) => {
-                          const isActive = pendingMappingImport?.activePresetId === preset.id;
-                          return (
-                            <div
-                              key={preset.id}
-                              className={`flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${isActive ? "border-primary/60 bg-primary/10" : "border-border/80 bg-elevated/60"}`}
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-foreground">{preset.name}</p>
-                                <p className="mt-1 text-xs text-subtle">{describePreset(preset)}</p>
-                              </div>
-                              <div className="flex flex-wrap gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setPendingMappingImport((current) =>
-                                      current
-                                        ? {
-                                            ...current,
-                                            mapping: preset.mapping,
-                                            defaultAccountName: preset.defaultAccountName,
-                                            defaultRetirementAccount: preset.defaultRetirementAccount,
-                                            activePresetId: preset.id,
-                                          }
-                                        : current
-                                    );
-                                  }}
-                                  className="ui-hover-spotlight rounded-lg border border-primary/40 bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground"
-                                >
-                                  Apply
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const next = removeSavedMappingPreset(preset.id);
-                                    setSavedPresets(next);
-                                    void saveCloudSavedPresets(next);
-                                    setPendingMappingImport((current) =>
-                                      current && current.activePresetId === preset.id
-                                        ? { ...current, activePresetId: null }
-                                        : current
-                                    );
-                                  }}
-                                  className="ui-hover-pop rounded-lg border border-border px-3 py-2 text-sm text-foreground"
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-subtle">No saved mappings yet.</p>
-                    )}
-                  </div>
-                </div>
-                <div className="grid gap-2 rounded-xl border border-border/80 bg-background/60 p-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{pendingMappingImport?.accountsPopulated ? "Account Profile" : "* Account Profile"}</p>
-                    <p className="mt-1 text-xs text-subtle">Choose an existing account profile or enter a new name. A name here is used for every imported lot.</p>
-                  </div>
-                  <input
-                    value={pendingMappingImport?.defaultAccountName ?? ""}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setPendingMappingImport((current) => (current ? { ...current, defaultAccountName: value } : current));
-                    }}
-                    placeholder="Brokerage, IRA, Roth, Taxable…"
-                    className={`${fieldInputClass} w-full rounded-lg px-3 py-2 text-sm`}
-                  />
-                </div>
-                {!pendingMappingImport?.accountsPopulated ? (
-                <div className="grid gap-2 rounded-xl border border-border/80 bg-background/60 p-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">* Taxable or Retirement?</p>
-                    <p className="mt-1 text-xs text-subtle">Required. Saved with the profile and applied to holding lots when no account type column is mapped.</p>
-                  </div>
-                  <select
-                    value={pendingMappingImport?.defaultRetirementAccount ?? ""}
-                    onChange={(e) => {
-                      const value = e.target.value as "no" | "yes" | "";
-                      setPendingMappingImport((current) => (current ? { ...current, defaultRetirementAccount: value } : current));
-                    }}
-                    className={`${fieldInputClass} w-full rounded-lg px-3 py-2 text-sm`}
-                  >
-                    <option value="">Select...</option>
-                    <option value="no">Taxable</option>
-                    <option value="yes">Retirement</option>
-                  </select>
-                </div>
-                ) : null}
-              </>
-            ) : null}
 
-            <div className="rounded-xl border border-border/80 bg-background/60 p-3">
-              <p className="text-sm font-medium text-foreground">Column Mapping</p>
-              <p className="mt-1 text-xs text-subtle">
-                {importMode === "portfolio"
-                  ? "Map your CSV column headers to the iOS holdings import fields. Symbol, Qty, and Avg cost are required."
-                  : "Map your CSV column headers to the iOS watchlist import fields. Symbol is required. Holding columns are ignored."}
-              </p>
-            </div>
-            {mappingFields.filter((field) => !HIDDEN_MAPPING_FIELDS.has(field.key)).map((field) => {
-              const fieldKey = field.key;
-              return (
-                <div key={fieldKey} className="grid gap-2 rounded-xl border border-border/80 bg-background/60 p-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">
-                      {field.label}
-                      {field.required && <span className="ml-1 text-xs text-[color:var(--status-loss)]">*</span>}
-                    </p>
-                    <p className="mt-1 text-xs text-subtle">{field.description}</p>
-                  </div>
-                  <select
-                    value={
-                      isBlankMappingValue(pendingMappingImport?.mapping[fieldKey])
-                        ? "none"
-                        : pendingMappingImport?.mapping[fieldKey] ?? "none"
-                    }
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setPendingMappingImport((current) =>
-                        current
-                          ? {
-                              ...current,
-                              mapping: {
-                                ...current.mapping,
-                                [fieldKey]: value,
-                              },
-                            }
-                          : current
-                      );
-                    }}
-                    className={`${fieldInputClass} w-full rounded-lg px-3 py-2 text-sm`}
-                  >
-                    <option value="none">None</option>
-                    {(pendingMappingImport?.headers ?? [])
-                      .filter((header) => !isBlankMappingValue(header))
-                      .map((header) => (
-                      <option key={`${fieldKey}:${header}`} value={header}>
-                        {header}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              );
-            })}
-          </div>
-        </ModalSection>
-        <ModalSection className="flex flex-wrap justify-end gap-2 border-t border-border px-4 py-4 dark:border-foreground/10">
-          <button
-            type="button"
-            onClick={() => setPendingMappingImport(null)}
-            disabled={progress.active}
-            className="ui-hover-pop rounded-lg border border-border px-4 py-2 text-sm text-foreground"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!pendingMappingImport) return;
-              void (async () => {
-                try {
-                  beginImportProgress("Saving column mapping", 18);
-                  saveMappingMemory(pendingMappingImport.mapping);
-                  const presetName = pendingMappingImport.accountsPopulated
-                    ? ""
-                    : pendingMappingImport.defaultAccountName.trim();
-                  if (presetName) {
-                    const next = upsertSavedMappingPreset({
-                      id: pendingMappingImport.activePresetId ?? undefined,
-                      name: presetName,
-                      mapping: pendingMappingImport.mapping,
-                      defaultAccountName: pendingMappingImport.defaultAccountName,
-                      defaultRetirementAccount: pendingMappingImport.defaultRetirementAccount === "yes" ? "yes" : "no",
-                    });
-                    setSavedPresets(next);
-                    void saveCloudSavedPresets(next);
-                    const savedPreset = next.find((preset) => preset.id === (pendingMappingImport.activePresetId ?? next[0]?.id));
-                    if (savedPreset) {
-                      setPendingMappingImport((current) => (current ? { ...current, activePresetId: savedPreset.id } : current));
-                    }
-                  }
-                  updateImportProgress("Parsing CSV", 36);
-                  const res = await parsePortfolioCsv(pendingMappingImport.text, {
-                    columnMapping: pendingMappingImport.mapping,
-                  });
-                  if (!res.ok) {
-                    setFlash({ kind: "err", text: res.error });
-                    return;
-                  }
-                  await applyImport(
-                    res.rows,
-                    res.skipped,
-                    {
-                      defaultAccountName: pendingMappingImport.defaultAccountName,
-                      defaultRetirementAccount:
-                        pendingMappingImport.mapping.retirementAccount &&
-                        pendingMappingImport.mapping.retirementAccount.toLowerCase() !== "none"
-                          ? undefined
-                          : pendingMappingImport.defaultRetirementAccount === "yes",
-                    },
-                    res.trades,
-                    res.rowErrors,
-                    res.cashAdjustments,
-                    csvHasStatusColumn(pendingMappingImport.text)
-                  );
-                  updateImportProgress("Finishing import", 100);
-                  setPendingMappingImport(null);
-                } catch (error) {
-                  setFlash({
-                    kind: "err",
-                    text: error instanceof Error ? error.message : "CSV import failed.",
-                  });
-                } finally {
-                  window.setTimeout(() => finishImportProgress(), 350);
-                }
-              })();
-            }}
-            disabled={progress.active || !canSubmitMappingImport(pendingMappingImport)}
-            className={`ui-hover-spotlight rounded-lg border border-primary/40 bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground ${
-              progress.active || !canSubmitMappingImport(pendingMappingImport) ? "cursor-not-allowed opacity-70" : ""
-            }`}
-          >
-            {progress.active ? "Importing…" : importLabel}
-          </button>
-        </ModalSection>
-      </AppModal>
+      <CsvImportDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        importMode={importMode}
+        step={step}
+        onStep={(next) => {
+          setError(null);
+          setStep(next);
+        }}
+        pending={pending}
+        onChange={(patch) => setPending((current) => (current ? { ...current, ...patch } : current))}
+        parsed={parsed}
+        result={result}
+        error={error}
+        progress={progress}
+        presets={savedPresets}
+        onDeletePreset={deletePreset}
+        accounts={activeHoldingAccountNames(lotsBySymbol, fixedIncomeByAccount)}
+        lotsBySymbol={lotsBySymbol}
+        onFile={readFile}
+        onReject={setError}
+        onCheck={() => {
+          if (pending) void check(pending).catch((cause) => setError(cause instanceof Error ? cause.message : "CSV import failed."));
+        }}
+        onConfirm={() => void confirmImport()}
+        onRestart={startImport}
+      />
 
       <AppModal
-        open={flash != null}
-        onClose={() => setFlash(null)}
+        open={message != null}
+        onClose={() => setMessage(null)}
         size="sm"
-        titleId="csv-import-status-title"
-        describedById="csv-import-status-description"
+        stagger={false}
+        title={message?.kind === "err" ? "That did not finish" : "Holdings deleted"}
       >
-        <ModalSection className="border-b border-border px-5 pb-4 pt-5 dark:border-foreground/10">
-          <h2 id="csv-import-status-title" className="text-lg font-semibold tracking-tight text-foreground">
-            {flash?.kind === "err" ? "CSV error" : "CSV status"}
-          </h2>
-        </ModalSection>
-        <ModalSection className="px-5 py-4">
-          <p
-            id="csv-import-status-description"
-            className={`whitespace-pre-line text-sm leading-relaxed ${flash?.kind === "err" ? "text-error" : "text-subtle"}`}
-            role="status"
-          >
-            {flash?.text}
-          </p>
-        </ModalSection>
-        <ModalSection className="flex justify-end border-t border-border px-4 py-4 dark:border-foreground/10">
-          <button
-            type="button"
-            onClick={() => setFlash(null)}
-            className="ui-hover-spotlight rounded-lg border border-primary/40 bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
-          >
-            Close
-          </button>
-        </ModalSection>
-      </AppModal>
-
-      <AppModal
-        open={presetPendingDelete != null}
-        onClose={() => setPresetPendingDelete(null)}
-        size="sm"
-        titleId="csv-delete-preset-title"
-        describedById="csv-delete-preset-description"
-      >
-        <ModalSection className="border-b border-border px-5 pb-4 pt-5 dark:border-foreground/10">
-          <h2 id="csv-delete-preset-title" className="text-lg font-semibold tracking-tight text-foreground">
-            Delete saved mapping?
-          </h2>
-        </ModalSection>
-        <ModalSection className="px-5 py-4">
-          <p id="csv-delete-preset-description" className="text-sm leading-relaxed text-subtle">
-            {presetPendingDelete
-              ? `This will permanently remove “${presetPendingDelete.name}”.`
-              : "This will permanently remove the selected mapping preset."}
-          </p>
-        </ModalSection>
-        <ModalSection className="flex justify-end gap-2 border-t border-border px-4 py-4 dark:border-foreground/10">
-          <button
-            type="button"
-            onClick={() => setPresetPendingDelete(null)}
-            className="ui-hover-pop rounded-lg border border-border px-4 py-2 text-sm text-foreground"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!presetPendingDelete) return;
-              const next = removeSavedMappingPreset(presetPendingDelete.id);
-              setSavedPresets(next);
-              void saveCloudSavedPresets(next);
-              setPendingMappingImport((current) =>
-                current && current.activePresetId === presetPendingDelete.id
-                  ? {
-                      ...current,
-                      activePresetId: null,
-                    }
-                  : current
-              );
-              setPresetPendingDelete(null);
-            }}
-            className="ui-hover-spotlight rounded-lg border border-error/45 bg-error-bg px-4 py-2 text-sm font-semibold text-error"
-          >
-            Delete
-          </button>
-        </ModalSection>
+        <p role="status" className={cn("px-6 pt-5 text-[15px]", message?.kind === "err" ? "text-error" : "text-subtle")}>
+          {message?.text}
+        </p>
+        <div className="flex justify-end px-6 py-5">
+          <Button onClick={() => setMessage(null)}>Done</Button>
+        </div>
       </AppModal>
 
       <ConfirmModal
@@ -1299,11 +824,70 @@ export function CsvImportExportBar({
           void onDeleteHoldings();
         }}
         title="Delete all holdings?"
-        description="This clears every current holding and credits each account for those shares at the latest price. Open and closed lot history is deleted. Symbols stay on the watchlist. Fixed income is unchanged."
-        confirmLabel="Delete Holdings"
-        cancelLabel="Cancel"
+        description="This clears every current holding and credits each account for those shares at the latest price. Open and closed lot history is deleted. Symbols stay on the watchlist. Bonds are unchanged."
+        confirmLabel="Delete holdings"
+        cancelLabel="Keep them"
         variant="danger"
       />
+    </>
+  );
+}
+
+const MENU_ITEM =
+  "no-press flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[15px] hover:bg-muted focus-visible:-outline-offset-2 disabled:opacity-40";
+const MENU_ICON = { className: "h-[18px] w-[18px]", strokeWidth: 1.75, "aria-hidden": true } as const;
+
+function MoreMenu({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const items = () => [...(root.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not(:disabled)") ?? [])].filter((el) => el.offsetParent);
+    items()[0]?.focus({ focusVisible: false } as FocusOptions);
+    const onPointer = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        root.current?.querySelector("button")?.focus();
+      }
+      if (e.key === "Tab") setOpen(false);
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const all = items();
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      all[(at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={root} className="relative">
+      <IconButton
+        label="More portfolio actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="border border-border-strong hover:border-subtle"
+      >
+        <Ellipsis className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+      </IconButton>
+      {open ? (
+        <div
+          role="menu"
+          onClick={() => setOpen(false)}
+          className="page-in absolute right-0 top-full z-20 mt-2 w-60 rounded-xl border border-border-strong bg-surface p-1.5 shadow-pop"
+        >
+          {children}
+        </div>
+      ) : null}
     </div>
   );
 }

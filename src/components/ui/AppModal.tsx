@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
 
 const SIZE_CLASS = {
@@ -55,6 +56,8 @@ export type AppModalProps = {
   className?: string;
   shellClassName?: string;
   panelClassName?: string;
+  /** Draws the heading row with a close button. Leave out to compose your own header. */
+  title?: React.ReactNode;
   titleId?: string;
   describedById?: string;
   /** When true, wrap children in a stagger root — use `ModalSection` for each block that should step in. */
@@ -69,12 +72,14 @@ export function AppModal({
   className,
   shellClassName,
   panelClassName,
-  titleId,
+  title,
+  titleId: ownTitleId,
   describedById,
   stagger = true,
 }: AppModalProps) {
   const reduce = useReducedMotion();
   const instanceId = useId();
+  const titleId = ownTitleId ?? (title ? `${instanceId}-title` : undefined);
   const [mounted, setMounted] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -94,35 +99,50 @@ export function AppModal({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      // Only the window on top closes.
+      const shells = document.querySelectorAll("[data-app-modal]");
+      if (shells[shells.length - 1]?.contains(panelRef.current)) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  // Focus moves in, Tab stays in, and focus goes back to the button that opened it.
   useEffect(() => {
     if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
     const id = window.requestAnimationFrame(() => {
-      panelRef.current?.focus();
+      if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus();
     });
-    return () => window.cancelAnimationFrame(id);
+    return () => {
+      window.cancelAnimationFrame(id);
+      opener?.focus?.();
+    };
   }, [open]);
+
+  function keepTabInside(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "Tab") return;
+    const stops = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex='0']")].filter((el) => el.offsetParent);
+    if (!stops.length) return;
+    const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+    if (document.activeElement !== edge && !(e.shiftKey && document.activeElement === e.currentTarget)) return;
+    e.preventDefault();
+    (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+  }
 
   if (!mounted) return null;
 
   const backdropEase = [0.22, 1, 0.36, 1] as const;
   const backdropTransition = reduce ? { duration: 0.14 } : { duration: 0.36, ease: backdropEase };
 
-  const panelSpring = reduce
-    ? { duration: 0.16, ease: backdropEase }
-    : { type: "spring" as const, stiffness: 400, damping: 21, mass: 0.86 };
+  const panelSpring = reduce ? { duration: 0.16, ease: backdropEase } : { duration: 0.42, ease: backdropEase };
 
   const panelExit = reduce
     ? { opacity: 0, transition: { duration: 0.14 } }
     : {
-        scale: 0.93,
         opacity: 0,
-        y: 6,
+        y: 16,
         transition: { duration: 0.24, ease: [0.4, 0, 1, 1] as const },
       };
 
@@ -138,28 +158,17 @@ export function AppModal({
             key={`${instanceId}-backdrop`}
             type="button"
             aria-label="Close dialog"
-            className={`no-ui-hover fixed inset-0 z-[200] bg-yale/40 dark:bg-black/55 ${className ?? ""}`.trim()}
-            initial={
-              reduce
-                ? { opacity: 0 }
-                : { opacity: 0, backdropFilter: "blur(0px)", WebkitBackdropFilter: "blur(0px)" }
-            }
-            animate={
-              reduce
-                ? { opacity: 1 }
-                : { opacity: 1, backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }
-            }
-            exit={
-              reduce
-                ? { opacity: 0 }
-                : { opacity: 0, backdropFilter: "blur(0px)", WebkitBackdropFilter: "blur(0px)" }
-            }
+            className={`no-press fixed inset-0 z-[200] cursor-default bg-black/55 dark:bg-black/70 ${className ?? ""}`.trim()}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={backdropTransition}
             onClick={onClose}
           />
           <motion.div
             key={`${instanceId}-shell`}
             role="dialog"
+            data-app-modal=""
             aria-modal="true"
             aria-labelledby={titleId}
             aria-describedby={describedById}
@@ -172,13 +181,29 @@ export function AppModal({
             <motion.div
               ref={panelRef}
               tabIndex={-1}
-              className={`pointer-events-auto flex w-full ${SIZE_CLASS[size]} max-h-[min(92vh,720px)] flex-col overflow-hidden rounded-t-2xl border border-border bg-elevated shadow-xl dark:border-primary/20 sm:rounded-2xl ${panelClassName ?? ""}`.trim()}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.88, y: 14 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
+              className={`pointer-events-auto flex w-full ${SIZE_CLASS[size]} max-h-[92dvh] flex-col overflow-hidden rounded-t-[20px] border border-border-strong bg-surface shadow-pop outline-none sm:max-h-[min(88dvh,820px)] sm:rounded-[20px] ${panelClassName ?? ""}`.trim()}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 28 }}
+              animate={{ opacity: 1, y: 0 }}
               exit={panelExit}
               transition={panelSpring}
               onClick={(e) => e.stopPropagation()}
+              onKeyDown={keepTabInside}
             >
+              {title ? (
+                <div className="flex shrink-0 items-center gap-4 border-b border-border py-3 pl-6 pr-3">
+                  <h2 id={titleId} className="min-w-0 flex-1 text-lg font-semibold tracking-[-0.01em]">
+                    {title}
+                  </h2>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    onClick={onClose}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-subtle hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="h-5 w-5" strokeWidth={1.75} />
+                  </button>
+                </div>
+              ) : null}
               {stagger && !reduce ? (
                 <motion.div
                   className="flex min-h-0 flex-1 flex-col"

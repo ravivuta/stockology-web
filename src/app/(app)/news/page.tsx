@@ -1,147 +1,50 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Loader2, Newspaper, Search, Sparkles } from "lucide-react";
-import { usePortfolioStore } from "@/store/portfolioStore";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
-import { APP_CTA_FILL } from "@/lib/appCtaClasses";
-import { cn } from "@/lib/utils";
+import { Search } from "lucide-react";
+import { NewsListSkeleton } from "@/components/route-loading/page-skeletons/news";
+import { Button, EmptyState, PageHeader, Segmented } from "@/components/ui/kit";
+import { fixedIncomeTotal } from "@/lib/fixed-income-accounts";
 import {
   fetchNewsFeedFromSupabase,
   filterNewsItems,
-  formatNewsRelativeDate,
   refreshNewsSentimentFromSupabase,
-  sentimentDotClass,
   type NewsFeedItem,
 } from "@/lib/news-feed";
-import { safeHttpUrlForHref } from "@/lib/safe-external-url";
-import { useSupabaseStockHistory } from "@/hooks/useSupabaseStockHistory";
-import { StockHistoricalChart } from "@/components/stock/StockHistoricalChart";
-import { formatCurrency } from "@/lib/numberFormat";
-import { appendOrReplaceIntradayPricePoint, type PricePoint } from "@/lib/stock-chart";
+import { computeLivePortfolioTotal } from "@/lib/portfolio-net-worth-series";
+import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
+import { usePortfolioStore } from "@/store/portfolioStore";
+import { MarketPanel, SentimentPanel } from "./NewsSide";
+import { NewsStory, STOCK_GRID, STORY_GRID, newsDay, type NewsDay } from "./NewsStory";
+import { useTickerClass } from "@/hooks/useShortlist";
 
 type FeedFilter = "all" | "macro" | "portfolio";
 
-function sentimentShortLabel(sentiment: string | null): string | null {
-  if (!sentiment?.trim()) return null;
-  const s = sentiment.toLowerCase();
-  if (s === "positive" || s === "bullish") return "Bullish";
-  if (s === "negative" || s === "bearish") return "Bearish";
-  return "Neutral";
-}
-
-function NewsArticleCard({ item, showSentiment }: { item: NewsFeedItem; showSentiment: boolean }) {
-  const isMacro = item.symbol === "MACRO";
-  const rel = formatNewsRelativeDate(item.publishedAt);
-  const sentimentLabel = showSentiment ? sentimentShortLabel(item.sentiment) : null;
-
-  const inner = (
-    <article className="flex h-full flex-col gap-2 rounded-2xl border border-border/80 bg-elevated p-3.5 shadow-sm transition-[border-color,box-shadow,background-color] duration-200 dark:border-white/[0.08] dark:bg-white/[0.03] sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:p-4">
-      <div className="min-w-0 flex-1">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <span
-            className={cn(
-              "inline-flex h-6 min-w-[2rem] items-center justify-center rounded-lg px-2 text-[10px] font-bold tracking-wide ring-1",
-              isMacro
-                ? "bg-amber-500/15 text-amber-800 ring-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200"
-                : "bg-primary/12 text-foreground ring-primary/20 dark:bg-primary/15 dark:text-primary"
-            )}
-            title={isMacro ? "Global markets" : item.symbol}
-          >
-            {isMacro ? "Macro" : item.symbol}
-          </span>
-          {sentimentLabel ? (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/60 px-2 py-0.5 text-[10px] font-medium text-subtle dark:border-white/[0.08]"
-              title={item.sentiment ?? undefined}
-            >
-              <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", sentimentDotClass(item.sentiment))} />
-              {sentimentLabel}
-            </span>
-          ) : null}
-        </div>
-        <h2 className="text-sm font-semibold leading-snug tracking-tight text-foreground sm:text-base">{item.title}</h2>
-        {item.companyName && !isMacro ? (
-          <p className="mt-1.5 text-xs text-subtle">{item.companyName}</p>
-        ) : null}
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-subtle sm:max-w-[14rem] sm:justify-end sm:text-right">
-        <span className="font-medium text-foreground/70">{item.source}</span>
-        {rel ? (
-          <>
-            <span aria-hidden className="text-border">
-              ·
-            </span>
-            <time dateTime={item.publishedAtRaw}>{rel}</time>
-          </>
-        ) : null}
-      </div>
-    </article>
-  );
-
-  const cardHover =
-    "group block h-full rounded-2xl no-underline outline-none transition-[transform,box-shadow] duration-200 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background hover:-translate-y-px hover:shadow-sm dark:focus-visible:ring-offset-background";
-
-  const href = safeHttpUrlForHref(item.url);
-  if (href) {
-    return (
-      <a href={href} target="_blank" rel="noopener noreferrer" className={cardHover}>
-        {inner}
-      </a>
-    );
-  }
-
-  return <div className={cardHover}>{inner}</div>;
-}
+const DAYS: NewsDay[] = ["Today", "Yesterday", "Earlier"];
 
 export default function NewsPage() {
   const stocks = usePortfolioStore((s) => s.stocks);
+  const cash = usePortfolioStore((s) => s.cashBalance);
+  const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
   const traderModeEnabled = usePortfolioStore((s) => s.traderModeEnabled);
   const useAISentimentForRecommendations = usePortfolioStore((s) => s.useAISentimentForRecommendations);
   // Investor mode / AI-score-off: still show headlines; only hide sentiment chrome.
   const showSentiment = traderModeEnabled === true && useAISentimentForRecommendations === true;
-  const portfolioSymbols = useMemo(() => new Set(stocks.map((s) => s.symbol.toUpperCase())), [stocks]);
-  const symbolsKey = useMemo(
-    () =>
-      [...stocks]
-        .map((x) => x.symbol.toUpperCase())
-        .sort()
-        .join(","),
-    [stocks]
+  const tickerClass = useTickerClass();
+  const bySymbol = useMemo(() => new Map(stocks.map((s) => [s.symbol.toUpperCase(), s])), [stocks]);
+  const total = useMemo(
+    () => computeLivePortfolioTotal(stocks, cash, fixedIncomeTotal(fixedIncomeByAccount)),
+    [stocks, cash, fixedIncomeByAccount]
   );
+  const symbolsKey = useMemo(() => [...bySymbol.keys()].sort().join(","), [bySymbol]);
 
   const [items, setItems] = useState<NewsFeedItem[]>([]);
   const [searchText, setSearchText] = useState("");
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [spyLivePrice, setSpyLivePrice] = useState<number | null>(null);
-  const spyHistoryRefreshKey = 0;
-  const { points: spyPoints, loading: spyLoading, error: spyError } = useSupabaseStockHistory("SPY", 2000, spyHistoryRefreshKey);
 
-  // Fetch current SPY price to append to the historical chart
-  useEffect(() => {
-    if (!hasSupabaseConfig()) return;
-    (async () => {
-      try {
-        const supabase = createClient();
-        const { data } = await supabase
-          .from("ticker_prices")
-          .select("last_price")
-          .eq("symbol", "SPY")
-          .gt("last_price", 0)
-          .single();
-        if (data?.last_price) setSpyLivePrice(data.last_price as number);
-      } catch {
-        // non-critical
-      }
-    })();
-  }, []);
-
-  const spyPointsWithToday = useMemo<PricePoint[] | null>(() => {
-    if (!spyPoints) return null;
-    return appendOrReplaceIntradayPricePoint(spyPoints, spyLivePrice ?? 0);
-  }, [spyPoints, spyLivePrice]);
   const load = useCallback(async () => {
     if (!hasSupabaseConfig()) {
       setItems([]);
@@ -174,196 +77,179 @@ export default function NewsPage() {
     void load();
   }, [symbolsKey, load]);
 
-  const scopedItems = useMemo(() => {
-    if (feedFilter === "macro") return items.filter((i) => i.symbol === "MACRO");
-    if (feedFilter === "portfolio") return items.filter((i) => i.symbol !== "MACRO" && portfolioSymbols.has(i.symbol));
-    return items;
-  }, [items, feedFilter, portfolioSymbols]);
-
+  const { macroItems, stockItems } = useMemo(
+    () => ({
+      macroItems: items.filter((i) => i.symbol === "MACRO"),
+      stockItems: items.filter((i) => i.symbol !== "MACRO" && bySymbol.has(i.symbol)),
+    }),
+    [items, bySymbol]
+  );
+  const scopedItems = feedFilter === "macro" ? macroItems : feedFilter === "portfolio" ? stockItems : items;
   const filtered = useMemo(() => filterNewsItems(scopedItems, searchText), [scopedItems, searchText]);
 
-  const counts = useMemo(() => {
-    const macro = items.filter((i) => i.symbol === "MACRO").length;
-    const port = items.filter((i) => i.symbol !== "MACRO" && portfolioSymbols.has(i.symbol)).length;
-    return { total: items.length, macro, portfolio: port };
-  }, [items, portfolioSymbols]);
-
-  const latestSpyPoint = useMemo(() => spyPointsWithToday?.[spyPointsWithToday.length - 1] ?? null, [spyPointsWithToday]);
-
-  const showEmpty = !loading && filtered.length === 0;
+  const searching = searchText.trim() !== "";
   const noConfig = !hasSupabaseConfig();
+  const countLabel = `${filtered.length} ${filtered.length === 1 ? "headline" : "headlines"}${searching ? " found" : ""}`;
 
-  const filterTabs: { id: FeedFilter; label: string; count: number }[] = [
-    { id: "all", label: "All", count: counts.total },
-    { id: "macro", label: "Macro", count: counts.macro },
-    { id: "portfolio", label: "My symbols", count: counts.portfolio },
-  ];
+  const withCount = (label: string, count: number) => (loading || loadError ? label : `${label} ${count}`);
+
+  const shareOf = (symbol: string): number | null => {
+    const s = bySymbol.get(symbol);
+    const value = (s?.quantity ?? 0) * (s?.lastPrice ?? 0);
+    return value > 0 && total > 0 ? (value / total) * 100 : null;
+  };
+
+  if (noConfig) {
+    return (
+      <>
+        <PageHeader title="News" />
+        <EmptyState title="News isn’t available here">
+          When the app is connected to your account, headlines for your stocks appear here once they’ve been processed.
+        </EmptyState>
+      </>
+    );
+  }
 
   return (
-    <div className="space-y-8 pb-10">
-      {/* Page header — full width like Portfolio */}
-      <div className="flex flex-col gap-6 border-b border-border/60 pb-8 dark:border-white/[0.06] sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/12 text-primary ring-1 ring-primary/20 dark:bg-primary/15">
-              <Newspaper className="h-5 w-5" aria-hidden />
-            </span>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Market News</h1>
-            </div>
-          </div>
-        </div>
-      </div>
+    <>
+      <PageHeader title="News" note={<span role="status">{loading || loadError ? "" : countLabel}</span>} />
 
-      {!noConfig && (
-        <section className="rounded-3xl border border-border/80 bg-elevated p-4 shadow-sm dark:border-white/[0.08] dark:bg-white/[0.03] sm:p-5">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-primary dark:border-primary/25 dark:bg-primary/15">
-              Historical Data
-            </div>
-            <div className="flex items-center gap-2 text-xs text-subtle">
-              <ArrowUpRight className="h-3.5 w-3.5 text-primary" aria-hidden />
-              S&amp;P 500 proxy
-            </div>
-          </div>
-          <StockHistoricalChart
-            symbol="SPY"
-            smaPeriod={200}
-            overlaySmaPeriods={[50, 200]}
-            smaDashed
-            points={spyPointsWithToday}
-            loading={spyLoading}
-            error={spyError}
-            initialRange="3mo"
-            allowedRanges={["1mo", "3mo", "1y", "5y"]}
-            lineColor="var(--dashboard-chart-loss)"
-            leadingSlot={
-              <div className="min-w-0 pr-2">
-                <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
-                  <h2 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">SPY</h2>
-                  {latestSpyPoint ? (
-                    <p className="text-sm font-medium text-subtle">
-                      {latestSpyPoint.date === new Date().toISOString().slice(0, 10) ? "Current" : "Last close"}:{" "}
-                      <span className="tabular-nums text-foreground">{formatCurrency(latestSpyPoint.close)}</span>
-                      <span className="ml-2">{latestSpyPoint.date}</span>
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            }
-          />
-        </section>
-      )}
-
-      <div className="grid grid-cols-1 gap-8 xl:grid-cols-12 xl:gap-10">
-        {/* Main: article grid — second on mobile so filters appear first */}
-        <div className="order-2 min-w-0 xl:order-1 xl:col-span-8">
-          {noConfig && (
-            <div className="rounded-2xl border border-border/80 bg-elevated p-6 dark:border-white/[0.08]">
-              <div className="flex gap-3">
-                <Sparkles className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-                <p className="text-sm leading-relaxed text-subtle">
-                  News from your account isn&apos;t available in this environment. When the app is connected to your backend, headlines for your symbols appear here after
-                  they&apos;ve been processed.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {loadError && (
-            <p className="mb-6 rounded-xl border border-error/30 bg-error-bg px-4 py-3 text-sm text-error" role="alert">
-              {loadError}
-            </p>
-          )}
-
-          {loading && (
-            <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-muted/20 px-6 py-16 dark:border-white/[0.08]">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden />
-              <p className="text-sm font-medium text-subtle">Loading headlines…</p>
-            </div>
-          )}
-
-          {showEmpty && !noConfig && (
-            <div className="rounded-2xl border border-border/80 bg-gradient-to-b from-elevated to-muted/10 px-6 py-16 text-center dark:border-white/[0.08]">
-              <p className="text-lg font-semibold text-foreground">No articles match</p>
-              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-subtle">
-                Try another filter or search. New stories appear after sentiment runs for your symbols, plus macro picks when available.
-              </p>
-            </div>
-          )}
-
-          {!loading && filtered.length > 0 && (
-            <>
-              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-sm text-subtle">
-                  <span className="font-semibold tabular-nums text-foreground">{filtered.length}</span> article
-                  {filtered.length === 1 ? "" : "s"}
-                  {searchText.trim() ? " (filtered)" : ""}
-                </p>
-              </div>
-              <ul className="grid grid-cols-1 gap-4">
-                {filtered.map((item) => (
-                  <li key={item.id} className="list-none">
-                    <NewsArticleCard item={item} showSentiment={showSentiment} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-
-        {/* Sidebar: filters + search + symbol detail */}
-        <aside className="order-1 min-w-0 space-y-6 xl:order-2 xl:col-span-4 xl:sticky xl:top-6 xl:self-start">
-          {!noConfig && (
-            <>
-              <div className="rounded-2xl border border-border/80 bg-elevated p-1 shadow-sm dark:border-white/[0.08] dark:bg-white/[0.03]">
-                <p className="px-4 pt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-subtle">Show News:</p>
-                <div className="mt-2 flex flex-col gap-1 p-1 sm:flex-row sm:flex-wrap xl:flex-col">
-                  {filterTabs.map((t) => {
-                    const active = feedFilter === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setFeedFilter(t.id)}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors sm:w-auto sm:min-w-[7.5rem] xl:w-full",
-                          active ? cn(APP_CTA_FILL, "shadow-sm") : "text-foreground hover:bg-muted/60 dark:hover:bg-white/[0.06]"
-                        )}
-                      >
-                        <span>{t.label}</span>
-                        <span
-                          className={cn(
-                            "tabular-nums text-xs font-bold",
-                            active ? "text-[color:var(--landing-cta-text)]/85" : "text-subtle"
-                          )}
-                        >
-                          {t.count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-border/80 bg-elevated p-4 shadow-sm dark:border-white/[0.08] dark:bg-white/[0.03]">
-                <label className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-subtle">Search</label>
-                <div className="relative mt-2">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" aria-hidden />
-                  <input
-                    type="search"
-                    value={searchText}
-                    onChange={(e) => setSearchText(e.target.value)}
-                    placeholder="Symbol, headline, source…"
-                    className="w-full rounded-xl border border-border bg-background py-3 pl-10 pr-3 text-sm text-foreground placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-primary/35 dark:border-white/10 dark:bg-black/20"
-                    aria-label="Search news"
-                  />
-                </div>
-              </div>
-            </>
-          )}
+      <div className="min-[1360px]:grid min-[1360px]:grid-cols-[minmax(0,1fr)_304px] min-[1360px]:gap-x-14">
+        <aside
+          aria-label="Market"
+          className="mb-6 border-t border-border min-[1360px]:sticky min-[1360px]:top-24 min-[1360px]:col-start-2 min-[1360px]:row-start-1 min-[1360px]:mb-0 min-[1360px]:space-y-10 min-[1360px]:self-start min-[1360px]:border-0"
+        >
+          <MarketPanel />
+          {showSentiment && !loading ? <SentimentPanel items={items} bySymbol={bySymbol} tickerClass={tickerClass} /> : null}
         </aside>
+
+        <div className="min-w-0 min-[1360px]:col-start-1 min-[1360px]:row-start-1">
+          <div className="mb-7 flex flex-col gap-3 sm:flex-row-reverse sm:items-center sm:justify-between">
+            <div className="relative sm:w-64">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-subtle"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="Symbol, headline or source"
+                className="field-input w-full !pl-10 text-[15px]"
+                aria-label="Search news"
+              />
+            </div>
+            <Segmented
+              label="Show news about"
+              value={feedFilter}
+              onChange={setFeedFilter}
+              className="[&>button]:min-h-11 sm:[&>button]:min-h-9"
+              options={[
+                { value: "all", label: withCount("All", items.length) },
+                { value: "portfolio", label: withCount("My stocks", stockItems.length) },
+                { value: "macro", label: withCount("Market", macroItems.length) },
+              ]}
+            />
+          </div>
+
+          {loadError ? (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-y border-border py-5" role="alert">
+              <p className="min-w-0 flex-1 text-[15px] text-error">{loadError}</p>
+              <Button
+                small
+                disabled={loading}
+                onClick={() => {
+                  setLoading(true);
+                  void load();
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : null}
+
+          {loading ? (
+            <div role="status" aria-label="Loading headlines">
+              <NewsListSkeleton />
+            </div>
+          ) : filtered.length > 0 ? (
+            DAYS.map((day) => {
+              const rows = filtered.filter((i) => newsDay(i.publishedAt) === day);
+              if (rows.length === 0) return null;
+              const first = rows[0] === filtered[0];
+              return (
+                <section key={day} className="mb-10">
+                  <div className={cn("flex min-h-9 items-center pb-2", STORY_GRID)}>
+                    <h2 className="text-base font-semibold">
+                      {day}
+                      <span className="ml-2.5 text-sm font-normal text-subtle">{rows.length}</span>
+                    </h2>
+                    {first && feedFilter !== "macro" ? (
+                      <div className={cn("hidden text-xs text-subtle", STOCK_GRID)} aria-hidden="true">
+                        <span>Stock</span>
+                        <span className="text-right">Price</span>
+                        <span className="text-right">Of portfolio</span>
+                      </div>
+                    ) : null}
+                  </div>
+                  <ul>
+                    {rows.map((item) => (
+                      <NewsStory
+                        key={item.id}
+                        item={item}
+                        day={day}
+                        lead={item === filtered[0] && !searching}
+                        index={filtered.indexOf(item)}
+                        stock={bySymbol.get(item.symbol)}
+                        share={shareOf(item.symbol)}
+                        tickerClass={tickerClass(item.symbol)}
+                        showSentiment={showSentiment}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })
+          ) : loadError ? null : (
+            <EmptyState
+              title={items.length > 0 ? "No headlines match" : "No headlines yet"}
+              action={
+                items.length > 0 ? (
+                  <Button
+                    onClick={() => {
+                      setSearchText("");
+                      setFeedFilter("all");
+                    }}
+                  >
+                    Show all headlines
+                  </Button>
+                ) : null
+              }
+            >
+              {items.length > 0
+                ? "Try another filter or search."
+                : "New stories appear after sentiment runs for your stocks, plus market stories when available."}
+            </EmptyState>
+          )}
+          {!loading && filtered.some((i) => i.symbol !== "MACRO") ? (
+            <p className="flex flex-wrap gap-x-5 gap-y-1 border-t border-border pt-4 text-xs text-subtle">
+              <span>
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">Green</span> on the shortlist
+              </span>
+              <span>
+                <span className="font-semibold text-blue-700 dark:text-blue-400">Blue</span> pinned or removed by you
+              </span>
+              <span>
+                <span className="font-semibold text-foreground">Plain</span> not on the shortlist
+              </span>
+              <span>
+                <span className="rounded-sm border border-current px-0.5 font-semibold">Outlined</span> ETF
+              </span>
+            </p>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

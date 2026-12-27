@@ -2,26 +2,37 @@
 
 import { routeBusy, Sk } from "@/components/route-loading/page-skeletons/_common";
 
-/** Mirrors `app/(app)/onboarding/page.tsx`: 5 step bars, large elevated card, Back / Next footer. */
+/** Mirrors the first step of `app/(app)/onboarding/page.tsx`. */
 export function OnboardingPageSkeleton() {
   return (
-    <div className="box-border flex min-h-[100dvh] min-h-screen w-full flex-col px-5 py-8 sm:px-10 sm:py-10 md:px-14 lg:px-20" {...routeBusy}>
-      <div className="mb-8 flex w-full gap-2 sm:mb-10 sm:gap-3">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <Sk key={i} className="h-2.5 flex-1 rounded-full sm:h-3" />
-        ))}
+    <div className="flex min-h-dvh flex-col" {...routeBusy}>
+      <div className="mx-auto flex h-[72px] w-full max-w-[1120px] shrink-0 items-center justify-between px-5 sm:px-8">
+        <Sk className="h-6 w-32 rounded" />
+        <Sk className="h-4 w-20 rounded" />
       </div>
-      <div className="flex w-full flex-1 flex-col">
-        <div className="ui-hover-lift flex min-h-[min(56vh,560px)] flex-1 flex-col rounded-3xl border border-border bg-elevated p-8 dark:border-primary/15 sm:min-h-[min(62vh,720px)] sm:p-12 md:p-16 lg:min-h-[min(68vh,800px)]">
-          <Sk className="h-10 w-[min(100%,18rem)] rounded-xl sm:h-12 sm:w-64" />
-          <Sk className="mt-6 h-5 w-full max-w-2xl rounded-lg sm:mt-8" />
-          <Sk className="mt-3 h-5 w-full max-w-xl rounded-lg" />
-          <Sk className="mt-3 h-5 w-full max-w-lg rounded-lg sm:hidden" />
-          <Sk className="mt-8 h-14 w-full max-w-xl rounded-xl sm:mt-10" />
+      <div className="mx-auto w-full max-w-[1120px] px-5 sm:px-8">
+        <div className="h-0.5 rounded-full bg-border" />
+      </div>
+      <div className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col px-5 py-10 sm:px-8 lg:pb-14 lg:pt-[max(3.5rem,14vh)]">
+        <div className="grid gap-x-20 gap-y-10 lg:grid-cols-2">
+          <div>
+            <Sk className="h-12 w-4/5 rounded-lg" />
+            <Sk className="mt-5 h-4 w-full max-w-md rounded" />
+            <Sk className="mt-3 h-4 w-3/4 max-w-sm rounded" />
+          </div>
+          <div className="border-t border-border">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex gap-6 border-b border-border py-5">
+                <Sk className="h-4 w-10 rounded" />
+                <Sk className="h-4 flex-1 rounded" />
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="mt-8 flex w-full gap-4 sm:mt-10">
-          <Sk className="min-h-[52px] flex-1 rounded-2xl sm:min-h-14" />
-          <Sk className="min-h-[52px] flex-1 rounded-2xl sm:min-h-14" />
+      </div>
+      <div className="border-t border-border">
+        <div className="mx-auto flex h-20 max-w-[1120px] items-center justify-end px-5 sm:px-8">
+          <Sk className="h-11 w-36 rounded-full" />
         </div>
       </div>
     </div>

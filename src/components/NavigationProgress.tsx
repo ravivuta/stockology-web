@@ -9,10 +9,10 @@ export function NavigationProgress() {
   const pathname = usePathname();
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px] overflow-hidden" aria-hidden>
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-0.5 overflow-hidden" aria-hidden>
       <div
         key={pathname}
-        className="nav-progress-sweep h-full w-full origin-left bg-gradient-to-r from-primary via-primary-light to-primary"
+        className="nav-progress-sweep h-full w-full origin-left bg-primary"
       />
     </div>
   );

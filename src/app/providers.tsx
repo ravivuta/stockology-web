@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { ThemeProvider, useTheme } from "next-themes";
 import { LandingViewTransition } from "@/components/LandingViewTransition";
 import { NavigationProgress } from "@/components/NavigationProgress";
-import { SiteButtonInteractions } from "@/components/SiteButtonInteractions";
 import { normalizeAppPathname } from "@/lib/base-path";
 import {
   THEME_MODE_EVENT,
@@ -68,7 +67,7 @@ function ThemeBridge({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider
       attribute="class"
-      defaultTheme="light"
+      defaultTheme="dark"
       enableSystem={false}
       forcedTheme={forcedTheme}
       themes={["light", "dark"]}
@@ -77,7 +76,6 @@ function ThemeBridge({ children }: { children: React.ReactNode }) {
     >
       <AutoDaypartSync />
       <NavigationProgress />
-      <SiteButtonInteractions />
       <LandingViewTransition>{children}</LandingViewTransition>
     </ThemeProvider>
   );

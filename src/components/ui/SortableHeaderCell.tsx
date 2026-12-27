@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type SortDirection = "asc" | "desc";
@@ -33,7 +34,7 @@ export function SortableHeaderCell<T extends string>({
       scope="col"
       aria-sort={ariaSort}
       className={cn(
-        "px-4 pb-2 pt-3 text-xs font-semibold tracking-wide",
+        "h-11 whitespace-nowrap px-3 text-xs font-normal text-subtle first:pl-0 last:pr-0",
         align === "right" ? "text-right tabular-nums" : align === "center" ? "text-center" : "text-left",
         className
       )}
@@ -43,17 +44,16 @@ export function SortableHeaderCell<T extends string>({
         onClick={() => onSort(column)}
         title={title}
         className={cn(
-          "inline-flex max-w-full items-center justify-center gap-0.5 text-wrap leading-tight transition-colors hover:text-foreground",
+          "relative inline-flex min-h-11 items-center hover:text-foreground",
           align === "right" ? "ml-auto justify-end" : align === "center" ? "mx-auto justify-center" : "justify-start"
         )}
       >
-        <span className="min-w-0">{label}</span>
-        <span
+        <span className={cn(active && "text-foreground")}>{label}</span>
+        {/* The arrow hangs in the gap so labels line up with the figures below. */}
+        <ArrowDown
           aria-hidden="true"
-          className={cn("text-[10px]", active ? "text-foreground" : "text-subtle/70")}
-        >
-          {active ? (direction === "asc" ? "▲" : "▼") : "↕"}
-        </span>
+          className={cn("absolute h-3 w-3 transition-transform duration-300", active ? "text-foreground" : "opacity-0", direction === "asc" && "rotate-180", align === "right" ? "-left-4" : "-right-4")}
+        />
       </button>
     </th>
   );

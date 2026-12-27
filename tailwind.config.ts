@@ -1,5 +1,8 @@
 import type { Config } from "tailwindcss";
 
+/** Lets `bg-primary/15` and friends work on CSS variables. */
+const tone = (name: string) => `color-mix(in srgb, var(${name}) calc(<alpha-value> * 100%), transparent)`;
+
 export default {
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
@@ -11,35 +14,39 @@ export default {
   theme: {
     extend: {
       colors: {
-        surface: "var(--theme-surface)",
-        elevated: "var(--theme-surface-elevated)",
-        background: "var(--theme-background)",
-        foreground: "var(--theme-foreground)",
-        subtle: "var(--theme-text-secondary)",
-        alice: "var(--palette-alice)",
-        yale: "var(--palette-yale)",
-        cerulean: "var(--palette-cerulean)",
-        baby: "var(--palette-baby)",
-        battleship: "var(--palette-battleship)",
+        surface: tone("--theme-surface"),
+        elevated: tone("--theme-surface-elevated"),
+        background: tone("--theme-background"),
+        foreground: tone("--theme-foreground"),
+        subtle: tone("--theme-text-secondary"),
+        alice: tone("--palette-alice"),
+        yale: tone("--palette-yale"),
+        cerulean: tone("--palette-cerulean"),
+        baby: tone("--palette-baby"),
+        battleship: tone("--palette-battleship"),
         muted: {
-          DEFAULT: "var(--theme-muted)",
-          fg: "var(--theme-text-secondary)",
+          DEFAULT: tone("--theme-muted"),
+          fg: tone("--theme-text-secondary"),
         },
         border: {
-          DEFAULT: "var(--theme-border)",
-          subtle: "var(--theme-border-subtle)",
+          DEFAULT: tone("--theme-border"),
+          subtle: tone("--theme-border-subtle"),
+          strong: tone("--theme-border-strong"),
         },
         /* Haptimize-style sidebar tokens — primary = emerald CTA; foreground = text on primary */
+        lime: { DEFAULT: tone("--lime"), ink: tone("--lime-ink") },
+        gold: tone("--theme-gold"),
+        loss: tone("--status-loss"),
         primary: {
-          DEFAULT: "var(--theme-primary)",
-          light: "var(--theme-primary-light)",
-          foreground: "var(--theme-primary-foreground)",
+          DEFAULT: tone("--theme-primary"),
+          light: tone("--theme-primary-light"),
+          foreground: tone("--theme-primary-foreground"),
         },
-        accent: "var(--theme-accent)",
-        "neutral-dark": "var(--theme-foreground)",
-        "neutral-light": "var(--theme-background)",
-        error: "var(--theme-error)",
-        "error-bg": "var(--theme-error-bg)",
+        accent: tone("--theme-accent"),
+        "neutral-dark": tone("--theme-foreground"),
+        "neutral-light": tone("--theme-background"),
+        error: tone("--theme-error"),
+        "error-bg": tone("--theme-error-bg"),
         /* Marketing + app dark theme — same tokens as `globals.css` `.dark` / scroll tour `#070b12` */
         landing: {
           void: "#060a10",
@@ -60,24 +67,21 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["var(--font-ibm-plex-sans)", "system-ui", "sans-serif"],
+        sans: ["var(--font-hanken)", "system-ui", "sans-serif"],
         mono: ["var(--font-geist-mono)", "monospace"],
       },
       fontWeight: {
-        normal: "600",
-        medium: "600",
-        semibold: "700",
-        bold: "700",
-      },
-      letterSpacing: {
-        /* Brand: IBM Plex Sans at -7% (em tracks font size) */
-        brand: "-0.07em",
+        normal: "400",
+        medium: "500",
+        semibold: "600",
+        bold: "600",
       },
       fontSize: {
-        /* Slightly roomier than Tailwind defaults — tiny copy was too tight with global -0.07em body tracking. */
-        xs: ["0.75rem", { lineHeight: "1.2rem", letterSpacing: "-0.02em" }],
-        sm: ["0.875rem", { lineHeight: "1.4rem", letterSpacing: "-0.03em" }],
+        xs: ["0.8125rem", { lineHeight: "1.15rem" }],
+        sm: ["0.9375rem", { lineHeight: "1.4rem" }],
       },
+      transitionTimingFunction: { out: "var(--out)" },
+      boxShadow: { pop: "var(--theme-shadow-pop)" },
       keyframes: {
         "landing-marquee-l": {
           "0%": { transform: "translate3d(0,0,0)" },

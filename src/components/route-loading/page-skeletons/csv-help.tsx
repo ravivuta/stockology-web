@@ -2,24 +2,24 @@
 
 import { routeBusy, Sk } from "@/components/route-loading/page-skeletons/_common";
 
-/** Mirrors `app/(app)/csv-help/page.tsx`: max-w-2xl, title, intro paragraph, three numbered `ui-hover-lift` cards. */
+/** Mirrors `app/(app)/csv-help/page.tsx`: header, intro, sections with an example table. */
 export function CsvHelpPageSkeleton() {
   return (
-    <div className="mx-auto max-w-2xl space-y-6 px-1 py-2" {...routeBusy}>
-      <Sk className="h-8 w-56 rounded-lg" />
-      <div className="space-y-2">
-        <Sk className="h-3 w-full rounded-md" />
-        <Sk className="h-3 w-full rounded-md" />
-        <Sk className="h-3 w-[92%] rounded-md" />
+    <div {...routeBusy}>
+      <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
+        <Sk className="h-11 w-36 rounded-lg" />
+        <Sk className="ml-auto h-11 w-40 rounded-full" />
       </div>
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="ui-hover-lift rounded-xl border border-border bg-elevated p-4">
-          <Sk className="h-4 w-[min(100%,14rem)] rounded-md" />
-          <Sk className="mt-3 h-3 w-full rounded-md" />
-          <Sk className="mt-2 h-3 w-full rounded-md" />
-          <Sk className="mt-2 h-3 w-[85%] rounded-md" />
-        </div>
-      ))}
+      <div className="max-w-[72ch] space-y-14">
+        <Sk className="h-[88px] w-full rounded" />
+        {[0, 1].map((i) => (
+          <div key={i} className="space-y-4">
+            <Sk className="h-8 w-64 max-w-full rounded" />
+            <Sk className="h-12 w-full rounded" />
+            <Sk className="h-36 w-full rounded-xl" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

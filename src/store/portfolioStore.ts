@@ -225,7 +225,8 @@ type State = {
   recordSellFromLot: (symbol: string, lotId: string, qty: number, price: number, date: string) => void;
   /** Reverses the last journal entry only. Returns false if nothing to undo. */
   undoLastTrade: () => boolean;
-  recalcMetrics: (options?: { shouldRecalculateLimits?: boolean; recordMutation?: boolean }) => void;
+  /** Works the figures out again. Not an edit, so it never marks the book as changed. */
+  recalcMetrics: (options?: { shouldRecalculateLimits?: boolean }) => void;
   clearAllHoldingsKeepingWatchlist: () => void;
   resetAll: () => void;
   setOptimizing: (v: boolean) => void;
@@ -2273,8 +2274,6 @@ export const usePortfolioStore = create<State>()(
       },
       recalcMetrics: (options) =>
         set((st) => {
-          const recordMutation = options?.recordMutation !== false;
-          const mutationAt = new Date().toISOString();
           const ctx: RecalcContext = {
             etfProfitTarget: st.etfProfitTarget,
             stockProfitTarget: st.stockProfitTarget,
@@ -2294,7 +2293,6 @@ export const usePortfolioStore = create<State>()(
           return {
             stocks: derived.stocks,
             portfolioSize: derived.portfolioSize,
-            ...(recordMutation ? { lastLocalMutationAt: mutationAt } : {}),
           };
         }),
       clearAllHoldingsKeepingWatchlist: () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
@@ -16,10 +16,10 @@ import { formatCurrency } from "@/lib/numberFormat";
 import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
 import { hasPremiumFeatureAccess, trackedStockLimit, trackedStockLimitMessage } from "@/lib/subscription-limits";
 import { withAppBasePath } from "@/lib/base-path";
-import { appCtaButton } from "@/lib/appCtaClasses";
-import { fieldInputClass } from "@/lib/field-input";
+import { cn } from "@/lib/utils";
 import { AppModal } from "@/components/ui/AppModal";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
+import { Button, Field, Segmented, Switch } from "@/components/ui/kit";
 
 type AssetKind = "stock" | "cash" | "fixedIncome";
 type AddAssetMode = "full" | "stockOnly";
@@ -204,7 +204,7 @@ export function AddAssetForm({
     recalc();
     await flushCurrentPortfolioSnapshotNow(true);
     setSaving(false);
-    setStatus(hasTrade ? `Added ${qty} ${sym} @ ${formatCurrency(price)}.` : `Added ${sym} without a holding.`);
+    setStatus(hasTrade ? `Added ${qty} ${sym} at ${formatCurrency(price)}.` : `Added ${sym}.`);
     resetStockFields();
     onAdded?.(sym);
   }
@@ -221,30 +221,30 @@ export function AddAssetForm({
     const hasPrice = priceRaw.length > 0;
     if (mode === "full") {
       if (!hasQty || !hasPrice) {
-        setError("Quantity and average cost are required.");
+        setError("Enter shares and average cost.");
         return;
       }
     } else if (hasQty !== hasPrice) {
-      setError("Enter both quantity and average cost, or leave both empty.");
+      setError("Enter both shares and average cost, or leave both empty.");
       return;
     }
     const qty = hasQty ? parseAmount(qtyRaw) : 0;
     const price = hasPrice ? parseAmount(priceRaw) : 0;
     if (hasQty && (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price <= 0)) {
-      setError("Quantity and average cost must be greater than 0.");
+      setError("Shares and average cost must be more than 0.");
       return;
     }
     if (mode === "full" || hasQty) {
       if (profileChoice === PROFILE_PROMPT) {
-        setError("Select an account/profile.");
+        setError("Choose an account.");
         return;
       }
       if (!accountName) {
-        setError("Account/Profile is required when adding holdings.");
+        setError("Enter an account name.");
         return;
       }
       if (retirementFlag == null) {
-        setError("Select account type (Retirement or Taxable) when adding holdings.");
+        setError("Choose taxable or retirement.");
         return;
       }
     }
@@ -327,19 +327,19 @@ export function AddAssetForm({
   async function submitCashLike() {
     const amount = parseAmount(amountText);
     if (!Number.isFinite(amount) || amount <= 0) {
-      setError("Enter a valid amount greater than 0.");
+      setError("Enter an amount above 0.");
       return;
     }
     if (profileChoice === PROFILE_PROMPT) {
-      setError("Select an account/profile.");
+      setError("Choose an account.");
       return;
     }
     if (!accountName) {
-      setError("Enter an account/profile name.");
+      setError("Enter an account name.");
       return;
     }
     if (accountType === "unknown") {
-      setError("Select account type (Retirement or Taxable).");
+      setError("Choose taxable or retirement.");
       return;
     }
     const canonicalAccountName = resolveAccountProfileName(accountName);
@@ -352,16 +352,16 @@ export function AddAssetForm({
 
     if (kind === "fixedIncome") {
       if (!returnRateText.trim()) {
-        setError("Enter expected return rate for fixed income.");
+        setError("Enter the return you expect.");
         return;
       }
       const rate = parseAmount(returnRateText);
       if (!Number.isFinite(rate) || rate < 0) {
-        setError("Return rate must be 0 or higher.");
+        setError("The return must be 0 or higher.");
         return;
       }
       if (deductFromCash && available + 0.0001 < amount) {
-        setError(`Insufficient cash in ${canonicalAccountName}. Available: ${formatCurrency(available)}`);
+        setError(`${canonicalAccountName} only has ${formatCurrency(available)} in cash.`);
         return;
       }
       const nextFixed = { ...fixedIncomeByAccount };
@@ -378,8 +378,8 @@ export function AddAssetForm({
       setSaving(false);
       setStatus(
         deductFromCash
-          ? `Moved ${formatCurrency(amount)} from cash to fixed income in ${canonicalAccountName}.`
-          : `Added ${formatCurrency(amount)} fixed income in ${canonicalAccountName}.`
+          ? `Moved ${formatCurrency(amount)} from cash to bonds in ${canonicalAccountName}.`
+          : `Added ${formatCurrency(amount)} in bonds to ${canonicalAccountName}.`
       );
       setAmountText("");
       setReturnRateText("");
@@ -406,14 +406,21 @@ export function AddAssetForm({
     setAmountText("");
   }
 
+  // Held from the first press: looking up a new symbol takes a moment before "Saving" shows.
+  const submitting = useRef(false);
   async function submit() {
+    if (submitting.current) return;
+    submitting.current = true;
     setError(null);
     setStatus(null);
-    if (mode === "stockOnly" || kind === "stock") await submitStock();
-    else await submitCashLike();
+    try {
+      if (mode === "stockOnly" || kind === "stock") await submitStock();
+      else await submitCashLike();
+    } finally {
+      submitting.current = false;
+    }
   }
 
-  const inputClass = `${fieldInputClass} rounded-lg px-3 py-2 text-sm`;
   const stockSymbol = symbol.trim().toUpperCase();
   const stockQty = parseAmount(quantity.trim());
   const stockPrice = parseAmount(averageCost.trim());
@@ -446,151 +453,120 @@ export function AddAssetForm({
   const isSubmitDisabled =
     saving || (kind === "stock" ? !stockFormReady : !cashLikeFormReady);
 
+  const isStock = mode === "stockOnly" || kind === "stock";
+
   return (
-    <div className="w-full space-y-3">
-      <div>
+    <form
+      className="flex min-h-0 w-full flex-1 flex-col"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!isSubmitDisabled) void submit();
+      }}
+    >
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
         {mode === "full" ? (
-          <>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-subtle">What are you adding?</p>
-            <div className="mt-1 inline-flex rounded-lg border border-border p-0.5" role="tablist" aria-label="Asset type">
-              {(
-                [
-                  ["stock", "Stock"],
-                  ["cash", "Cash"],
-                  ["fixedIncome", "Fixed Income"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={kind === value}
-                  onClick={() => {
-                    setKind(value);
-                    setError(null);
-                  }}
-                  className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                    kind === value ? "bg-primary text-primary-foreground" : "text-subtle"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </>
+          <Segmented
+            label="What are you adding?"
+            className="-ml-1"
+            options={[
+              { value: "stock", label: "Stock or ETF" },
+              { value: "cash", label: "Cash" },
+              { value: "fixedIncome", label: "Bonds" },
+            ]}
+            value={kind}
+            onChange={(value) => {
+              setKind(value);
+              setError(null);
+            }}
+          />
         ) : null}
-      </div>
 
-      {error ? <p className="text-xs text-[color:var(--status-loss)]">{error}</p> : null}
-      {status ? <p className="text-xs text-emerald-700 dark:text-emerald-300">{status}</p> : null}
-
-      {kind === "stock" ? (
-        <div className="grid gap-2 md:grid-cols-2">
-          <label className="flex flex-col gap-0.5 text-[10px] text-subtle md:col-span-2">
-            Ticker symbol
-            <input
-              id={`${idPrefix}-symbol`}
+        {isStock ? (
+          <>
+            <Field
+              label="Symbol"
+              note="The ticker of a stock or ETF listed in the US, not the company name."
+              name={`${idPrefix}-symbol`}
               value={symbol}
               onChange={(e) => setSymbol(e.target.value.toUpperCase())}
-              placeholder="Ticker symbol (e.g. AAPL)"
+              placeholder="AAPL"
               autoComplete="off"
               spellCheck={false}
-              className={inputClass}
             />
-          </label>
-          <p className="text-[10px] leading-snug text-subtle md:col-span-2">
-            Enter ticker (not company name) for US-listed stocks and ETFs (NYSE, Nasdaq, Arca, and similar US venues)
-          </p>
-          {mode === "full" ? (
-            <>
-              <label className="flex flex-col gap-0.5 text-[10px] text-subtle">
-                Quantity
-                <input value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="Number of shares" className={inputClass} />
-              </label>
-              <label className="flex flex-col gap-0.5 text-[10px] text-subtle">
-                Average cost per share
-                <input value={averageCost} onChange={(e) => setAverageCost(e.target.value)} placeholder="Purchase price" className={inputClass} />
-              </label>
-              <label className="flex flex-col gap-0.5 text-[10px] text-subtle">
-                Trade date
-                <input type="date" value={tradeDate} onChange={(e) => setTradeDate(e.target.value)} className={inputClass} />
-              </label>
-              <p className="text-[10px] leading-snug text-subtle md:col-span-2">
-                Quantity, average cost, account/profile, and account type are required for portfolio adds.
-              </p>
-            </>
-          ) : null}
-        </div>
-      ) : (
-        <div className="grid gap-2">
-          <p className="text-sm font-semibold text-foreground">{kind === "cash" ? "Cash details" : "Fixed income details"}</p>
-          <label className="flex flex-col gap-0.5 text-[10px] text-subtle">
-            {kind === "cash" ? "Dollar amount" : "Invested amount"}
-            <input value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder="0" className={inputClass} />
-          </label>
-          {kind === "fixedIncome" ? (
-            <>
-              <label className="flex items-start gap-2 text-xs text-foreground">
-                <input type="checkbox" className="mt-0.5" checked={deductFromCash} onChange={(e) => setDeductFromCash(e.target.checked)} />
-                <span>
-                  <span className="block font-medium">Deduct from cash in this account</span>
-                  <span className="text-[10px] text-subtle">Turn off if this fixed-income position is funded externally.</span>
-                </span>
-              </label>
-              <label className="flex flex-col gap-0.5 text-[10px] text-subtle">
-                Expected return rate (%)
-                <input value={returnRateText} onChange={(e) => setReturnRateText(e.target.value)} placeholder="e.g. 4.8" className={inputClass} />
-              </label>
-            </>
-          ) : null}
-        </div>
-      )}
+            {mode === "full" ? (
+              <div className="grid gap-x-4 gap-y-5 sm:grid-cols-3">
+                <Field label="Shares" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" inputMode="decimal" autoComplete="off" />
+                <Field label="Average cost" value={averageCost} onChange={(e) => setAverageCost(e.target.value)} placeholder="$0.00" inputMode="decimal" autoComplete="off" />
+                <Field label="Date bought" type="date" value={tradeDate} onChange={(e) => setTradeDate(e.target.value)} />
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className={cn("grid gap-x-4 gap-y-5", kind === "fixedIncome" && "sm:grid-cols-2")}>
+            <Field label={kind === "cash" ? "Amount" : "Amount invested"} value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder="$0" inputMode="decimal" autoComplete="off" />
+            {kind === "fixedIncome" ? (
+              <>
+                <Field label="Expected return, % a year" value={returnRateText} onChange={(e) => setReturnRateText(e.target.value)} placeholder="4.8" inputMode="decimal" autoComplete="off" />
+                <div className="sm:col-span-2">
+                  <Switch
+                    checked={deductFromCash}
+                    onChange={setDeductFromCash}
+                    label="Pay from cash in this account"
+                    note="Turn off if the money came from somewhere else."
+                  />
+                </div>
+              </>
+            ) : null}
+          </div>
+        )}
 
-      {mode === "full" ? (
-        <>
-          <div className="grid gap-2 md:grid-cols-2">
-            <label className="flex flex-col gap-0.5 text-[10px] text-subtle">
-              Account/Profile
-              <select value={profileChoice} onChange={(e) => setProfileChoice(e.target.value)} className={inputClass}>
-                <option value={PROFILE_PROMPT}>- pick option -</option>
+        {mode === "full" ? (
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-sm leading-[1.4rem] text-subtle">Account</span>
+              <select value={profileChoice} onChange={(e) => setProfileChoice(e.target.value)} className="field-input w-full">
+                <option value={PROFILE_PROMPT}>Choose an account</option>
                 {accounts.map((account) => (
-                  <option key={account} value={account}>{account}</option>
+                  <option key={account} value={account}>
+                    {account}
+                  </option>
                 ))}
-                <option value={NEW_PROFILE}>Add new..</option>
+                <option value={NEW_PROFILE}>New account</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-sm leading-[1.4rem] text-subtle">Account type</span>
+              <select value={accountType} onChange={(e) => setAccountType(e.target.value as typeof accountType)} className="field-input w-full">
+                <option value="unknown">Choose a type</option>
+                <option value="taxable">Taxable</option>
+                <option value="retirement">Retirement</option>
               </select>
             </label>
             {profileChoice === NEW_PROFILE ? (
-              <label className="flex flex-col gap-0.5 text-[10px] text-subtle">
-                New account name
-                <input value={newAccount} onChange={(e) => setNewAccount(e.target.value)} placeholder="Brokerage, IRA, 401k" className={inputClass} />
-              </label>
+              <Field className="page-in sm:col-span-2" label="New account name" value={newAccount} onChange={(e) => setNewAccount(e.target.value)} placeholder="Brokerage, IRA, 401(k)" autoComplete="off" />
             ) : null}
-            <label className="flex flex-col gap-0.5 text-[10px] text-subtle">
-              Account type
-              <select value={accountType} onChange={(e) => setAccountType(e.target.value as typeof accountType)} className={inputClass}>
-                <option value="unknown">Select type</option>
-                <option value="retirement">Retirement</option>
-                <option value="taxable">Taxable</option>
-              </select>
-            </label>
           </div>
-          <p className="text-[10px] leading-snug text-subtle">Account and type map balances into the account allocation summary.</p>
-        </>
-      ) : null}
+        ) : null}
 
-      {!hasPremiumFeatureAccess(row ?? null, accountEmail) && kind === "stock" ? (
-        <p className="text-[10px] leading-snug text-subtle">
-          Free plan tracks up to 25 companies.{" "}
-          <Link href={withAppBasePath("/billing/start?next=/portfolio")} className="font-semibold text-primary underline-offset-2 hover:underline">
-            Subscribe
-          </Link>{" "}
-          to raise the cap to 200.
+        {!hasPremiumFeatureAccess(row ?? null, accountEmail) && isStock ? (
+          <p className="text-sm text-subtle">
+            The free plan follows up to 25 companies.{" "}
+            <Link href={withAppBasePath("/billing/start?next=/portfolio")} className="font-medium text-primary underline-offset-4 hover:underline">
+              Subscribe
+            </Link>{" "}
+            to follow 200.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-4 gap-y-3 border-t border-border px-6 py-4">
+        <p role={error ? "alert" : "status"} className={cn("min-w-0 flex-1 basis-48 text-sm", error ? "text-error" : "text-primary")}>
+          {error ?? status}
         </p>
-      ) : null}
-
-      <button type="button" disabled={isSubmitDisabled} onClick={() => void submit()} className={appCtaButton("ui-hover-pop px-3 py-2 text-sm")}>
-        {saving ? "Saving..." : kind === "stock" ? "Add stock" : kind === "cash" ? "Add cash" : "Add fixed income"}
-      </button>
+        <Button look="primary" type="submit" disabled={isSubmitDisabled}>
+          {saving ? "Saving…" : isStock ? (mode === "full" ? "Add holding" : "Add symbol") : kind === "cash" ? "Add cash" : "Add bonds"}
+        </Button>
+      </div>
 
       <ConfirmModal
         open={pendingEtfConfirmation != null}
@@ -643,7 +619,7 @@ export function AddAssetForm({
           ) : null
         }
       />
-    </div>
+    </form>
   );
 }
 
@@ -651,48 +627,38 @@ export function AddAssetButton({
   idPrefix,
   className,
   mode = "full",
-  label = "Add",
+  label = "Add asset",
   onAdded,
 }: {
   idPrefix: string;
+  /** Replaces the default button look. */
   className?: string;
   mode?: AddAssetMode;
   label?: string;
   onAdded?: (symbol: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const titleId = `${idPrefix}-title`;
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={className ?? appCtaButton("ui-hover-pop px-3 py-1.5 text-sm")}
-      >
-        {label}
-      </button>
-      <AppModal open={open} onClose={() => setOpen(false)} size="lg" stagger={false} titleId={titleId}>
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 id={titleId} className="text-base font-semibold text-foreground">{mode === "stockOnly" ? "Add stock" : "Add asset"}</h2>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            className="rounded-lg px-2 py-1 text-sm text-subtle hover:bg-muted/60 hover:text-foreground"
-          >
-            Close
-          </button>
-        </div>
-        <div className="overflow-y-auto px-4 py-3">
-          <AddAssetForm
-            idPrefix={idPrefix}
-            mode={mode}
-            onAdded={(symbol) => {
-              setOpen(false);
-              onAdded?.(symbol);
-            }}
-          />
-        </div>
+      {className ? (
+        <button type="button" onClick={() => setOpen(true)} className={className}>
+          {label}
+        </button>
+      ) : (
+        <Button className="px-3 sm:px-5" onClick={() => setOpen(true)}>
+          {label}
+        </Button>
+      )}
+      <AppModal open={open} onClose={() => setOpen(false)} size="lg" stagger={false} title={mode === "stockOnly" ? "Add a symbol" : "Add an asset"}>
+        <AddAssetForm
+          idPrefix={idPrefix}
+          mode={mode}
+          onAdded={(symbol) => {
+            setOpen(false);
+            onAdded?.(symbol);
+          }}
+        />
       </AppModal>
     </>
   );

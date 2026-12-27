@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
     return jsonError("Provide a valid ticker symbol");
   }
 
-  const years = Math.trunc(clampNumber(payload.years ?? 1, 1, 1, 4));
+  const years = Math.trunc(clampNumber(payload.years ?? 1, 1, 1, 5));
   const capital = clampNumber(payload.capital ?? 10000, 10000, 1000, 10_000_000);
   const shortSMA = Math.trunc(clampNumber(payload.shortSMA ?? 50, 50, 2, 500));
   const dynamicFactor = clampNumber(payload.dynamicFactor ?? 20, 20, 0, 100);

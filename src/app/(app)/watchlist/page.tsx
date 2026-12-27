@@ -1,171 +1,133 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useMemo, useState } from "react";
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-import { ShortlistHeart, shortlistHeartAppearance } from "@/components/stock/ShortlistHeart";
-import { StockRowSummary, stockRowSummarySurfaceClass } from "@/components/stock/StockRowSummary";
-import { ActionableFilterIcon, HoldingsFilterBriefcaseIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
-import { createClient } from "@/lib/supabase/client";
-import { fetchSectorsBySymbol } from "@/lib/ticker-direct-hydration";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowDown, ChevronDown, Search, X } from "lucide-react";
+import { ActionableFilterIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
+import { ShortlistHeart, shortlistHeartAppearance, type ShortlistHeartAppearance } from "@/components/stock/ShortlistHeart";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import {
-  dividendYieldPercent,
   preferredSymbolsForShortlistIndicator,
   shortlistCapacityDiagnostics,
   shortlistCapacityAlertCopy,
   shortlistSectorMixLine,
-  shortlistNonETFSectorCounts,
-  prioritizeStockPickerByOpenSectors,
-  rankedStockSlotsForTopN,
-  selectedAnalystTarget,
-  symbolShortlistTextClass,
 } from "@/lib/ios-recommendation";
-import { analystTargetUpsidePct, formatScore, formatUpsidePct } from "@/lib/marketFormat";
-import { formatCurrency, formatDecimal, formatPercent } from "@/lib/numberFormat";
 import { useOneYearChangePercents } from "@/hooks/useOneYearChangePercents";
-import { recommendationActionDisplay, recommendationBadgeClass } from "@/lib/recommendation";
 import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
 import { AddAssetButton } from "@/components/portfolio/AddAssetForm";
 import { StockDetailModal } from "@/components/stock/StockDetailModal";
 import { ConfirmModal } from "@/components/ui/ConfirmModal";
-import { AppModal } from "@/components/ui/AppModal";
-import { SortableHeaderCell, type SortDirection } from "@/components/ui/SortableHeaderCell";
-import { fieldInputClass } from "@/lib/field-input";
+import type { SortDirection } from "@/components/ui/SortableHeaderCell";
+import { Button, Chevron, EmptyState, IconButton, PageHeader, Segmented } from "@/components/ui/kit";
+import { cn } from "@/lib/utils";
 import {
   flushCurrentPortfolioSnapshotNow,
   patchCurrentPortfolioSnapshotHoldings,
 } from "@/lib/portfolio-snapshot-client";
+import { CandidatePicker, type CandidatePickerMode } from "./CandidatePicker";
+import { ReadyToBuy } from "./ReadyToBuy";
+import { WatchlistTable, type WatchView } from "./WatchlistTable";
+import { SORTS, buyRange, compareRows, isActionable, targetUpside, type SortKey, type WatchRow } from "./watchlistRows";
 
-type SortKey = "symbol" | "lastPrice" | "change" | "year" | "analyst" | "peg" | "debt" | "upside" | "yield" | "score" | "signal";
-type CandidatePickerMode = "stocks" | "etfs";
-type QualifiedStockCandidate = {
-  symbol: string;
-  upside: number;
-  analyst_average: number;
-  market_cap: number;
-  company_name?: string | null;
-  sector?: string | null;
-};
+type AssetFilter = "all" | "etfs" | "companies";
+type ShortlistFilter = "" | "in" | "out";
+type HoldingsFilter = "" | "held" | "unheld";
 
-const DEFAULT_SORT_DIRECTION: Record<SortKey, SortDirection> = {
-  symbol: "asc",
-  lastPrice: "desc",
-  change: "desc",
-  year: "desc",
-  analyst: "desc",
-  peg: "asc",
-  debt: "asc",
-  upside: "desc",
-  yield: "desc",
-  score: "desc",
-  signal: "asc",
-};
+const OUTLINE_BUTTON =
+  "ui-press inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full border border-border-strong px-4 text-[15px] font-medium text-foreground md:px-5 hover:border-subtle hover:bg-muted";
 
-function scoreTextClass(score: number | null | undefined): string {
-  if (score == null || !Number.isFinite(score)) return "text-subtle";
-  if (score >= 90) return "text-emerald-600 dark:text-emerald-400";
-  if (score >= 80) return "text-emerald-600/90 dark:text-emerald-300";
-  if (score >= 70) return "text-primary dark:text-primary";
-  if (score >= 60) return "text-amber-600 dark:text-amber-300";
-  if (score >= 50) return "text-[color:var(--status-loss)]";
-  return "text-[color:var(--status-loss)]";
+/** A native select drawn as a quiet pill. It fills in once it narrows the list. */
+function PillSelect<T extends string>({
+  label,
+  value,
+  options,
+  active,
+  onChange,
+  className,
+}: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  active?: boolean;
+  onChange: (value: T) => void;
+  className?: string;
+}) {
+  return (
+    <span className={cn("relative inline-flex", className)}>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+        className={cn(
+          "min-h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent pl-3.5 pr-7 text-sm hover:text-foreground md:min-h-9 [&>option]:bg-elevated [&>option]:text-foreground",
+          active ? "bg-emerald-500/90 font-medium text-black hover:text-black" : "text-subtle"
+        )}
+      >
+        {options.map(([key, text]) => (
+          <option key={key} value={key}>
+            {text}
+          </option>
+        ))}
+      </select>
+      <ChevronDown aria-hidden className={cn("pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2", active ? "text-black" : "text-subtle")} strokeWidth={2} />
+    </span>
+  );
 }
 
-function upsideTextClass(upside: number | null | undefined): string {
-  if (upside == null || !Number.isFinite(upside)) return "text-subtle";
-  if (upside > 50) return "text-emerald-600 dark:text-emerald-400";
-  if (upside >= 25) return "text-orange-600 dark:text-orange-400";
-  return "text-[color:var(--status-loss)]";
-  return "text-subtle";
+function HeartLabel({ on, off = false, children }: { on: boolean; off?: boolean; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <ShortlistFilterHeartIcon active={on} notShortlisted={off} />
+      {children}
+    </span>
+  );
 }
 
-function pegTextClass(peg: number | null | undefined): string {
-  if (peg == null || !Number.isFinite(peg) || peg <= 0) return "text-subtle";
-  if (peg <= 1) return "text-emerald-700 dark:text-emerald-400";
-  if (peg > 2) return "text-[color:var(--status-loss)]";
-  return "text-foreground";
-}
+const HEART_KEY: [ShortlistHeartAppearance, string][] = [
+  ["automatic", "Shortlisted by risk and score"],
+  ["manual", "Pinned by you"],
+  ["removedAuto", "Taken off by you"],
+  ["outside", "Not shortlisted"],
+];
 
-function debtRatioTextClass(raw: number | null | undefined): string {
-  if (raw == null || !Number.isFinite(raw) || raw < 0) return "text-subtle";
-  const ratio = raw > 1 ? raw / 100 : raw;
-  if (ratio < 0.5) return "text-emerald-700 dark:text-emerald-400";
-  if (ratio > 1) return "text-[color:var(--status-loss)]";
-  return "text-foreground";
-}
-
-function analystRatingTextClass(value: string | null | undefined): string {
-  const rating = typeof value === "string" ? Number.parseFloat(value) : Number.NaN;
-  if (!Number.isFinite(rating)) return "text-subtle";
-  if (rating >= 4.5) return "text-emerald-600 dark:text-emerald-400";
-  if (rating >= 4.0) return "text-emerald-600/90 dark:text-emerald-300";
-  if (rating >= 3.5) return "text-primary dark:text-primary";
-  if (rating >= 3.0) return "text-amber-600 dark:text-amber-300";
-  if (rating >= 2.5) return "text-[color:var(--status-loss)]";
-  return "text-[color:var(--status-loss)]";
-}
-
-function filterChipClass(active: boolean, tone: "green" | "gold") {
-  const base = "no-ui-hover inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-tight";
-  if (!active) return `${base} border-border bg-background text-foreground`;
-  if (tone === "green") return `${base} border-transparent bg-emerald-500/90 text-black`;
-  return `${base} border-transparent bg-[#f3c74a] text-black`;
-}
-
-function filterIconButtonClass(active: boolean, tone: "green" | "gold") {
-  const base = "no-ui-hover inline-flex h-6 w-6 items-center justify-center rounded-full border";
-  if (!active) return `${base} border-border bg-background text-foreground`;
-  if (tone === "green") return `${base} border-transparent bg-emerald-500/90 text-black`;
-  return `${base} border-transparent bg-[#f3c74a] text-black`;
-}
-
-function candidatePassesRisk(
-  candidate: QualifiedStockCandidate,
-  riskAppetite: "Low" | "Medium" | "High",
-  options?: { allowMissingAnalyst?: boolean }
-): boolean {
-  const marketCap = Number(candidate.market_cap) || 0;
-  const analystRating = Number(candidate.analyst_average) || 0;
-  const upside = Number(candidate.upside) || 0;
-  const lowCap = 50_000_000_000;
-  const mediumCap = 10_000_000_000;
-
-  if (options?.allowMissingAnalyst && analystRating <= 0) {
-    if (riskAppetite === "Low") return marketCap >= lowCap;
-    if (riskAppetite === "Medium") return marketCap >= mediumCap;
-    return marketCap > 0;
+/** What the heart will do for a row, with the consequences spelled out before it happens. */
+function heartChange({ stock, heart }: WatchRow) {
+  const { symbol } = stock;
+  const held = stock.quantity > 0;
+  switch (heart) {
+    case "manual":
+      return {
+        title: `Unpin ${symbol}?`,
+        message: `You pinned ${symbol} to the shortlist. Without the pin, risk and score decide whether it stays on.`,
+        confirmLabel: "Unpin",
+        patch: { includeInShortlist: false },
+      };
+    case "removedAuto":
+      return {
+        title: `Put ${symbol} back on the shortlist?`,
+        message: `Risk and score picked ${symbol}, and you took it off. This lets it back on.`,
+        confirmLabel: "Put back",
+        patch: { excludeFromShortlist: false },
+      };
+    case "automatic":
+      return {
+        title: `Take ${symbol} off the shortlist?`,
+        message: `Risk and score picked ${symbol}. It stays off until you allow it again.${
+          held ? " You own it, and its recommendations will stop too, including sell and trim." : ""
+        } This is saved with your portfolio.`,
+        confirmLabel: "Take off",
+        patch: { excludeFromShortlist: true, includeInShortlist: false },
+      };
+    case "outside":
+      return {
+        title: `Pin ${symbol} to the shortlist?`,
+        message: `${symbol} stays on the shortlist until you unpin it. It uses one stock slot when the shortlist has a size limit.`,
+        confirmLabel: "Pin",
+        patch: { includeInShortlist: true, excludeFromShortlist: false },
+      };
   }
-
-  if (riskAppetite === "Low") {
-    return marketCap >= lowCap && analystRating >= 4.5;
-  }
-  if (riskAppetite === "Medium") {
-    const meetsLow = marketCap >= lowCap && analystRating >= 4.5;
-    const meetsMedium = marketCap >= mediumCap && analystRating >= 4.0;
-    return meetsLow || meetsMedium;
-  }
-
-  const meetsLow = marketCap >= lowCap && analystRating >= 4.5;
-  const meetsMedium = marketCap >= mediumCap && analystRating >= 4.0;
-  const hasHighUpside = upside > 25;
-  const smallerCapOk = marketCap >= 10_000_000_000 && analystRating >= 3.5;
-  return meetsLow || meetsMedium || hasHighUpside || smallerCapOk;
 }
 
-function formatMarketCapCompact(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "—";
-  if (value >= 1_000_000_000_000) return `$${(value / 1_000_000_000_000).toFixed(1)}T`;
-  if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(1)}B`;
-  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
-  return `$${Math.round(value)}`;
-}
-
-/**
- * Watchlist matches iOS: holdings and unowned names. Holdings are green when
- * auto shortlisted by risk and score, and blue when they fall outside that list.
- * A pinned name is blue whether or not it is a holding. Other unowned names stay white.
- */
+/** Every tracked symbol, owned or not, placed between its buy price and its target. */
 export default function WatchlistPage() {
   const stocks = usePortfolioStore((s) => s.stocks);
   const portfolioSize = usePortfolioStore((s) => s.portfolioSize);
@@ -181,57 +143,32 @@ export default function WatchlistPage() {
   const enableRiskFilter = usePortfolioStore((s) => s.enableRiskFilter);
   const riskAppetite = usePortfolioStore((s) => s.riskAppetite);
   const removeStock = usePortfolioStore((s) => s.removeStock);
-  const addStock = usePortfolioStore((s) => s.addStock);
-  const recalc = usePortfolioStore((s) => s.recalcMetrics);
+  const updateStock = usePortfolioStore((s) => s.updateStock);
   const [query, setQuery] = useState("");
-  const [assetFilter, setAssetFilter] = useState<"all" | "etfs" | "companies">("all");
+  const [assetFilter, setAssetFilter] = useState<AssetFilter>("all");
   const [showActionable, setShowActionable] = useState(false);
-  const [shortlistFilter, setShortlistFilter] = useState<"" | "in" | "out">("in");
-  const [holdingsFilter, setHoldingsFilter] = useState<"" | "held" | "unheld">("");
-  const [pinNotice, setPinNotice] = useState<string | null>(null);
-  const pinNoticeReady = useRef(false);
-  const pinNoticeSource = useRef<"shortlist" | "holdings" | null>(null);
-  useEffect(() => {
-    if (!pinNoticeReady.current) {
-      pinNoticeReady.current = true;
-      return;
-    }
-    const message =
-      pinNoticeSource.current === "shortlist"
-        ? shortlistFilter === "in"
-          ? "Shortlisted"
-          : shortlistFilter === "out"
-            ? "Not in Shortlisted"
-            : "All"
-        : holdingsFilter === "held"
-          ? "Holding position"
-          : holdingsFilter === "unheld"
-            ? "Not Holding position"
-            : "All";
-    setPinNotice(message);
-    const timer = window.setTimeout(() => setPinNotice(null), 2000);
-    return () => window.clearTimeout(timer);
-  }, [shortlistFilter, holdingsFilter]);
+  const [shortlistFilter, setShortlistFilter] = useState<ShortlistFilter>("in");
+  const [holdingsFilter, setHoldingsFilter] = useState<HoldingsFilter>("");
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [view, setView] = useState<WatchView>("range");
+  const [sort, setSort] = useState<SortKey>("buy");
+  const [sortDirection, setSortDirection] = useState<SortDirection>(SORTS.buy.first);
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [heartTarget, setHeartTarget] = useState<WatchRow | null>(null);
+  const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
+  const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(() => new Set());
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerMode, setPickerMode] = useState<CandidatePickerMode>("stocks");
 
+  // "Not shortlisted" only means something while the shortlist has a size limit.
   useEffect(() => {
     if (!limitWatchlistSize && shortlistFilter === "out") {
       setShortlistFilter("");
     }
   }, [shortlistFilter, limitWatchlistSize]);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [sort, setSort] = useState<SortKey>("symbol");
-  const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.symbol);
-  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
 
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
-  const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(() => new Set());
-  const [qualifiedPickerOpen, setQualifiedPickerOpen] = useState(false);
-  const [qualifiedPickerMode, setQualifiedPickerMode] = useState<CandidatePickerMode>("stocks");
-  const [loadingQualified, setLoadingQualified] = useState(false);
-  const [qualifiedError, setQualifiedError] = useState<string | null>(null);
-  const [qualifiedCandidates, setQualifiedCandidates] = useState<QualifiedStockCandidate[]>([]);
-  const [addingQualifiedSymbols, setAddingQualifiedSymbols] = useState<Record<string, boolean>>({});
   const watchlistStocks = useMemo(
     () => stocks.filter((s) => s.symbol !== "$CASH" && s.symbol !== "$SETTINGS"),
     [stocks]
@@ -301,265 +238,43 @@ export default function WatchlistPage() {
     shortlistCapacity.isAboveETFMaximumRange
   );
 
-  async function loadQualifiedCandidates(mode: CandidatePickerMode) {
-    setLoadingQualified(true);
-    setQualifiedError(null);
-    try {
-      const supabase = createClient();
-      const existing = new Set(
-        watchlistStocks.map((stock) => stock.symbol.trim().toUpperCase())
-      );
-      if (mode === "stocks") {
-        const { data, error } = await supabase.rpc("get_top_recommended_stocks");
-        if (error) throw new Error(error.message);
-        const raw = (data ?? []) as QualifiedStockCandidate[];
-        const deduped = new Map<string, QualifiedStockCandidate>();
-        for (const row of raw) {
-          const symbol = String(row.symbol ?? "").trim().toUpperCase();
-          if (!symbol || existing.has(symbol)) continue;
-          const candidate: QualifiedStockCandidate = {
-            symbol,
-            upside: Number(row.upside) || 0,
-            analyst_average: Number(row.analyst_average) || 0,
-            market_cap: Number(row.market_cap) || 0,
-          };
-          if (enableRiskFilter && !candidatePassesRisk(candidate, riskAppetite)) continue;
-          const prior = deduped.get(symbol);
-          if (!prior || candidate.upside > prior.upside) deduped.set(symbol, candidate);
-        }
-        const filtered = [...deduped.values()]
-          .sort((a, b) => (b.upside - a.upside) || (b.market_cap - a.market_cap) || a.symbol.localeCompare(b.symbol));
-        const symbols = filtered.map((row) => row.symbol);
-        const metaBySymbol: Record<string, { sector: string | null; isEtf: boolean }> = {};
-        if (symbols.length > 0) {
-          const { data: tickerRows } = await supabase
-            .from("ticker_data")
-            .select("symbol, sector, is_etf")
-            .in("symbol", symbols);
-          for (const row of (tickerRows ?? []) as Array<{ symbol?: string; sector?: string | null; is_etf?: boolean | null }>) {
-            const symbol = String(row.symbol ?? "").trim().toUpperCase();
-            if (!symbol) continue;
-            metaBySymbol[symbol] = {
-              sector: typeof row.sector === "string" && row.sector.trim() ? row.sector.trim() : null,
-              isEtf: row.is_etf === true,
-            };
-          }
-        }
-        const withSectors = filtered
-          .filter((row) => metaBySymbol[row.symbol]?.isEtf !== true)
-          .map((row) => ({
-            ...row,
-            sector: metaBySymbol[row.symbol]?.sector ?? null,
-          }));
-        const prioritized = prioritizeStockPickerByOpenSectors(
-          withSectors,
-          (row) => row.sector,
-          shortlistNonETFSectorCounts(stocks, shortlistedSymbols),
-          rankedStockSlotsForTopN(stocks, portfolioSize, {
-            riskAppetite,
-            guideEtfShareByRisk,
-            etfShareMinPctLow,
-            etfShareMaxPctLow,
-            etfShareMinPctMedium,
-            etfShareMaxPctMedium,
-            etfShareMinPctHigh,
-            etfShareMaxPctHigh,
-          }),
-          diversifyShortlistBySector
-        );
-        setQualifiedCandidates(prioritized.slice(0, 30));
-      } else {
-        const { data, error } = await supabase
-          .from("ticker_data")
-          .select("symbol, company_name, market_cap, analyst_average, analyst_target")
-          .eq("is_etf", true)
-          .or("sync_skip.eq.false,sync_skip.is.null")
-          .order("market_cap", { ascending: false })
-          .limit(400);
-        if (error) throw new Error(error.message);
-        const raw = (data ?? []) as Array<{
-          symbol: string;
-          company_name: string | null;
-          market_cap: number | null;
-          analyst_average: number | null;
-          analyst_target: number | null;
-        }>;
-        const unique = new Map<string, (typeof raw)[number]>();
-        for (const row of raw) {
-          const symbol = String(row.symbol ?? "").trim().toUpperCase();
-          if (!symbol || existing.has(symbol) || unique.has(symbol)) continue;
-          unique.set(symbol, row);
-        }
-        const etfSymbols = [...unique.keys()];
-        const lastPriceBySymbol: Record<string, number> = {};
-        for (let i = 0; i < etfSymbols.length; i += 80) {
-          const chunk = etfSymbols.slice(i, i + 80);
-          const { data: priceRows } = await supabase
-            .from("ticker_prices")
-            .select("symbol, last_price")
-            .in("symbol", chunk);
-          for (const row of (priceRows ?? []) as Array<{ symbol?: string; last_price?: number | null }>) {
-            const symbol = String(row.symbol ?? "").trim().toUpperCase();
-            const last = Number(row.last_price) || 0;
-            if (symbol && last > 0) lastPriceBySymbol[symbol] = last;
-          }
-        }
-        const filtered = [...unique.values()]
-          .map((row) => {
-            const symbol = String(row.symbol ?? "").trim().toUpperCase();
-            const marketCap = Number(row.market_cap) || 0;
-            const lastPrice = lastPriceBySymbol[symbol] || 0;
-            const target = Number(row.analyst_target) || 0;
-            const upside = lastPrice > 0 && target > 0 ? ((target - lastPrice) / lastPrice) * 100 : 0;
-            return {
-              symbol,
-              company_name: row.company_name,
-              market_cap: marketCap,
-              upside,
-              analyst_average: Number(row.analyst_average) || 0,
-            };
-          })
-          .filter((row) => {
-            if (!row.symbol || row.market_cap <= 0) return false;
-            if (enableRiskFilter && !candidatePassesRisk(row, riskAppetite, { allowMissingAnalyst: true })) {
-              return false;
-            }
-            return true;
-          })
-          .sort((a, b) => (b.upside - a.upside) || (b.market_cap - a.market_cap) || a.symbol.localeCompare(b.symbol))
-          .slice(0, 30);
-        setQualifiedCandidates(filtered);
-      }
-    } catch (error) {
-      setQualifiedError(
-        error instanceof Error
-          ? error.message
-          : mode === "stocks"
-            ? "Unable to load qualified stocks."
-            : "Unable to load ETFs."
-      );
-      setQualifiedCandidates([]);
-    } finally {
-      setLoadingQualified(false);
-    }
-  }
-
-  async function addQualifiedCandidate(symbol: string) {
-    if (addingQualifiedSymbols[symbol]) return;
-    setAddingQualifiedSymbols((prev) => ({ ...prev, [symbol]: true }));
-    try {
-      addStock({
-        symbol,
-        quantity: 0,
-        averageCost: 0,
-        lastPrice: 0,
-        pendingOptimization: true,
-        isETF: qualifiedPickerMode === "etfs" ? true : qualifiedPickerMode === "stocks" ? false : undefined,
-      });
-      recalc();
-      await flushCurrentPortfolioSnapshotNow(true);
-      setQualifiedCandidates((prev) => prev.filter((item) => item.symbol !== symbol));
-    } catch (error) {
-      setQualifiedError(error instanceof Error ? error.message : "Unable to add symbol.");
-    } finally {
-      setAddingQualifiedSymbols((prev) => ({ ...prev, [symbol]: false }));
-    }
-  }
-
-  function isActionable(action: string | undefined): boolean {
-    if (!action) return false;
-    const normalized = action.toUpperCase();
-    return normalized === "BUY" || normalized === "ADD" || normalized === "SELL" || normalized === "REDUCE";
-  }
-
-  function toggleSort(next: SortKey) {
-    if (sort === next) {
-      setSortDirection((dir) => (dir === "asc" ? "desc" : "asc"));
-      return;
-    }
-    setSort(next);
-    setSortDirection(DEFAULT_SORT_DIRECTION[next]);
-  }
-
-  const totalTrackedCount = watchlistStocks.length;
+  const allRows = useMemo<WatchRow[]>(
+    () =>
+      watchlistStocks.map((s) => ({
+        stock: s,
+        heart: shortlistHeartAppearance({
+          pinned: s.includeInShortlist === true,
+          excluded: s.excludeFromShortlist === true,
+          autoShortlisted: autoShortlistedSymbols.has(s.symbol),
+          shortlisted: s.excludeFromShortlist !== true && shortlistedSymbols.has(s.symbol),
+        }),
+        yearPct: yearChangeBySymbol[s.symbol] ?? null,
+        upside: targetUpside(s),
+        range: buyRange(s),
+      })),
+    [autoShortlistedSymbols, shortlistedSymbols, watchlistStocks, yearChangeBySymbol]
+  );
 
   const rows = useMemo(() => {
     const q = query.trim().toUpperCase();
-    const filtered = watchlistStocks
-      .filter((s) => {
+    return allRows
+      .filter(({ stock: s }) => {
         if (assetFilter === "etfs" && s.isETF !== true) return false;
         if (assetFilter === "companies" && s.isETF === true) return false;
-        const pinned = s.includeInShortlist === true;
-        const held = s.quantity > 0;
-        const shortlisted = s.excludeFromShortlist !== true && (pinned || shortlistedSymbols.has(s.symbol));
+        const shortlisted = s.excludeFromShortlist !== true && (s.includeInShortlist === true || shortlistedSymbols.has(s.symbol));
         if (shortlistFilter === "in" && !shortlisted) return false;
         if (shortlistFilter === "out" && shortlisted) return false;
-        if (holdingsFilter === "held" && !held) return false;
-        if (holdingsFilter === "unheld" && held) return false;
+        if (holdingsFilter === "held" && !(s.quantity > 0)) return false;
+        if (holdingsFilter === "unheld" && s.quantity > 0) return false;
         if (showActionable && !isActionable(s.recommendation?.action)) return false;
-        if (!q) return true;
-        return (
-          s.symbol.includes(q) ||
-          (s.name ?? "").toUpperCase().includes(q)
-        );
-      });
+        return !q || s.symbol.includes(q) || (s.name ?? "").toUpperCase().includes(q);
+      })
+      .sort((a, b) => compareRows(a, b, sort, sortDirection));
+  }, [allRows, assetFilter, holdingsFilter, query, shortlistFilter, shortlistedSymbols, showActionable, sort, sortDirection]);
 
-    filtered.sort((a, b) => {
-      const analystA = Number.parseFloat(a.analystAvg ?? "");
-      const analystB = Number.parseFloat(b.analystAvg ?? "");
-      const upsideA = analystTargetUpsidePct(a.lastPrice, selectedAnalystTarget(a).value);
-      const upsideB = analystTargetUpsidePct(b.lastPrice, selectedAnalystTarget(b).value);
-
-      let cmp = 0;
-      switch (sort) {
-        case "symbol":
-          cmp = a.symbol.localeCompare(b.symbol);
-          break;
-        case "lastPrice":
-          cmp = (a.lastPrice ?? 0) - (b.lastPrice ?? 0);
-          break;
-        case "change":
-          cmp = (a.dailyChangePercent ?? Number.NEGATIVE_INFINITY) - (b.dailyChangePercent ?? Number.NEGATIVE_INFINITY);
-          break;
-        case "year":
-          cmp = (yearChangeBySymbol[a.symbol] ?? Number.NEGATIVE_INFINITY) - (yearChangeBySymbol[b.symbol] ?? Number.NEGATIVE_INFINITY);
-          break;
-        case "analyst":
-          cmp = (Number.isFinite(analystA) ? analystA : Number.NEGATIVE_INFINITY) - (Number.isFinite(analystB) ? analystB : Number.NEGATIVE_INFINITY);
-          break;
-        case "peg":
-          cmp = (a.peg != null && a.peg > 0 ? a.peg : Number.POSITIVE_INFINITY) - (b.peg != null && b.peg > 0 ? b.peg : Number.POSITIVE_INFINITY);
-          break;
-        case "debt":
-          cmp = (a.debtToEquity != null && a.debtToEquity >= 0 ? a.debtToEquity : Number.POSITIVE_INFINITY) - (b.debtToEquity != null && b.debtToEquity >= 0 ? b.debtToEquity : Number.POSITIVE_INFINITY);
-          break;
-        case "upside":
-          cmp = (upsideA ?? Number.NEGATIVE_INFINITY) - (upsideB ?? Number.NEGATIVE_INFINITY);
-          break;
-        case "yield": {
-          const yieldA = a.dividendYield != null && a.dividendYield > 0 ? dividendYieldPercent(a.dividendYield) : Number.NEGATIVE_INFINITY;
-          const yieldB = b.dividendYield != null && b.dividendYield > 0 ? dividendYieldPercent(b.dividendYield) : Number.NEGATIVE_INFINITY;
-          cmp = yieldA - yieldB;
-          break;
-        }
-        case "score":
-          cmp = (a.score ?? Number.NEGATIVE_INFINITY) - (b.score ?? Number.NEGATIVE_INFINITY);
-          break;
-        case "signal":
-          cmp = (a.recommendation?.action ?? "").localeCompare(b.recommendation?.action ?? "");
-          break;
-      }
-
-      if (cmp === 0) return a.symbol.localeCompare(b.symbol);
-      return sortDirection === "asc" ? cmp : -cmp;
-    });
-
-    return filtered;
-  }, [assetFilter, holdingsFilter, query, shortlistFilter, shortlistedSymbols, showActionable, sort, sortDirection, watchlistStocks, yearChangeBySymbol]);
-
-  /** Percentages from actively filtered rows (heart / ETFs / actionable / search). */
+  /** Sector shares of the rows on screen. */
   const sectorMixLine = useMemo(() => {
-    return shortlistSectorMixLine(stocks, new Set(rows.map((row) => row.symbol)));
+    return shortlistSectorMixLine(stocks, new Set(rows.map((row) => row.stock.symbol)));
   }, [rows, stocks]);
 
   async function persistWatchlistRemoval(symbol: string) {
@@ -575,467 +290,271 @@ export default function WatchlistPage() {
     );
   }
 
+  function toggleSort(next: SortKey) {
+    if (sort === next) {
+      setSortDirection((dir) => (dir === "asc" ? "desc" : "asc"));
+      return;
+    }
+    setSort(next);
+    setSortDirection(SORTS[next].first);
+  }
+
+  function showAll(search = "") {
+    setShortlistFilter("");
+    setHoldingsFilter("");
+    setAssetFilter("all");
+    setShowActionable(false);
+    setQuery(search);
+  }
+
+  function applyHeart(row: WatchRow) {
+    updateStock(row.stock.symbol, heartChange(row).patch);
+    void flushCurrentPortfolioSnapshotNow(true);
+  }
+
+  const total = watchlistStocks.length;
   const hasActiveFilters = assetFilter !== "all" || showActionable || shortlistFilter !== "" || holdingsFilter !== "" || query.trim().length > 0;
-  const watchlistCountText = hasActiveFilters ? `Showing ${rows.length} of ${totalTrackedCount}` : `Total: ${totalTrackedCount}`;
+  const hiddenFilters = [holdingsFilter !== "", assetFilter !== "all", showActionable].filter(Boolean).length;
+  const capacity = shouldShowShortlistCapacityAlert
+    ? shortlistCapacityAlertCopy(shortlistCapacity, { enableRiskFilter, riskAppetite })
+    : null;
+  const heartCopy = heartTarget ? heartChange(heartTarget) : null;
+
+  function openPicker(mode: CandidatePickerMode) {
+    setPickerMode(mode);
+    setPickerOpen(true);
+  }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-      {removeError ? <p className="text-sm text-error">{removeError}</p> : null}
-      <div className="flex shrink-0 flex-wrap justify-end gap-3">
-        <CsvImportExportBar exportFilename="stocks-pm-watchlist.csv" importMode="watchlist" />
-        <Link
-          href="/csv-help"
-          className="ui-hover-text self-center text-sm text-primary underline-offset-2 hover:underline"
-        >
-          CSV help
-        </Link>
-      </div>
-
-      <div className="ui-hover-lift relative z-20 shrink-0 overflow-visible rounded-2xl border border-border bg-elevated px-3 py-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() =>
-              setAssetFilter((value) =>
-                value === "all" ? "etfs" : value === "etfs" ? "companies" : "all"
-              )
-            }
-            className={filterChipClass(assetFilter !== "all", "green")}
-            aria-pressed={assetFilter !== "all"}
-            title={
-              assetFilter === "all"
-                ? "Showing ETFs and stocks. Tap to show ETFs only."
-                : assetFilter === "etfs"
-                  ? "Showing ETFs only. Tap to show stocks only."
-                  : "Showing stocks only. Tap to show ETFs and stocks."
-            }
-          >
-            {assetFilter === "all" ? "ETFs+Stocks" : assetFilter === "etfs" ? "ETFs" : "Stocks"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowActionable((value) => !value)}
-            className={filterChipClass(showActionable, "green")}
-            aria-pressed={showActionable}
-          >
-            <ActionableFilterIcon active={showActionable} />
-            Actionable
-          </button>
-          <div className="relative">
-            {pinNotice && pinNoticeSource.current === "shortlist" ? (
-              <p className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
-                {pinNotice}
-              </p>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => {
-                pinNoticeSource.current = "shortlist";
-                setShortlistFilter((value) => {
-                  if (value === "") return "in";
-                  if (value === "in") return limitWatchlistSize ? "out" : "";
-                  return "";
-                });
-              }}
-              className={filterChipClass(shortlistFilter !== "", "green")}
-              aria-pressed={shortlistFilter !== ""}
-              aria-label="Filter watchlist by shortlist"
-              title={
-                shortlistFilter === "in"
-                  ? limitWatchlistSize
-                    ? "Showing shortlisted names, including pins. Tap to show names that are not shortlisted."
-                    : "Showing shortlisted names, including pins. Tap to show all stocks."
-                  : shortlistFilter === "out"
-                    ? "Showing names that are not shortlisted. Tap to show all names."
-                    : "Showing all stocks. Tap to show shortlisted names, including pins."
-              }
-            >
-              <ShortlistFilterHeartIcon
-                active={shortlistFilter !== ""}
-                notShortlisted={shortlistFilter === "out"}
-              />
-              {shortlistFilter === "in" ? "Shortlisted" : shortlistFilter === "out" ? "Not shortlisted" : "All stocks"}
-            </button>
-          </div>
-          <div className="relative">
-            {pinNotice && pinNoticeSource.current === "holdings" ? (
-              <p className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 py-1 text-xs font-semibold text-foreground shadow-sm">
-                {pinNotice}
-              </p>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => {
-                pinNoticeSource.current = "holdings";
-                setHoldingsFilter((value) => {
-                  if (value === "") return "held";
-                  if (value === "held") return "unheld";
-                  return "";
-                });
-              }}
-              className={filterChipClass(holdingsFilter !== "", "green")}
-              aria-pressed={holdingsFilter !== ""}
-              aria-label="Filter watchlist by holdings"
-              title={
-                holdingsFilter === "held"
-                  ? "Showing holdings. Tap to show names you do not hold."
-                  : holdingsFilter === "unheld"
-                    ? "Showing names you do not hold. Tap to show all names."
-                    : "Showing all names. Tap to show holdings only."
-              }
-            >
-              <HoldingsFilterBriefcaseIcon filter={holdingsFilter} />
-              {holdingsFilter === "held" ? "Holdings" : holdingsFilter === "unheld" ? "Not holdings" : "All names"}
-            </button>
-          </div>
-          <AddAssetButton
-            idPrefix="watchlist-add"
-            className={filterChipClass(false, "gold")}
-            mode="stockOnly"
-            onAdded={(symbol) => {
-              setShortlistFilter("");
-              setHoldingsFilter("");
-              setAssetFilter("all");
-              setShowActionable(false);
-              setQuery(symbol);
-              setSearchOpen(true);
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className={`${filterChipClass(false, "gold")} ${searchOpen ? "pointer-events-none invisible" : ""}`}
-            aria-hidden={searchOpen}
-            tabIndex={searchOpen ? -1 : 0}
-          >
-            Search
-          </button>
-          <p className="ml-auto shrink-0 text-xs text-subtle">{watchlistCountText}</p>
+    <>
+      <PageHeader title="Watchlist">
+        {/* Hidden, not unmounted, on phones: an import keeps running while this is folded. */}
+        <div className={cn("flex flex-wrap items-center gap-2 max-md:order-last max-md:w-full", !csvOpen && "max-md:hidden")}>
+          <CsvImportExportBar exportFilename="stocks-pm-watchlist.csv" importMode="watchlist" />
+          <Button look="quiet" href="/csv-help" className="md:order-first">
+            CSV help
+          </Button>
         </div>
-        {sectorMixLine ? (
-          <p className="mt-1 text-center text-[11px] leading-snug text-subtle">{sectorMixLine}</p>
-        ) : null}
-        {searchOpen ? (
-          <div className="mt-2 flex justify-end">
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => {
-                const next = event.target.value;
-                setQuery(next);
-                if (!next) setSearchOpen(false);
-              }}
-              placeholder="Filter"
-              className={`${fieldInputClass} w-40 rounded-lg px-3 py-1.5 text-sm`}
-              aria-label="Filter watchlist symbols"
-              autoFocus
-            />
-          </div>
-        ) : null}
-      </div>
+        <AddAssetButton idPrefix="watchlist-add" label="Add symbol" className={OUTLINE_BUTTON} mode="stockOnly" onAdded={showAll} />
+        <Button look="quiet" className="px-3 md:hidden" aria-expanded={csvOpen} onClick={() => setCsvOpen(!csvOpen)}>
+          CSV
+          <Chevron open={csvOpen} />
+        </Button>
+      </PageHeader>
 
-      {shouldShowShortlistCapacityAlert ? (
-        <div className="shrink-0 rounded-2xl border border-amber-400/35 bg-elevated px-4 py-3">
-          {(() => {
-            const copy = shortlistCapacityAlertCopy(shortlistCapacity, {
-              enableRiskFilter,
-              riskAppetite,
-            });
-            return (
-              <>
-          <p className="text-sm font-semibold text-foreground">{copy.title}</p>
-          <p className="mt-1 text-xs text-subtle">{copy.body}</p>
-          {copy.recommendation ? (
-            <p className="mt-1 text-xs text-subtle">{copy.recommendation}</p>
-          ) : null}
-          {copy.showPickEtfs ? (
-            <button
-              type="button"
-              onClick={() => {
-                setQualifiedPickerMode("etfs");
-                setQualifiedPickerOpen(true);
-                void loadQualifiedCandidates("etfs");
-              }}
-              className="ui-hover-text mt-1 inline-flex text-xs font-semibold text-primary underline underline-offset-2"
-            >
-              Pick ETFs from list
-            </button>
-          ) : null}
-          {copy.showPickStocks ? (
-            <button
-              type="button"
-              onClick={() => {
-                setQualifiedPickerMode("stocks");
-                setQualifiedPickerOpen(true);
-                void loadQualifiedCandidates("stocks");
-              }}
-              className="ui-hover-text mt-1 inline-flex text-xs font-semibold text-primary underline underline-offset-2"
-            >
-              Pick stocks from list
-            </button>
-          ) : null}
-              </>
-            );
-          })()}
-        </div>
+      {removeError ? (
+        <p role="alert" className="mb-6 text-[15px] text-error">
+          {removeError}
+        </p>
       ) : null}
 
-      <div className="table-scroll-frame w-full overflow-x-hidden rounded-2xl border border-border bg-elevated">
-        <table className="w-full table-fixed text-xs sm:text-sm">
-          <colgroup>
-            <col className="w-8" />
-            <col />
-            <col className="md:hidden" />
-            <col className="hidden md:table-column" />
-            <col className="hidden md:table-column" />
-            <col className="hidden md:table-column" />
-            <col className="hidden md:table-column" />
-            <col className="hidden md:table-column" />
-            <col className="hidden md:table-column" />
-            <col />
-            <col className="hidden sm:table-column" />
-            <col />
-            <col className="hidden sm:table-column" />
-            <col />
-            <col className="hidden md:table-column" />
-          </colgroup>
-          <thead className="table-head-surface border-b text-xs font-semibold uppercase tracking-wide text-subtle">
-            <tr>
-              <th scope="col" className="px-1 py-2.5 sm:py-3">
-                <span className="sr-only">Expand</span>
-              </th>
-              <SortableHeaderCell label="Symbol" column="symbol" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" title="Green ticker is shortlisted by risk and score. Blue ticker is a name you pinned, or a name you removed from the auto shortlist. Other tickers use the normal text color. The heart is filled when you hold the name and an outline when you do not. A blue heart with no slash is pinned. A green heart with no slash is shortlisted by risk and score. A heart in the normal text color with a slash is not shortlisted. A blue heart with a slash is a name you removed from the auto shortlist." />
-              <SortableHeaderCell
-                label="Last / Chg"
-                column="lastPrice"
-                activeColumn={sort}
-                direction={sortDirection}
-                onSort={toggleSort}
-                align="center"
-                className="px-1.5 py-2.5 md:hidden"
+      <ReadyToBuy rows={allRows} onOpen={setDetailSymbol} />
+
+      {capacity ? (
+        <section className="flex flex-wrap items-center gap-x-8 gap-y-4 border-t border-border py-6">
+          <div className="min-w-0 flex-1 basis-80">
+            <h2 className="text-base font-semibold">{capacity.title}</h2>
+            <p className="mt-1 max-w-[72ch] text-[15px] text-subtle">
+              {capacity.body} {capacity.recommendation}
+            </p>
+          </div>
+          {capacity.showPickEtfs ? <Button onClick={() => openPicker("etfs")}>Pick ETFs</Button> : null}
+          {capacity.showPickStocks ? <Button onClick={() => openPicker("stocks")}>Pick stocks</Button> : null}
+        </section>
+      ) : null}
+
+      {total === 0 ? (
+        <EmptyState title="Nothing on your watchlist yet" action={<Button look="outline" href="/help">How it works</Button>}>
+          Add a symbol or import a watchlist CSV with the buttons above. Each one gets a score, a buy price and a target.
+        </EmptyState>
+      ) : (
+        <section aria-label="Symbols" className="border-t border-border pt-6">
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-2 md:mb-2">
+            <Segmented
+              label="Shortlist"
+              className={cn(
+                "mr-auto min-w-0 max-md:flex-1",
+                // Green means this filter is narrowing the list, as on the other filters.
+                shortlistFilter !== "" && "[&_[aria-pressed=true]>span:first-child]:bg-emerald-500/90 [&_[aria-pressed=true]]:text-black"
+              )}
+              value={shortlistFilter}
+              onChange={setShortlistFilter}
+              options={[
+                { value: "", label: "All" },
+                { value: "in", label: <HeartLabel on={shortlistFilter === "in"}>Shortlisted</HeartLabel>, title: "Shortlisted names, including pins" },
+                ...(limitWatchlistSize ? [{ value: "out" as const, label: <HeartLabel off on={shortlistFilter === "out"}>Others</HeartLabel>, title: "Not shortlisted" }] : []),
+              ]}
+            />
+            <Button
+              look="quiet"
+              small
+              className="min-h-11 px-3 md:hidden"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen(!filtersOpen)}
+            >
+              {hiddenFilters > 0 ? <span className="text-foreground">Filter ({hiddenFilters})</span> : "Filter"}
+              <Chevron open={filtersOpen} />
+            </Button>
+            <div className={cn("-ml-3.5 flex items-center md:ml-0 md:gap-1", !filtersOpen && "max-md:hidden")}>
+            <PillSelect
+              label="Owned or not"
+              value={holdingsFilter}
+              active={holdingsFilter !== ""}
+              onChange={setHoldingsFilter}
+              options={[
+                ["", "Owned or not"],
+                ["held", "Owned"],
+                ["unheld", "Not owned"],
+              ]}
+            />
+            <PillSelect
+              label="Stocks or ETFs"
+              value={assetFilter}
+              active={assetFilter !== "all"}
+              onChange={setAssetFilter}
+              options={[
+                ["all", "Stocks, ETFs"],
+                ["companies", "Stocks"],
+                ["etfs", "ETFs"],
+              ]}
+            />
+            <button
+              type="button"
+              aria-pressed={showActionable}
+              title="Only symbols with a buy, add, trim or sell step"
+              onClick={() => setShowActionable((value) => !value)}
+              className={cn(
+                "inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm md:min-h-9 md:px-3.5",
+                showActionable ? "bg-emerald-500/90 font-medium text-black" : "text-subtle hover:text-foreground"
+              )}
+            >
+              <ActionableFilterIcon active={showActionable} />
+              Actionable
+            </button>
+            </div>
+            <span className="relative w-full xl:ml-2 xl:w-48">
+              <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" strokeWidth={1.75} />
+              <input
+                type="text"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setQuery("");
+                }}
+                placeholder="Find in this list"
+                aria-label="Find in this list"
+                className="field-input w-full !rounded-full !pl-10 !pr-10 text-sm"
               />
-              <SortableHeaderCell label="Last" column="lastPrice" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
-              <SortableHeaderCell label="Today %" column="change" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 md:table-cell md:px-2" />
-              <SortableHeaderCell label="1Y %" column="year" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 text-foreground md:table-cell md:px-2" />
-              <SortableHeaderCell label="Analyst Rating" column="analyst" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-1 py-3 md:table-cell md:px-2" />
-              <SortableHeaderCell label="PEG" column="peg" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
-              <SortableHeaderCell label="Debt ratio" column="debt" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 md:table-cell md:px-3" />
-              <SortableHeaderCell label="Potential Upside" column="upside" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1.5 py-2.5 sm:px-3 sm:py-3" />
-              <SortableHeaderCell label="Score" column="score" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden px-2 py-3 sm:table-cell sm:px-3" />
-              <SortableHeaderCell label="Div%" column="yield" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="px-1 py-2.5 sm:px-2 sm:py-3" />
-              <th scope="col" className="hidden px-2 py-3 text-center text-xs font-semibold uppercase tracking-wide sm:table-cell sm:px-3">
-                Shortlisted
-              </th>
-              <SortableHeaderCell label="Rec" column="signal" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="min-w-0 px-1.5 py-2.5 sm:hidden" />
-              <SortableHeaderCell label="Recommendation" column="signal" activeColumn={sort} direction={sortDirection} onSort={toggleSort} align="center" className="hidden min-w-0 px-3 py-3 sm:table-cell" />
-              <th scope="col" className="hidden px-2 py-3 text-center md:table-cell md:px-3">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-subtle md:hidden">
-                  {(shortlistFilter !== "" || holdingsFilter !== "") && assetFilter === "all" && !showActionable && query.trim().length === 0
-                    ? "Nothing matches these filters."
-                    : assetFilter !== "all" && !showActionable && shortlistFilter === "" && holdingsFilter === "" && query.trim().length === 0
-                      ? assetFilter === "etfs"
-                        ? "No ETFs on your watchlist."
-                        : "No companies on your watchlist."
-                    : hasActiveFilters
-                    ? "No symbols match the current filters. Reset the asset, Actionable, shortlist, or holdings filter to see every tracked name."
-                    : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
-                </td>
-                <td colSpan={15} className="hidden px-4 py-8 text-center text-subtle md:table-cell sm:px-5">
-                  {(shortlistFilter !== "" || holdingsFilter !== "") && assetFilter === "all" && !showActionable && query.trim().length === 0
-                    ? "Nothing matches these filters."
-                    : assetFilter !== "all" && !showActionable && shortlistFilter === "" && holdingsFilter === "" && query.trim().length === 0
-                      ? assetFilter === "etfs"
-                        ? "No ETFs on your watchlist."
-                        : "No companies on your watchlist."
-                    : hasActiveFilters
-                    ? "No symbols match the current filters. Reset the asset, Actionable, shortlist, or holdings filter to see every tracked name."
-                    : "No watchlist symbols yet. Add a symbol in the toolbar above or import a watchlist CSV."}
-                </td>
-              </tr>
-            ) : (
-              rows.map((s, index) => {
-                const upside = analystTargetUpsidePct(s.lastPrice, selectedAnalystTarget(s).value);
-                const rating = s.analystAvg?.trim();
-                const yearPct = yearChangeBySymbol[s.symbol] ?? null;
-                const expanded = expandedSymbols.has(s.symbol);
-                const stripe = index % 2 === 0 ? "table-row" : "table-row-alt";
-                return (
-                  <Fragment key={s.symbol}>
-                  <tr
-                    className={`cursor-pointer transition-colors duration-150 ${stripe}`}
-                    onClick={() => setDetailSymbol(s.symbol)}
-                  >
-                    <td className="px-1 py-2.5 align-middle sm:py-3">
-                      <button
-                        type="button"
-                        aria-expanded={expanded}
-                        aria-label={expanded ? `Fold ${s.symbol}` : `Expand ${s.symbol}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setExpandedSymbols((current) => {
-                            const next = new Set(current);
-                            if (next.has(s.symbol)) next.delete(s.symbol);
-                            else next.add(s.symbol);
-                            return next;
-                          });
-                        }}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-subtle hover:text-foreground"
-                      >
-                        <ChevronRight className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-90" : ""}`} />
-                      </button>
-                    </td>
-                    <td className="min-w-0 px-1.5 py-2.5 align-middle font-medium text-foreground sm:px-2 sm:py-3">
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setDetailSymbol(s.symbol);
-                        }}
-                        className={`ui-hover-text inline-flex max-w-full min-w-0 items-center justify-center gap-1 text-center hover:underline ${symbolShortlistTextClass(s, shortlistedSymbols, { limitWatchlistSize, mode: "watchlist", autoShortlisted: autoShortlistedSymbols })}`}
-                      >
-                        <span className={`min-w-0 truncate ${s.isETF === true ? "rounded-sm border border-current px-0.5" : ""}`}>{s.symbol}</span>
-                        <ShortlistHeart
-                          held={s.quantity > 0}
-                          appearance={shortlistHeartAppearance({
-                            pinned: s.includeInShortlist === true,
-                            excluded: s.excludeFromShortlist === true,
-                            autoShortlisted: autoShortlistedSymbols.has(s.symbol),
-                            shortlisted:
-                              s.excludeFromShortlist !== true &&
-                              (s.includeInShortlist === true || shortlistedSymbols.has(s.symbol)),
-                          })}
-                          className="h-2 w-2"
-                        />
-                      </button>
-                    </td>
-                    <td className="min-w-0 px-1.5 py-2.5 text-center tabular-nums md:hidden">
-                      <div className="flex min-w-0 flex-col items-center leading-tight">
-                        <span className="text-foreground">{formatDecimal(s.lastPrice ?? 0)}</span>
-                        <span
-                          className={
-                            s.dailyChangePercent == null
-                              ? "text-[11px] text-subtle"
-                              : s.dailyChangePercent > 0
-                                ? "text-[11px] font-bold text-emerald-700 dark:text-emerald-400"
-                                : s.dailyChangePercent < 0
-                                  ? "text-[11px] font-bold text-[color:var(--status-loss)]"
-                                  : "text-[11px] text-subtle"
-                          }
-                        >
-                          {s.dailyChangePercent != null ? formatPercent(s.dailyChangePercent, true) : "—"}
-                        </span>
-                        <span className="text-[11px] text-foreground">
-                          {yearPct != null ? formatPercent(yearPct, true) : "—"} 1Y
-                        </span>
-                      </div>
-                    </td>
-                    <td className="hidden min-w-0 px-2 py-3 text-center tabular-nums text-subtle md:table-cell">{formatDecimal(s.lastPrice ?? 0)}</td>
-                    <td
-                      className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell ${
-                        s.dailyChangePercent == null
-                          ? "text-subtle"
-                          : s.dailyChangePercent > 0
-                            ? "text-emerald-700 dark:text-emerald-400"
-                            : s.dailyChangePercent < 0
-                              ? "text-[color:var(--status-loss)]"
-                              : "text-subtle"
-                      }`}
-                    >
-                      {s.dailyChangePercent != null ? formatPercent(s.dailyChangePercent, true) : "—"}
-                    </td>
-                    <td
-                      className="hidden min-w-0 px-2 py-3 text-center tabular-nums text-foreground md:table-cell"
-                      title="Percent change vs adjusted close about 1 year ago"
-                    >
-                      {yearPct != null ? formatPercent(yearPct, true) : "—"}
-                    </td>
-                    <td
-                      className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${analystRatingTextClass(rating)}`}
-                      title="Consensus / average rating when available from data refresh"
-                    >
-                      <span className="block truncate">{rating && !Number.isNaN(Number.parseFloat(rating)) ? formatDecimal(Number.parseFloat(rating)) : "—"}</span>
-                    </td>
-                    <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${pegTextClass(s.peg)}`}>
-                      {s.peg != null && s.peg > 0 ? formatDecimal(s.peg) : "—"}
-                    </td>
-                    <td className={`hidden px-2 py-3 text-center tabular-nums font-bold md:table-cell md:px-3 ${debtRatioTextClass(s.debtToEquity)}`}>
-                      {s.debtToEquity != null && s.debtToEquity >= 0 ? String(Math.round(s.debtToEquity)) : "—"}
-                    </td>
-                    <td
-                      className={`min-w-0 px-1.5 py-2.5 text-center tabular-nums font-bold sm:px-3 sm:py-3 ${upsideTextClass(upside)}`}
-                      title={
-                        selectedAnalystTarget(s).value != null && s.lastPrice
-                          ? `Target ${formatCurrency(selectedAnalystTarget(s).value ?? 0)} vs last ${formatCurrency(s.lastPrice)}`
-                          : undefined
-                      }
-                    >
-                      <span className="block truncate">{formatUpsidePct(upside)}</span>
-                    </td>
-                    <td className={`hidden min-w-0 px-2 py-3 text-center tabular-nums font-bold sm:table-cell sm:px-3 ${scoreTextClass(s.score)}`}>
-                      <span className="block truncate text-center">{s.score != null ? formatScore(s.score) : "—"}</span>
-                    </td>
-                    <td className="min-w-0 px-1 py-2.5 text-center tabular-nums font-medium text-foreground sm:px-2 sm:py-3">
-                      <span className="block truncate">
-                        {s.dividendYield != null && s.dividendYield > 0
-                          ? `${dividendYieldPercent(s.dividendYield).toFixed(1)}%`
-                          : "—"}
-                      </span>
-                    </td>
-                    <td className="hidden px-2 py-3 text-center font-medium text-subtle sm:table-cell sm:px-3">
-                      {s.isShortlisted ? "Yes" : "No"}
-                    </td>
-                    <td className="min-w-0 px-1.5 py-2.5 text-center text-xs text-subtle sm:px-3 sm:py-3">
-                      {s.recommendation ? (
-                        <span
-                          className={`inline-flex max-w-full items-center justify-center truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide sm:px-2 sm:text-[11px] ${recommendationBadgeClass(s.recommendation.action)}`}
-                          title={s.recommendation.comments || s.recommendation.action}
-                        >
-                          {recommendationActionDisplay(s.recommendation.action)}
-                        </span>
-                      ) : (
-                        <span className="block truncate">—</span>
-                      )}
-                    </td>
-                    <td className="hidden px-2 py-3 text-center md:table-cell md:px-3">
-                      {s.quantity <= 0 ? (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setRemoveTarget(s.symbol);
-                          }}
-                          className="ui-hover-text text-xs text-error hover:underline"
-                        >
-                          Remove
-                        </button>
-                      ) : null}
-                    </td>
-                  </tr>
-                  {expanded ? (
-                    <tr className={stockRowSummarySurfaceClass}>
-                      <td colSpan={15} className={`border-t border-[#e2e8e0] p-0 dark:border-sky-300/15 ${stockRowSummarySurfaceClass}`}>
-                        <StockRowSummary
-                          stock={s}
-                          holdingMode="watchlist"
-                          onOpenDetails={() => setDetailSymbol(s.symbol)}
-                        />
-                      </td>
-                    </tr>
-                  ) : null}
-                  </Fragment>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+              {query ? (
+                <IconButton label="Clear" className="absolute right-0 top-0" onClick={() => setQuery("")}>
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </IconButton>
+              ) : null}
+            </span>
+          </div>
+
+          <div className="mb-1 mt-3 flex flex-wrap items-center gap-x-1 md:mt-5">
+            <PillSelect
+              label="Sort by"
+              value={sort}
+              onChange={(next) => {
+                setSort(next);
+                setSortDirection(SORTS[next].first);
+              }}
+              options={(Object.keys(SORTS) as SortKey[]).map((key) => [key, SORTS[key].label] as const)}
+              className="-ml-3.5 [&>select]:text-base [&>select]:font-semibold [&>select]:text-foreground"
+            />
+            <IconButton
+              label={sortDirection === "asc" ? "Sorted low to high. Reverse" : "Sorted high to low. Reverse"}
+              className="md:h-9 md:w-9"
+              onClick={() => setSortDirection((dir) => (dir === "asc" ? "desc" : "asc"))}
+            >
+              <ArrowDown className={cn("h-4 w-4 transition-transform duration-300 ease-out", sortDirection === "asc" && "rotate-180")} strokeWidth={1.75} />
+            </IconButton>
+            <p role="status" className="ml-1 text-sm text-subtle">
+              {hasActiveFilters ? `${rows.length} of ${total}` : `All ${total}`}
+            </p>
+            {hasActiveFilters ? (
+              <Button look="quiet" small className="px-3" onClick={() => showAll()}>
+                Show all
+              </Button>
+            ) : null}
+            <Segmented
+              label="Columns"
+              className="ml-auto max-md:hidden"
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "range", label: "Buy and target" },
+                { value: "numbers", label: "All numbers" },
+              ]}
+            />
+          </div>
+
+          {rows.length === 0 ? (
+            <div className="flex flex-col items-start gap-4 border-t border-border py-12">
+              <p className="text-[15px] text-subtle">
+                {query.trim()
+                  ? `Nothing here matches “${query.trim()}”.`
+                  : assetFilter !== "all" && !showActionable && shortlistFilter === "" && holdingsFilter === ""
+                    ? assetFilter === "etfs"
+                      ? "No ETFs on your watchlist."
+                      : "No companies on your watchlist."
+                    : "Nothing matches these filters."}
+              </p>
+              <Button onClick={() => showAll()}>Show all {total}</Button>
+            </div>
+          ) : (
+            <WatchlistTable
+              shortlist={{ shortlisted: shortlistedSymbols, autoShortlisted: autoShortlistedSymbols, limited: limitWatchlistSize }}
+              rows={rows}
+              view={view}
+              sort={sort}
+              direction={sortDirection}
+              expanded={expandedSymbols}
+              onSort={toggleSort}
+              onToggle={(symbol) =>
+                setExpandedSymbols((current) => {
+                  const next = new Set(current);
+                  if (!next.delete(symbol)) next.add(symbol);
+                  return next;
+                })
+              }
+              onOpen={setDetailSymbol}
+              onHeart={setHeartTarget}
+              onRemove={setRemoveTarget}
+            />
+          )}
+          {rows.length > 0 ? (
+            <div className="space-y-3 border-t border-border pt-4 text-sm text-subtle">
+              {sectorMixLine ? <p>Sectors in this list: {sectorMixLine.replaceAll(" · ", ", ")}</p> : null}
+              <ul aria-label="What the hearts mean" className="flex flex-wrap gap-x-6 gap-y-2">
+                {HEART_KEY.map(([appearance, meaning]) => (
+                  <li key={appearance} className="flex items-center gap-2">
+                    <ShortlistHeart held={false} appearance={appearance} className="h-4 w-4" />
+                    {meaning}
+                  </li>
+                ))}
+                <li className="flex items-center gap-2">
+                  <ShortlistHeart held appearance="outside" className="h-4 w-4" />
+                  Filled: you own it
+                </li>
+              </ul>
+            </div>
+          ) : null}
+        </section>
+      )}
+
+      <ConfirmModal
+        open={heartTarget != null}
+        onClose={() => setHeartTarget(null)}
+        onConfirm={() => {
+          if (heartTarget) applyHeart(heartTarget);
+        }}
+        title={heartCopy?.title ?? ""}
+        description={heartCopy?.message}
+        confirmLabel={heartCopy?.confirmLabel}
+      />
 
       <ConfirmModal
         open={removeTarget != null}
@@ -1046,90 +565,16 @@ export default function WatchlistPage() {
           removeStock(sym);
           void persistWatchlistRemoval(sym);
         }}
-        title="Remove symbol?"
-        description={
-          removeTarget ? (
-            <>
-              Stop tracking <span className="font-medium text-foreground">{removeTarget}</span>? Holdings and history for this symbol disappear from the web view until you add it
-              again.
-            </>
-          ) : null
-        }
+        title={removeTarget ? `Remove ${removeTarget}?` : ""}
+        description="You stop tracking it. Its holdings and history leave the web app until you add it again."
         confirmLabel="Remove"
         cancelLabel="Keep"
         variant="danger"
       />
 
-      <AppModal open={qualifiedPickerOpen} onClose={() => setQualifiedPickerOpen(false)} size="md" stagger={false}>
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="text-base font-semibold text-foreground">
-            {qualifiedPickerMode === "stocks" ? "Qualified stocks from Supabase" : "Suggested ETFs from Supabase"}
-          </h2>
-          <button
-            type="button"
-            onClick={() => setQualifiedPickerOpen(false)}
-            className="rounded-lg px-2 py-1 text-sm text-subtle hover:bg-muted/60 hover:text-foreground"
-          >
-            Close
-          </button>
-        </div>
-        <div className="overflow-y-auto px-4 py-3">
-          {loadingQualified ? (
-            <p className="text-sm text-subtle">
-              {qualifiedPickerMode === "stocks" ? "Loading qualified stocks…" : "Loading ETFs…"}
-            </p>
-          ) : null}
-          {!loadingQualified && qualifiedError ? (
-            <div className="space-y-2">
-              <p className="text-sm text-error">{qualifiedError}</p>
-              <button
-                type="button"
-                onClick={() => void loadQualifiedCandidates(qualifiedPickerMode)}
-                className="ui-hover-pop rounded-lg border border-border px-3 py-1.5 text-sm text-foreground"
-              >
-                Retry
-              </button>
-            </div>
-          ) : null}
-          {!loadingQualified && !qualifiedError && qualifiedCandidates.length === 0 ? (
-            <p className="text-sm text-subtle">
-              {qualifiedPickerMode === "stocks"
-                ? "No additional qualified stocks found right now."
-                : "No additional ETFs found right now."}
-            </p>
-          ) : null}
-          {!loadingQualified && !qualifiedError && qualifiedCandidates.length > 0 ? (
-            <div className="divide-y divide-border">
-              {qualifiedCandidates.map((candidate) => (
-                <div key={candidate.symbol} className="flex items-center justify-between gap-3 py-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground">{candidate.symbol}</p>
-                    <p className="text-xs text-subtle">
-                      {qualifiedPickerMode === "stocks"
-                        ? `${candidate.sector ? `${candidate.sector} · ` : ""}Upside ${formatPercent(candidate.upside, true)} · Analyst ${formatDecimal(candidate.analyst_average)} · Cap ${formatMarketCapCompact(candidate.market_cap)}`
-                        : `${candidate.company_name ?? "ETF"} · Upside ${formatPercent(candidate.upside, true)} · Cap ${formatMarketCapCompact(candidate.market_cap)}`}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void addQualifiedCandidate(candidate.symbol)}
-                    disabled={addingQualifiedSymbols[candidate.symbol] === true}
-                    className="ui-hover-pop rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-foreground disabled:opacity-60"
-                  >
-                    {addingQualifiedSymbols[candidate.symbol]
-                      ? "Adding…"
-                      : qualifiedPickerMode === "stocks"
-                        ? "Add Stock"
-                        : "Add ETF"}
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      </AppModal>
+      <CandidatePicker open={pickerOpen} mode={pickerMode} shortlistedSymbols={shortlistedSymbols} onClose={() => setPickerOpen(false)} />
 
       <StockDetailModal symbol={detailSymbol} onClose={() => setDetailSymbol(null)} />
-    </div>
+    </>
   );
 }

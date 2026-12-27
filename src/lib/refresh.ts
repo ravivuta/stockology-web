@@ -204,6 +204,7 @@ export async function runRefreshPipeline(
   const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
   try {
+    const mutationAtStart = usePortfolioStore.getState().lastLocalMutationAt;
     const settingsChanged = await syncCloudSettingsIfChanged();
     if (options?.includeSnapshot === true) {
       const supabase = createClient();
@@ -211,7 +212,7 @@ export async function runRefreshPipeline(
       const uid = data.user?.id;
       if (uid) {
         const dataUserId = await syncStocksPmAuthUser(supabase, uid);
-        if (localPortfolioMutationIsUnsaved(dataUserId, usePortfolioStore.getState().lastLocalMutationAt)) {
+        if (localPortfolioMutationIsUnsaved(dataUserId)) {
           await flushCurrentPortfolioSnapshotNow(true);
         }
       }
@@ -263,9 +264,12 @@ export async function runRefreshPipeline(
     if (options?.includeSnapshot === true && data.snapshot && !stateBeforeSnapshot.optimizing) {
       const unsavedLocalEdit =
         !!dataUserId &&
-        localPortfolioMutationIsUnsaved(dataUserId, stateBeforeSnapshot.lastLocalMutationAt);
+        localPortfolioMutationIsUnsaved(dataUserId);
+      // An edit made while prices were loading may already be saved, but this snapshot was read before it.
+      const editedSinceStart =
+        stateBeforeSnapshot.lastLocalMutationAt != null && stateBeforeSnapshot.lastLocalMutationAt !== mutationAtStart;
       // Snapshot is the book of record after the latest local edit has been saved.
-      const skipStaleSnapshot = unsavedLocalEdit;
+      const skipStaleSnapshot = unsavedLocalEdit || editedSinceStart;
 
       if (!skipStaleSnapshot) {
         const parsed = parseCloudSnapshotForStore(data.snapshot);
@@ -349,7 +353,6 @@ export async function runRefreshPipeline(
     } else if (!snapshotWritten || recalculateLimits || settingsChanged) {
       usePortfolioStore.getState().recalcMetrics({
         shouldRecalculateLimits: recalculateLimits,
-        recordMutation: false,
       });
     }
 

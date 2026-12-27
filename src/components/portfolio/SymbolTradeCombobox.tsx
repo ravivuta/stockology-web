@@ -1,209 +1,140 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useTickerClass } from "@/hooks/useShortlist";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { searchTickers, type TickerSearchRow } from "@/lib/search-tickers";
+import { formatNumberMax2 } from "@/lib/numberFormat";
+import { cn } from "@/lib/utils";
 import type { StockHolding } from "@/store/portfolioStore";
-import { fieldInputClass } from "@/lib/field-input";
 
-type Suggestion = TickerSearchRow & { fromPortfolio?: boolean; qty?: number };
+type Suggestion = TickerSearchRow & { note?: string };
 
+/** Pick a stock: your own first, then a market search, then the typed symbol as it is. */
 export function SymbolTradeCombobox({
   value,
   onChange,
+  onPick,
   portfolioStocks,
   id,
-  className = "",
+  className,
 }: {
   value: string;
   onChange: (v: string) => void;
+  onPick: (symbol: string) => void;
   portfolioStocks: StockHolding[];
   id?: string;
   className?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const ownId = useId();
+  const listId = `${id ?? ownId}-listbox`;
   const [loading, setLoading] = useState(false);
   const [remote, setRemote] = useState<TickerSearchRow[]>([]);
-  const [highlight, setHighlight] = useState(0);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const listId = `${id ?? "trade-symbol"}-listbox`;
+  const tickerClass = useTickerClass();
+  const [at, setAt] = useState(0);
+  const list = useRef<HTMLUListElement>(null);
+  const query = value.trim().toUpperCase();
 
-  const portfolioSuggestions = useMemo(() => {
-    const q = value.trim().toUpperCase();
-    if (!q) return [] as Suggestion[];
-    const seen = new Set<string>();
-    const out: Suggestion[] = [];
-    for (const s of portfolioStocks) {
-      if (!s.symbol.toUpperCase().includes(q) && !(s.name ?? "").toUpperCase().includes(q)) continue;
-      const sym = s.symbol.toUpperCase();
-      if (seen.has(sym)) continue;
-      seen.add(sym);
-      out.push({
-        symbol: sym,
-        company_name: s.name ?? null,
-        fromPortfolio: true,
-        qty: s.quantity,
-      });
-    }
-    out.sort((a, b) => {
-      const ap = a.symbol.startsWith(q) ? 0 : 1;
-      const bp = b.symbol.startsWith(q) ? 0 : 1;
-      if (ap !== bp) return ap - bp;
-      return a.symbol.localeCompare(b.symbol);
+  const own = useMemo(() => {
+    const row = (s: StockHolding): Suggestion => ({
+      symbol: s.symbol.toUpperCase(),
+      company_name: s.name ?? null,
+      note: s.quantity > 0 ? `${formatNumberMax2(s.quantity)} held` : "Watchlist",
     });
-    return out;
-  }, [portfolioStocks, value]);
-
-  const merged = useMemo(() => {
-    const seen = new Set(portfolioSuggestions.map((x) => x.symbol));
-    const rest = remote.filter((r) => !seen.has(r.symbol));
-    return [...portfolioSuggestions, ...rest] as Suggestion[];
-  }, [portfolioSuggestions, remote]);
-
-  const directFallback: Suggestion | null =
-    value.trim().length >= 1 && !loading && remote.length === 0 && portfolioSuggestions.length === 0
-      ? { symbol: value.trim().toUpperCase(), company_name: "Add directly by symbol" }
-      : null;
-
-  const displayList: Suggestion[] = directFallback ? [...merged, directFallback] : merged;
+    if (!query) {
+      return portfolioStocks
+        .filter((s) => s.quantity > 0)
+        .sort((a, b) => b.quantity * (b.lastPrice ?? 0) - a.quantity * (a.lastPrice ?? 0))
+        .map(row);
+    }
+    const seen = new Set<string>();
+    return portfolioStocks
+      .filter((s) => s.symbol.toUpperCase().includes(query) || (s.name ?? "").toUpperCase().includes(query))
+      .map(row)
+      .filter((s) => !seen.has(s.symbol) && seen.add(s.symbol))
+      .sort((a, b) => Number(b.symbol.startsWith(query)) - Number(a.symbol.startsWith(query)) || a.symbol.localeCompare(b.symbol));
+  }, [portfolioStocks, query]);
 
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const q = value.trim();
-    if (q.length < 1) {
-      setRemote([]);
+    setRemote([]);
+    if (!query || !hasSupabaseConfig()) {
       setLoading(false);
       return;
     }
-    if (!hasSupabaseConfig()) {
-      setRemote([]);
-      setLoading(false);
-      return;
-    }
-
+    let stale = false;
     setLoading(true);
-    debounceRef.current = setTimeout(async () => {
-      debounceRef.current = null;
-      try {
-        const supabase = createClient();
-        const rows = await searchTickers(supabase, q, 18);
-        setRemote(rows);
-      } catch {
-        setRemote([]);
-      } finally {
-        setLoading(false);
-      }
+    const timer = setTimeout(async () => {
+      const rows = await searchTickers(createClient(), query, 18).catch(() => []);
+      if (stale) return;
+      setRemote(rows);
+      setLoading(false);
     }, 1000);
-
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      stale = true;
+      clearTimeout(timer);
     };
-  }, [value]);
+  }, [query]);
+
+  const mine = new Set(own.map((s) => s.symbol));
+  const rows: Suggestion[] = [...own, ...remote.filter((r) => !mine.has(r.symbol))];
+  if (query && !loading && rows.length === 0) rows.push({ symbol: query, company_name: "Use this symbol" });
+  const current = Math.min(at, Math.max(0, rows.length - 1));
 
   useEffect(() => {
-    setHighlight((h) => (displayList.length === 0 ? 0 : Math.min(h, displayList.length - 1)));
-  }, [displayList.length]);
-
-  useEffect(() => {
-    function onDoc(e: MouseEvent) {
-      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
-
-  const pick = useCallback(
-    (sym: string) => {
-      onChange(sym);
-      setOpen(false);
-    },
-    [onChange]
-  );
-
-  const showList = open && (displayList.length > 0 || loading);
+    list.current?.querySelector("[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
+  }, [current]);
 
   return (
-    <div ref={containerRef} className={`relative ${className}`}>
+    <div className={className}>
       <input
         id={id}
         role="combobox"
-        aria-expanded={showList}
+        aria-expanded={rows.length > 0}
         aria-controls={listId}
         aria-autocomplete="list"
+        aria-activedescendant={rows.length ? `${listId}-${current}` : undefined}
         value={value}
+        autoFocus
         onChange={(e) => {
           onChange(e.target.value.toUpperCase());
-          setOpen(true);
+          setAt(0);
         }}
-        onFocus={() => setOpen(true)}
         onKeyDown={(e) => {
-          if (!showList && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-            setOpen(true);
-            return;
-          }
-          if (e.key === "Escape") {
-            setOpen(false);
-            return;
-          }
-          if (!showList || merged.length === 0) return;
-          if (e.key === "ArrowDown") {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            setHighlight((h) => (h + 1) % displayList.length);
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setHighlight((h) => (h - 1 + displayList.length) % displayList.length);
+            if (rows.length) setAt((current + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length);
           } else if (e.key === "Enter") {
             e.preventDefault();
-            const row = displayList[highlight];
-            if (row) pick(row.symbol);
+            if (rows[current]) onPick(rows[current].symbol);
           }
         }}
-        placeholder="Type ticker or name…"
+        placeholder="Symbol or company name"
         autoComplete="off"
+        autoCapitalize="characters"
         spellCheck={false}
-        className={`${fieldInputClass} min-w-[11rem] rounded-lg px-3 py-2 text-sm`}
+        className="field-input w-full"
       />
-      {showList ? (
-        <ul
-          id={listId}
-          role="listbox"
-          className="absolute z-50 mt-1 max-h-56 w-full min-w-[16rem] overflow-auto rounded-lg border border-border bg-elevated py-1 shadow-lg dark:border-white/[0.08]"
-        >
-          {loading && displayList.length === 0 ? (
-            <li className="px-3 py-2 text-xs text-subtle">Searching…</li>
-          ) : null}
-          {displayList.map((row, i) => (
-            <li key={row.symbol + (row.company_name === "Add directly by symbol" ? "__direct" : "")} role="presentation">
-              <button
-                type="button"
-                role="option"
-                aria-selected={i === highlight}
-                className={`flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm ${
-                  i === highlight ? "bg-muted/70 dark:bg-white/[0.08]" : "hover:bg-muted/50 dark:hover:bg-white/[0.04]"
-                }`}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(row.symbol)}
-                onMouseEnter={() => setHighlight(i)}
-              >
-                <span className="font-mono font-medium text-foreground">
-                  {row.symbol}
-                  {row.fromPortfolio ? (
-                    <span className="ml-2 font-sans text-[10px] font-normal uppercase tracking-wide text-subtle">
-                      {row.qty != null && row.qty > 0 ? `qty ${row.qty}` : "watchlist"}
-                    </span>
-                  ) : null}
-                </span>
-                {row.company_name ? (
-                  <span className={`line-clamp-2 text-xs ${
-                    row.company_name === "Add directly by symbol" ? "text-theme-primary" : "text-subtle"
-                  }`}>{row.company_name}</span>
-                ) : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <ul id={listId} ref={list} role="listbox" aria-label="Stocks" className="-mx-3 mt-3 h-[min(46dvh,360px)] overflow-y-auto">
+        {rows.map((row, i) => (
+          <li
+            key={row.symbol}
+            id={`${listId}-${i}`}
+            role="option"
+            aria-selected={i === current}
+            onPointerMove={() => setAt(i)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onPick(row.symbol)}
+            className={cn("flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-[15px]", i === current && "bg-muted")}
+          >
+            <span className="w-16 shrink-0">
+              <span className={tickerClass(row.symbol)}>{row.symbol}</span>
+            </span>
+            <span className="min-w-0 flex-1 truncate text-subtle">{row.company_name}</span>
+            {row.note ? <span className="shrink-0 text-sm text-subtle">{row.note}</span> : null}
+          </li>
+        ))}
+        {loading ? <li className="px-3 py-3 text-sm text-subtle">Searching the market…</li> : null}
+      </ul>
     </div>
   );
 }

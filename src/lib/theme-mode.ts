@@ -27,7 +27,7 @@ export function resolveAppearanceTheme(mode: AppearanceMode): ResolvedAppearance
 }
 
 export function readStoredAppearanceMode(): AppearanceMode {
-  if (typeof window === "undefined") return "auto";
+  if (typeof window === "undefined") return "dark";
 
   try {
     const stored = localStorage.getItem(THEME_MODE_STORAGE);
@@ -40,7 +40,7 @@ export function readStoredAppearanceMode(): AppearanceMode {
     /* storage blocked */
   }
 
-  return "auto";
+  return "dark";
 }
 
 export function writeAppearanceMode(mode: AppearanceMode) {

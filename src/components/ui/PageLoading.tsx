@@ -1,43 +1,24 @@
 "use client";
 
-import { UiSkeleton } from "@/components/route-loading/SkeletonPrimitives";
+import { motion, useReducedMotion } from "framer-motion";
 
-type PageLoadingProps = {
-  message?: string;
-  compact?: boolean;
-};
-
-/**
- * Immediate layout + shimmer while gated routes resolve (onboarding, subscription checks).
- */
-export function PageLoading({ message = "Loading…", compact = false }: PageLoadingProps) {
+/** Shown while the app checks the account. The logo's two lines draw themselves. */
+export function PageLoading({ message = "Loading…", compact = false }: { message?: string; compact?: boolean }) {
+  const reduce = useReducedMotion();
+  const draw = (delay: number) =>
+    reduce ? {} : { initial: { pathLength: 0 }, animate: { pathLength: 1 }, transition: { duration: 0.8, delay, repeat: Infinity, repeatDelay: 0.9, ease: [0.45, 0, 0.15, 1] as const } };
   return (
     <div
-      className={
-        compact
-          ? "flex min-h-[40vh] flex-col items-center justify-center gap-6 px-4 py-12"
-          : "flex min-h-[min(70dvh,32rem)] flex-col items-center justify-center gap-8 px-4 py-16"
-      }
+      className={`flex flex-col items-center justify-center gap-5 px-4 ${compact ? "min-h-dvh" : "min-h-[60dvh]"}`}
       role="status"
       aria-live="polite"
       aria-busy="true"
     >
-      <div className="flex w-full max-w-sm flex-col items-center gap-5">
-        <div className="flex items-center gap-3">
-          <UiSkeleton className="h-11 w-11 shrink-0 rounded-xl" />
-          <div className="min-w-0 flex-1 space-y-2">
-            <UiSkeleton className="h-3 w-24 rounded-md" />
-            <UiSkeleton className="h-4 w-32 rounded-md" />
-          </div>
-        </div>
-        <UiSkeleton className="h-28 w-full rounded-2xl" />
-        <div className="flex w-full justify-center gap-2">
-          <UiSkeleton className="h-2 w-2 rounded-full" />
-          <UiSkeleton className="h-2 w-2 rounded-full" />
-          <UiSkeleton className="h-2 w-2 rounded-full" />
-        </div>
-      </div>
-      <p className="max-w-xs text-center text-sm font-medium tracking-tight text-subtle">{message}</p>
+      <svg width="44" height="44" viewBox="48 47 160 160" fill="none" strokeWidth="17" aria-hidden="true">
+        <motion.path d="M59 148 109 97l30 32 58-67" stroke="var(--chart-you)" {...draw(0)} />
+        <motion.path d="M59 193l50-51 30 32 58-67" stroke="var(--chart-market)" {...draw(0.15)} />
+      </svg>
+      <p className="text-[15px] text-subtle">{message}</p>
     </div>
   );
 }

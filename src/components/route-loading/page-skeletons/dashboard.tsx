@@ -2,104 +2,52 @@
 
 import { routeBusy, Sk } from "@/components/route-loading/page-skeletons/_common";
 
-/**
- * Mirrors `app/(app)/dashboard/page.tsx`: header actions, portfolio summary (donut + stats),
- * recommended actions, holdings gainers/losers grid.
- */
+/** Same blocks as Today: total and chart, next moves beside it, then holdings. */
 export function DashboardPageSkeleton() {
   return (
-    <div className="w-full space-y-5 px-1 py-2" {...routeBusy}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Sk className="h-8 w-36 rounded-lg" />
-        <div className="flex flex-wrap gap-2">
-          <Sk className="h-10 w-[9.5rem] rounded-full" />
-          <Sk className="h-10 w-24 rounded-lg border border-border/60 dark:border-white/[0.08]" />
+    <div className="space-y-14" {...routeBusy}>
+      <div className="grid gap-x-14 gap-y-12 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div>
+          <div className="flex h-9 items-center">
+            <Sk className="h-4 w-20 rounded" />
+          </div>
+          <Sk className="h-[46px] w-56 rounded-lg sm:h-[53px]" />
+          <Sk className="mt-2 h-[22px] w-64 max-w-full rounded" />
+          <div className="mb-5 mt-6 flex flex-wrap justify-between gap-x-4 gap-y-1">
+            <Sk className="h-9 w-56 rounded-full" />
+            <Sk className="h-9 w-44 rounded-full" />
+          </div>
+          <Sk className="h-[clamp(250px,34vh,330px)] w-full rounded-lg" />
+          <div className="mt-8 flex h-11 items-center">
+            <Sk className="h-4 w-52 rounded" />
+          </div>
+        </div>
+        <div>
+          <div className="mb-3 flex h-11 items-center">
+            <Sk className="h-4 w-24 rounded" />
+          </div>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex h-[92px] justify-between gap-6 border-b border-border-subtle py-3.5 last:border-0">
+              <div className="flex-1 space-y-2">
+                <Sk className="h-4 w-32 rounded" />
+                <Sk className="h-3.5 w-full rounded" />
+              </div>
+              <Sk className="h-4 w-16 rounded" />
+            </div>
+          ))}
         </div>
       </div>
-
-      <section className="dashboard-panel p-5 text-foreground sm:p-6">
-        <div className="flex w-full gap-1 rounded-full border border-border bg-elevated/80 p-1 dark:border-white/15 dark:bg-white/[0.07]">
-            <Sk className="h-9 flex-1 rounded-full" />
-            <Sk className="h-9 flex-1 rounded-full" />
-          </div>
-        <div className="mt-5 grid items-center gap-8 lg:grid-cols-[auto_minmax(12rem,1fr)_minmax(18rem,1.35fr)] lg:gap-10">
-          <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-6 lg:contents">
-            <Sk className="h-[140px] w-[140px] shrink-0 rounded-full sm:h-[152px] sm:w-[152px]" />
-            <div className="min-w-0 w-full space-y-2">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="flex items-center gap-2.5">
-                  <Sk className="h-2.5 w-2.5 shrink-0 rounded-sm" />
-                  <Sk className="h-3.5 flex-1 rounded-md" />
-                  <Sk className="h-3.5 w-9 shrink-0 rounded-md" />
-                </div>
-              ))}
-            </div>
-          </div>
-          <dl className="grid w-full grid-cols-1 gap-0">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className={`flex items-baseline justify-between gap-4 py-2.5 ${i < 2 ? "border-b border-border/90 dark:border-foreground/10" : ""}`}
-              >
-                <Sk className="h-3.5 w-20 rounded-md" />
-                <Sk className="h-3.5 w-28 rounded-md" />
-              </div>
-            ))}
-          </dl>
+      <div>
+        <div className="mb-3 flex h-9 items-center">
+          <Sk className="h-4 w-24 rounded" />
         </div>
-        <Sk className="mt-4 h-3 w-full max-w-md rounded-md" />
-      </section>
-
-      <section className="dashboard-panel p-5 sm:p-6">
-        <Sk className="h-4 w-48 rounded-md" />
-        <Sk className="mt-2 h-3 w-full max-w-lg rounded-md" />
-        <ul className="mt-4 grid gap-2 lg:grid-cols-2">
-          {[0, 1, 2].map((i) => (
-            <li key={i} className="flex items-start gap-3 rounded-xl border border-border bg-background/60 px-3 py-2.5 dark:bg-white/5">
-              <Sk className="h-6 w-11 shrink-0 rounded-md" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <Sk className="h-3.5 w-16 rounded-md" />
-                <Sk className="h-3 w-full rounded-md" />
-                <Sk className="h-3 w-4/5 rounded-md" />
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="dashboard-panel p-5 sm:p-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <Sk className="h-4 w-40 rounded-md" />
-          <div className="flex items-center gap-2 rounded-lg border border-transparent px-2 py-1">
-            <Sk className="h-3 w-10 rounded" />
-            <Sk className="h-4 w-4 rounded" />
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="flex h-14 items-center justify-between gap-6 border-b border-border-subtle">
+            <Sk className="h-4 w-40 rounded" />
+            <Sk className="h-4 w-24 rounded" />
           </div>
-        </div>
-        <div className="grid gap-8 sm:grid-cols-2">
-          <div className="flex min-h-[140px] flex-col">
-            <div className="mb-3 flex flex-wrap items-baseline gap-2">
-              <Sk className="h-4 w-24 rounded-md" />
-              <Sk className="h-3 w-32 rounded-md" />
-            </div>
-            <div className="flex flex-1 flex-wrap content-start gap-2">
-              {[0, 1, 2, 3].map((i) => (
-                <Sk key={i} className="h-[4.25rem] min-w-[7.5rem] flex-1 rounded-xl" />
-              ))}
-            </div>
-          </div>
-          <div className="flex min-h-[140px] flex-col">
-            <div className="mb-3 flex flex-wrap items-baseline gap-2">
-              <Sk className="h-4 w-20 rounded-md" />
-              <Sk className="h-3 w-32 rounded-md" />
-            </div>
-            <div className="flex flex-1 flex-wrap content-start gap-2">
-              {[0, 1, 2, 3].map((i) => (
-                <Sk key={i} className="h-[4.25rem] min-w-[7.5rem] flex-1 rounded-xl" />
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+        ))}
+      </div>
     </div>
   );
 }

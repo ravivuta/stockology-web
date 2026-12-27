@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { normalizeAppPathname } from "@/lib/base-path";
 import { AppShellContentSkeleton } from "@/components/route-loading/page-skeletons/app-generic";
 import { CsvHelpPageSkeleton } from "@/components/route-loading/page-skeletons/csv-help";
 import { DashboardPageSkeleton } from "@/components/route-loading/page-skeletons/dashboard";
@@ -23,7 +24,7 @@ import { WatchlistPageSkeleton } from "@/components/route-loading/page-skeletons
  * “dashboard”) while chunks load.
  */
 export function AppPathLoadingSkeleton() {
-  const pathname = usePathname() ?? "";
+  const pathname = normalizeAppPathname(usePathname() ?? "");
 
   if (pathname.startsWith("/stock/")) {
     return <StockDetailPageSkeleton />;

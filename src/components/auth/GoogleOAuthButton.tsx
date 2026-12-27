@@ -15,11 +15,12 @@ export function GoogleOAuthButton({
     <button
       type="button"
       disabled={loading || disabled}
+      aria-busy={loading}
       onClick={onClick}
-      className="no-ui-hover flex w-full items-center justify-center gap-3 rounded-xl border border-zinc-200/95 bg-white px-4 py-3.5 text-sm font-semibold text-zinc-800 shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-[transform,box-shadow,background-color] duration-200 hover:bg-zinc-50 hover:shadow-md active:scale-[0.99] disabled:pointer-events-none disabled:opacity-55"
+      className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-full bg-foreground px-6 text-base font-semibold text-background hover:bg-foreground/90 disabled:pointer-events-none disabled:opacity-55"
     >
       <GoogleGMark className="h-5 w-5 shrink-0" />
-      <span>{loading ? "Redirecting…" : label}</span>
+      {loading ? "Opening Google…" : label}
     </button>
   );
 }

@@ -2,8 +2,7 @@
 
 import { useId } from "react";
 import { AppModal, ModalSection } from "@/components/ui/AppModal";
-import { APP_CTA_FILL } from "@/lib/appCtaClasses";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/kit";
 
 export type ConfirmModalProps = {
   open: boolean;
@@ -34,35 +33,26 @@ export function ConfirmModal({
 
   return (
     <AppModal open={open} onClose={onClose} size="sm" titleId={titleId} describedById={descId}>
-      <ModalSection className="flex flex-col gap-3 px-5 pb-2 pt-5">
-        <h2 id={titleId} className="text-lg font-semibold tracking-tight text-foreground">
+      <ModalSection className="flex flex-col gap-3 px-6 pb-2 pt-6">
+        <h2 id={titleId} className="text-lg font-semibold tracking-[-0.01em] text-foreground">
           {title}
         </h2>
-        <div id={descId} className="text-sm leading-relaxed text-subtle">
+        <div id={descId} className="text-[15px] text-subtle">
           {description}
         </div>
       </ModalSection>
-      <ModalSection className="mt-2 flex flex-wrap justify-end gap-2 border-t border-border px-4 py-4 dark:border-foreground/10">
-        <button type="button" onClick={onClose} className="ui-hover-pop rounded-lg border border-border px-4 py-2 text-sm text-foreground">
-          {cancelLabel}
-        </button>
-        <button
-          type="button"
+      <ModalSection className="flex flex-wrap justify-end gap-2 px-6 pb-6 pt-4">
+        <Button onClick={onClose}>{cancelLabel}</Button>
+        <Button
+          look={variant === "danger" ? "danger" : "primary"}
           disabled={confirmDisabled}
           onClick={() => {
-            if (confirmDisabled) return;
             onConfirm();
             onClose();
           }}
-          className={cn(
-            "rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50",
-            variant === "danger"
-              ? "ui-hover-pop border border-error/40 bg-error-bg text-error dark:border-error/35"
-              : cn("ui-hover-spotlight", APP_CTA_FILL)
-          )}
         >
           {confirmLabel}
-        </button>
+        </Button>
       </ModalSection>
     </AppModal>
   );

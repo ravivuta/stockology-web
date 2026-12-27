@@ -41,7 +41,8 @@ export function formatCurrencyTruncated(value: number | null | undefined, decima
 
 export function formatWholeCurrency(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  return WHOLE.format(Math.trunc(value));
+  const whole = Math.trunc(value);
+  return `${whole < 0 ? "−" : ""}$${WHOLE.format(Math.abs(whole))}`;
 }
 
 export function formatSignedCurrency(value: number | null | undefined): string {

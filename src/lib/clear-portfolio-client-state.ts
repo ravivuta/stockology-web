@@ -120,8 +120,8 @@ export function clearPortfolioClientState(): void {
   clearPortfolioSessionStorageFlags();
 }
 
-/** Empty the on-device book after the cloud account row is gone. Does not keep a watchlist draft. */
-export function wipePortfolioAfterAccountDeletion(): void {
+/** Empty the on-device book, watchlist included, without counting it as an edit to save. */
+export function emptyPortfolioStore(): void {
   usePortfolioStore.setState({
     cashBalance: 0,
     portfolioSize: 0,
@@ -133,6 +133,11 @@ export function wipePortfolioAfterAccountDeletion(): void {
     lastRefreshAt: null,
     lastLocalMutationAt: null,
   });
+}
+
+/** Empty the on-device book after the cloud account row is gone. Does not keep a watchlist draft. */
+export function wipePortfolioAfterAccountDeletion(): void {
+  emptyPortfolioStore();
   if (typeof window === "undefined") return;
   try {
     const toRemove: string[] = [];
@@ -141,6 +146,8 @@ export function wipePortfolioAfterAccountDeletion(): void {
       if (!key) continue;
       if (
         key === "stocks-pm-portfolio" ||
+        key === ACTIVE_DATA_USER_KEY ||
+        key === ACTIVE_AUTH_USER_KEY ||
         key.startsWith("stocks-pm-portfolio-draft:") ||
         key.startsWith("stocks-pm-pending-portfolio-snapshots") ||
         key.startsWith("stocks-pm-saved-local-mutation")

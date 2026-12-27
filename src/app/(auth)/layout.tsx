@@ -1,26 +1,22 @@
+import { AuthBrandMark } from "@/components/auth/AuthBrandMark";
+import { PriceLandscape } from "@/components/landing/PriceLandscape";
+
+/** `dark` is set here too, so a saved light theme never flashes before the forced one applies. */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden px-4 py-12 text-foreground sm:py-16">
-      <div className="pointer-events-none absolute inset-0 bg-[#070b12]" aria-hidden />
-      <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_85%_55%_at_50%_-8%,rgba(34,197,94,0.12),transparent_58%)]"
-        aria-hidden
-      />
-      <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_50%_40%_at_100%_100%,rgba(6,182,212,0.07),transparent)]"
-        aria-hidden
-      />
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.35]"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)",
-          backgroundSize: "56px 56px",
-          maskImage: "radial-gradient(ellipse 75% 65% at 50% 40%, black, transparent)",
-        }}
-        aria-hidden
-      />
-      <div className="app-interactive-ui relative z-10 w-full max-w-[420px]">{children}</div>
+    <div className="dark app-interactive-ui relative min-h-dvh overflow-hidden bg-background text-foreground [color-scheme:dark]">
+      <div className="mx-auto flex min-h-dvh max-w-[1240px] flex-col px-5 sm:px-8">
+        <header className="relative z-10 flex h-[72px] shrink-0 items-center">
+          <AuthBrandMark />
+        </header>
+        <main className="relative z-10 flex w-full max-w-[400px] flex-col justify-center pb-10 pt-8 sm:pt-16 lg:flex-1 lg:pb-[104px] lg:pt-8">
+          {children}
+        </main>
+        {/* The landing page's scene: beside the form on wide screens, under it on narrow ones. */}
+        <div className="relative -mx-5 min-h-44 flex-1 overflow-hidden [mask-image:linear-gradient(180deg,transparent,#000_45%)] sm:-mx-8 lg:absolute lg:inset-y-0 lg:left-[36%] lg:right-0 lg:mx-0 lg:[mask-image:linear-gradient(90deg,transparent,#000_52%)]">
+          <PriceLandscape className="absolute inset-x-0 -top-20 block h-[460px] w-full lg:top-0 lg:h-full" horizon={0.4} />
+        </div>
+      </div>
     </div>
   );
 }

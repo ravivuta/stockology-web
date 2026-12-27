@@ -35,7 +35,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isLegacyAppPath(pathname)) {
-    return NextResponse.redirect(new URL(withAppBasePath(pathname), request.url));
+    return NextResponse.redirect(new URL(`${withAppBasePath(pathname)}${request.nextUrl.search}`, request.url));
   }
 
   const rewrittenPathname =

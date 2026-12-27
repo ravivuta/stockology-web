@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Button, Change, Stat } from "@/components/ui/kit";
 import { useSupabaseStockHistory } from "@/hooks/useSupabaseStockHistory";
 import { formatNewsRelativeDate, parseNewsPublishedAt, sentimentDotClass, type NewsSourceRow } from "@/lib/news-feed";
 import { formatCurrency, formatNumberMax2, formatSignedCurrency } from "@/lib/numberFormat";
@@ -30,16 +31,6 @@ type StockNewsItem = {
   publishedAt: Date;
 };
 
-const SUMMARY_SURFACE = "stock-row-summary-surface";
-
-const SUMMARY_PANE =
-  `${SUMMARY_SURFACE} rounded-xl border border-[#e2e8e0] dark:border-sky-300/20`;
-
-const SUMMARY_CHART_PLOT =
-  `relative overflow-hidden rounded-xl border border-[#e2e8e0] ${SUMMARY_SURFACE} dark:border-sky-300/20`;
-
-export const stockRowSummarySurfaceClass = SUMMARY_SURFACE;
-
 function normalizeNewsItems(raw: unknown): StockNewsItem[] {
   if (!Array.isArray(raw)) return [];
   const items = raw
@@ -66,25 +57,21 @@ function normalizeNewsItems(raw: unknown): StockNewsItem[] {
   return items.slice(0, 5);
 }
 
-function SummaryItem({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-[10px] font-semibold uppercase tracking-wide text-subtle">{label}</dt>
-      <dd className="truncate text-xs font-medium text-foreground sm:text-sm">{value}</dd>
-    </div>
-  );
-}
+const HEADING = "mb-3 text-[15px] font-semibold";
 
 export function StockRowSummary({
   stock,
   holding,
   holdingMode = "watchlist",
   onOpenDetails,
+  action,
 }: {
   stock: StockHolding;
   holding?: StockRowHoldingSummary | null;
   holdingMode?: "watchlist" | "portfolio";
   onOpenDetails: () => void;
+  /** Extra control beside "Open details". */
+  action?: ReactNode;
 }) {
   const lotsBySymbol = usePortfolioStore((s) => s.lotsBySymbol);
   const traderModeEnabled = usePortfolioStore((s) => s.traderModeEnabled);
@@ -151,13 +138,10 @@ export function StockRowSummary({
   }, [stock.symbol]);
 
   return (
-    <div
-      className={`space-y-3 px-3 py-3 text-left sm:px-4 ${SUMMARY_SURFACE}`}
-      onClick={(event) => event.stopPropagation()}
-    >
-      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(16rem,0.85fr)]">
-        <section className={`min-w-0 p-2 ${SUMMARY_PANE}`}>
-          <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">Price chart</h3>
+    <div className="pb-8 pt-5 text-left md:pl-11" onClick={(event) => event.stopPropagation()}>
+      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <section className="min-w-0">
+          <h4 className={HEADING}>Price</h4>
           <StockHistoricalChart
             symbol={stock.symbol}
             smaPeriod={stock.shortSMA}
@@ -168,107 +152,83 @@ export function StockRowSummary({
             loading={histLoading}
             error={histError}
             compact
-            plotShellClass={SUMMARY_CHART_PLOT}
           />
-          <div className="mt-4 border-t border-[#e2e8e0] px-1 pt-3 dark:border-sky-300/15">
-            <div className="mb-1.5 flex items-center gap-2">
-              <h3 className="text-sm font-semibold tracking-wide text-foreground">Recommendation</h3>
-              {rec ? (
-                <span className={`text-sm font-bold uppercase tracking-wide ${recommendationTextClass(rec.action)}`}>
-                  {recommendationActionDisplay(rec.action)}
-                </span>
-              ) : null}
-            </div>
-            <p className={`text-sm font-medium leading-snug sm:text-base ${recommendationTextClass(rec?.action)}`}>
-              {recComment}
-            </p>
-          </div>
         </section>
 
-        <div className="min-w-0 space-y-3">
-          <section className={`p-3 ${SUMMARY_PANE}`}>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-subtle">Holding information</h3>
+        <div className="min-w-0 space-y-7">
+          <section>
+            <h4 className="mb-1 text-[15px] font-semibold">
+              Next step
+              {rec ? (
+                <span className={`ml-2 ${recommendationTextClass(rec.action)}`}>
+                  {recommendationActionDisplay(rec.action).toLowerCase().replace(/^./, (c) => c.toUpperCase())}
+                </span>
+              ) : null}
+            </h4>
+            <p className="max-w-[62ch] text-sm text-subtle">{recComment}</p>
+          </section>
+
+          <section>
+            <h4 className={HEADING}>What you own</h4>
             {position ? (
-              <div className="space-y-2">
-                <dl className="grid grid-cols-3 gap-x-3">
-                  <SummaryItem label="Qty" value={formatNumberMax2(position.quantity)} />
-                  <SummaryItem label="Value" value={formatCurrency(position.value)} />
-                  <SummaryItem
-                    label="Gain"
-                    value={
-                      gain == null
-                        ? "—"
-                        : holdingMode === "watchlist"
-                          ? `${formatSignedCurrency(gain)}${
-                              gainPct == null ? "" : ` (${gainPct >= 0 ? "+" : ""}${Math.round(gainPct)}%)`
-                            }`
-                          : formatSignedCurrency(gain)
-                    }
-                  />
-                </dl>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
+                <Stat label="Shares">{formatNumberMax2(position.quantity)}</Stat>
+                <Stat label="Value">{formatCurrency(position.value)}</Stat>
+                <Stat label="Gain">
+                  <Change value={gain}>
+                    {gain == null ? "—" : formatSignedCurrency(gain)}
+                    {holdingMode === "watchlist" && gainPct != null ? ` (${gainPct >= 0 ? "+" : "−"}${Math.abs(Math.round(gainPct))}%)` : ""}
+                  </Change>
+                </Stat>
                 {holdingMode === "watchlist" ? (
-                  <dl className="grid grid-cols-2 gap-x-3">
-                    <SummaryItem label="Average cost" value={formatCurrency(position.averageCost)} />
-                    <SummaryItem label="Cost basis" value={formatCurrency(position.costBasis)} />
-                  </dl>
+                  <>
+                    <Stat label="Average cost">{formatCurrency(position.averageCost)}</Stat>
+                    <Stat label="Total cost">{formatCurrency(position.costBasis)}</Stat>
+                  </>
                 ) : null}
-              </div>
+              </dl>
             ) : (
-              <p className="text-xs text-subtle sm:text-sm">Not held.</p>
+              <p className="text-sm text-subtle">You don’t own any.</p>
             )}
           </section>
 
-          <section className={`p-3 ${SUMMARY_PANE}`}>
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-subtle">News</h3>
-              {newsLoading ? <span className="text-[10px] text-subtle">Loading…</span> : null}
-            </div>
+          <section aria-busy={newsLoading}>
+            <h4 className={HEADING}>News</h4>
             {newsItems.length > 0 ? (
-              <div className="space-y-2">
+              <ul className="space-y-3">
                 {newsItems.map((item) => (
-                  <div key={item.id} className="border-b border-[#e2e8e0] pb-2 last:border-b-0 last:pb-0 dark:border-sky-300/15">
+                  <li key={item.id}>
                     {item.url ? (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="line-clamp-2 text-xs font-medium text-foreground hover:text-primary"
-                      >
+                      <a href={item.url} target="_blank" rel="noopener noreferrer" className="line-clamp-2 text-sm hover:text-primary">
                         {item.title}
                       </a>
                     ) : (
-                      <p className="line-clamp-2 text-xs font-medium text-foreground">{item.title}</p>
+                      <p className="line-clamp-2 text-sm">{item.title}</p>
                     )}
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-subtle">
+                    <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-subtle">
                       <span>{item.source}</span>
                       {item.publishedAtRaw ? <span>{formatNewsRelativeDate(item.publishedAt)}</span> : null}
                       {showAiScore && item.sentiment ? (
-                        <span className="inline-flex items-center gap-1">
-                          <span className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(item.sentiment)}`} />
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className={`h-1.5 w-1.5 rounded-full ${sentimentDotClass(item.sentiment)}`} aria-hidden="true" />
                           {item.sentiment}
                         </span>
                       ) : null}
-                    </div>
-                  </div>
+                    </p>
+                  </li>
                 ))}
-              </div>
-            ) : newsLoading ? null : (
-              <p className="text-xs text-subtle">No news yet. Stories appear after the next refresh.</p>
+              </ul>
+            ) : (
+              <p className="text-sm text-subtle">{newsLoading ? "Loading…" : "No news yet. Stories appear after the next refresh."}</p>
             )}
           </section>
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={(event) => {
-          event.stopPropagation();
-          onOpenDetails();
-        }}
-        className="ui-hover-text text-xs font-semibold text-primary underline-offset-2 hover:underline"
-      >
-        Open details
-      </button>
+      <div className="mt-6 flex flex-wrap gap-2">
+        <Button onClick={onOpenDetails}>Open details</Button>
+        {action}
+      </div>
     </div>
   );
 }

@@ -1,23 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { usePortfolioStore } from "@/store/portfolioStore";
-import { cashByAccount, knownCashAccounts, preferredAccountLabel, CASH_SYMBOL } from "@/lib/cash-accounts";
+import { cashByAccount, displayAccount, knownCashAccounts, preferredAccountLabel, CASH_SYMBOL } from "@/lib/cash-accounts";
 import { loadSavedProfiles } from "@/lib/account-profiles";
+import { formatCurrency } from "@/lib/numberFormat";
 import { fixedIncomeAmountForAccount } from "@/lib/fixed-income-accounts";
-import { snapshotSaveBlockReason } from "@/lib/portfolio-cloud-sync";
 import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
-import { formatWholeCurrency } from "@/lib/numberFormat";
-import { appCtaButton } from "@/lib/appCtaClasses";
-import { fieldInputClass } from "@/lib/field-input";
+import { AccountAmountsEditor } from "@/components/dashboard/AccountAmountsEditor";
 
-export function FixedIncomeAccountsEditor({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+export function FixedIncomeAccountsEditor({ open, onClose }: { open: boolean; onClose: () => void }) {
   const stocks = usePortfolioStore((s) => s.stocks);
   const lotsBySymbol = usePortfolioStore((s) => s.lotsBySymbol);
   const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
@@ -39,120 +31,29 @@ export function FixedIncomeAccountsEditor({
     return [...names.values()].sort((a, b) => a.localeCompare(b));
   }, [lotsBySymbol, stocks, fixedIncomeByAccount]);
 
-  const [drafts, setDrafts] = useState<Record<string, string> | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const values = drafts ?? Object.fromEntries(
-    accounts.map((account) => {
-      const amount = fixedIncomeAmountForAccount(fixedIncomeByAccount, account);
-      return [account, amount > 0.005 ? String(Math.trunc(amount)) : ""];
-    })
-  );
-
-  const total = accounts.reduce((sum, account) => {
-    const n = parseFloat(String(values[account] ?? "0").replace(/,/g, "").replace(/\$/g, ""));
-    return sum + (Number.isFinite(n) && n > 0 ? n : 0);
-  }, 0);
-
-  if (!open) return null;
-
-  function parseAmount(raw: string): number {
-    const n = parseFloat(raw.replace(/,/g, "").replace(/\$/g, "").trim());
-    return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
-  }
-
-  function snapshotFailureText(reason: string | null): string | null {
-    if (reason === "prices-not-loaded") return "quotes are not loaded yet";
-    if (reason === "empty") return "the portfolio looked empty";
-    if (reason === "negative-total") return "the portfolio total was negative";
-    if (reason === "negative-cash") return "cash was too far below zero";
-    if (reason === "negative-limits") return "a holding limit was invalid";
-    return reason;
-  }
-
-  async function save() {
-    const amounts: Record<string, number> = {};
-    for (const account of accounts) {
-      amounts[account] = parseAmount(values[account] ?? "0");
-    }
-    setSaving(true);
-    setSaveError(null);
-    applyFixedIncomeLotsEdit(amounts);
-    recalc({ shouldRecalculateLimits: false, recordMutation: false });
-    const saved = await flushCurrentPortfolioSnapshotNow(true);
-    if (saved.error || saved.skipped) {
-      const state = usePortfolioStore.getState();
-      const reason =
-        saved.error?.message ??
-        snapshotSaveBlockReason({
-          cashBalance: state.cashBalance,
-          fixedIncomeByAccount: state.fixedIncomeByAccount,
-          stocks: state.stocks,
-          lotsBySymbol: state.lotsBySymbol,
-        });
-      const detail = snapshotFailureText(reason)?.replace(/\.$/, "");
-      setSaving(false);
-      setSaveError(
-        detail
-          ? `Fixed income is updated on this device, but the snapshot was not saved: ${detail}.`
-          : "Fixed income is updated on this device, but the snapshot was not saved."
-      );
-      return;
-    }
-    setSaving(false);
-    setDrafts(null);
-    onClose();
-  }
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="fixed-income-editor-title">
-      <div className="w-full max-w-md rounded-xl border border-border bg-elevated p-5 shadow-xl">
-        <h2 id="fixed-income-editor-title" className="text-base font-semibold text-foreground">Edit fixed income</h2>
-        <p className="mt-1 text-[11px] leading-relaxed text-subtle">
-          Edit fixed-income balances by account (bonds, T-bills, CDs).
-        </p>
-        <div className="mt-4 space-y-3">
-          {accounts.map((account) => (
-            <label key={account} className="flex items-center gap-3 text-sm">
-              <span className="min-w-0 flex-1 truncate text-foreground">{account}</span>
-              <input
-                value={values[account] ?? ""}
-                placeholder="0"
-                onFocus={() => {
-                  if (parseAmount(values[account] ?? "") === 0) {
-                    setDrafts({ ...values, [account]: "" });
-                  }
-                }}
-                onChange={(e) => setDrafts({ ...values, [account]: e.target.value })}
-                inputMode="decimal"
-                className={`${fieldInputClass} w-32 rounded-lg px-2.5 py-1.5 text-right text-sm tabular-nums`}
-                aria-label={`${account} fixed income`}
-              />
-            </label>
-          ))}
-        </div>
-        <div className="mt-4 flex items-center justify-between border-t border-border/80 pt-3 text-sm">
-          <span className="font-semibold text-foreground">Total</span>
-          <span className="tabular-nums font-semibold text-[color:#0f9aa7]">{formatWholeCurrency(total)}</span>
-        </div>
-        {saveError ? <p className="mt-3 text-sm text-error">{saveError}</p> : null}
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setDrafts(null);
-              setSaveError(null);
-              onClose();
-            }}
-            className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-subtle hover:text-foreground"
-          >
-            Cancel
-          </button>
-          <button type="button" onClick={() => void save()} disabled={saving} className={appCtaButton("px-3 py-1.5 text-sm")}>
-            {saving ? "Saving..." : "Save"}
-          </button>
-        </div>
-      </div>
-    </div>
+    <AccountAmountsEditor
+      open={open}
+      onClose={onClose}
+      title="Edit bonds and CDs"
+      note="Bonds, T-bills and CDs held in each account. A change here comes out of, or goes back into, that account’s cash."
+      subject="Bonds and CDs are"
+      accounts={accounts}
+      amountFor={(account) => fixedIncomeAmountForAccount(fixedIncomeByAccount, account)}
+      check={(amounts) => {
+        const cash = Object.entries(cashByAccount(lotsBySymbol[CASH_SYMBOL]));
+        for (const [account, amount] of Object.entries(amounts)) {
+          const added = amount - fixedIncomeAmountForAccount(fixedIncomeByAccount, account);
+          const available = cash.find(([name]) => displayAccount(name).toLowerCase() === displayAccount(account).toLowerCase())?.[1] ?? 0;
+          if (added > 0.005 && added > available + 0.005) return `${account} only has ${formatCurrency(available)} in cash.`;
+        }
+        return null;
+      }}
+      onSave={(amounts) => {
+        applyFixedIncomeLotsEdit(amounts);
+        recalc({ shouldRecalculateLimits: false });
+        return flushCurrentPortfolioSnapshotNow(true);
+      }}
+    />
   );
 }

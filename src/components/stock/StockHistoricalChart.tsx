@@ -1,469 +1,284 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceDot } from "recharts";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { dayLabel, money, shares, signedPercent } from "@/components/stock/format";
+import { Segmented } from "@/components/ui/kit";
+import { LineChart, type ChartLevel, type ChartMark, type ChartSeries } from "@/components/ui/LineChart";
+import { paddedValueDomain } from "@/lib/chart-y-domain";
+import { formatNumberMax2, formatWholeCurrency } from "@/lib/numberFormat";
 import {
   CHART_RANGES,
-  type ChartRange,
-  sliceForRange,
-  rangePercentChange,
-  parseYmdToUtcNoon,
   chartBuyMarks,
   chartSellMarks,
+  rangePercentChange,
+  sliceForRange,
   type ChartBuyLot,
+  type ChartRange,
   type ChartSoldLot,
   type PricePoint,
 } from "@/lib/stock-chart";
-import { paddedValueDomain } from "@/lib/chart-y-domain";
-import { evenlySpacedTimeTickValues, evenlySpacedValueTicks } from "@/lib/chart-axis-ticks";
-import { useDashboardChartTheme } from "@/hooks/useDashboardChartTheme";
-import { APP_CTA_FILL } from "@/lib/appCtaClasses";
-import { formatCurrency, formatPercent } from "@/lib/numberFormat";
+import { recommendationTextClass } from "@/lib/recommendation";
 import { cn } from "@/lib/utils";
 
 type Props = {
   symbol: string;
   smaPeriod: number;
-  smaOptions?: number[];
-  smaStorageKey?: string;
-  /** Plot every listed SMA at once, matching the iOS news chart. */
+  /** Draw several averages at once instead of `smaPeriod`. */
   overlaySmaPeriods?: number[];
   smaDashed?: boolean;
-  smaColor?: string;
   averageCost?: number | null;
-  /** Open lots for this symbol. Empty or omitted means no buy dots. */
+  /** Open lots, marked where they were bought. */
   buyLots?: ChartBuyLot[] | null;
-  /** Sold lots for this symbol. Empty or omitted means no sell dots. */
-  soldLots?: ChartSoldLot[] | null;
+  /** Sold lots, marked where they were sold. */
+  soldLots?: (ChartSoldLot & { quantity?: number })[] | null;
+  /** Shades the prices under this level as the place to buy. */
+  buyLevel?: { price: number; word: string } | null;
+  /** Shades the prices over this level as the place to sell. */
+  sellLevel?: number | null;
   points: PricePoint[] | null;
   loading: boolean;
   error: string | null;
-  /** Shorter chart + tighter chrome for table expand rows (watchlist, dashboard, etc.). */
+  /** Shorter, for rows that open in place and side panels. */
   compact?: boolean;
   initialRange?: ChartRange;
-  hideRangeSelector?: boolean;
-  allowedRanges?: ChartRange[];
-  leadingSlot?: ReactNode;
-  lineColor?: string;
-  plotShellClass?: string;
+  allowedRanges?: readonly ChartRange[];
+  /** Draws the price in the market color instead of plain ink. */
+  lineColor?: "var(--chart-market)";
 };
 
-function chartRangeLabel(range: ChartRange): string {
-  if (range === "1w") return "1W";
-  if (range === "1mo") return "1MO";
-  if (range === "3mo") return "3MO";
-  if (range === "6mo") return "6MO";
-  if (range === "1y") return "1Y";
-  return "5Y";
-}
+const RANGE_LABEL: Record<ChartRange, string> = { "1w": "1W", "1mo": "1M", "3mo": "3M", "6mo": "6M", "1y": "1Y", "5y": "5Y" };
+/** A level is drawn while the price line keeps at least this share of the height. */
+const MIN_PRICE_SHARE = 0.3;
 
-function axisTickMs(ms: number) {
-  const d = new Date(ms);
-  return `${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-}
+/** The chart's two accents carry the buy and sell colors here: green zones and dots to buy, red to sell. */
+const SIGNALS = { "--chart-you": "var(--rec-buy)", "--chart-market": "var(--rec-sell)" } as CSSProperties;
 
-function smaStroke(period: number): string {
-  if (period <= 50) return "#f59e0b";
-  if (period >= 200) return "#60a5fa";
-  return "#94a3b8";
-}
+type Trade = { index: number; quantity: number; price: number };
 
 export function StockHistoricalChart({
   symbol,
   smaPeriod,
-  smaOptions,
-  smaStorageKey,
   overlaySmaPeriods,
-  smaDashed = false,
-  smaColor,
+  smaDashed,
   averageCost,
   buyLots,
   soldLots,
+  buyLevel,
+  sellLevel,
   points,
   loading,
   error,
   compact,
   initialRange = "3mo",
-  hideRangeSelector = false,
-  allowedRanges,
-  leadingSlot,
-  lineColor = "var(--chart-portfolio-line)",
-  plotShellClass,
+  allowedRanges = CHART_RANGES,
+  lineColor,
 }: Props) {
-  const chart = useDashboardChartTheme();
-  const rangeOptions = useMemo(() => {
-    if (!allowedRanges || allowedRanges.length === 0) return CHART_RANGES;
-    return allowedRanges;
-  }, [allowedRanges]);
-  const resolvedSmaOptions = useMemo(() => {
-    const next = smaOptions?.filter((value) => Number.isFinite(value) && value > 1) ?? [];
-    return next.length > 0 ? next : [smaPeriod];
-  }, [smaOptions, smaPeriod]);
-  const [range, setRange] = useState<ChartRange>(rangeOptions.includes(initialRange) ? initialRange : rangeOptions[0] ?? "3mo");
-  const [selectedSmaPeriod, setSelectedSmaPeriod] = useState<number>(
-    resolvedSmaOptions.includes(smaPeriod) ? smaPeriod : (resolvedSmaOptions[0] ?? smaPeriod)
-  );
-  const plottedSmaPeriods = useMemo(() => {
-    const overlay = overlaySmaPeriods?.filter((value) => Number.isFinite(value) && value > 1) ?? [];
-    return overlay.length > 0 ? overlay : [selectedSmaPeriod];
-  }, [overlaySmaPeriods, selectedSmaPeriod]);
-  const showSmaPicker = resolvedSmaOptions.length > 1 && !(overlaySmaPeriods && overlaySmaPeriods.length > 0);
+  const [picked, setPicked] = useState<ChartRange>(initialRange);
+  const range = allowedRanges.includes(picked) ? picked : (allowedRanges[0] ?? "3mo");
+  const periodsKey = (overlaySmaPeriods?.length ? overlaySmaPeriods : [smaPeriod]).filter((p) => p > 1).join();
+  const market = lineColor === "var(--chart-market)";
+  const phone = usePhone();
 
-  useEffect(() => {
-    if (!rangeOptions.includes(range)) {
-      setRange(rangeOptions.includes(initialRange) ? initialRange : rangeOptions[0] ?? "3mo");
-    }
-  }, [initialRange, range, rangeOptions]);
+  const { dates, series, change } = useMemo(() => {
+    const all = points ?? [];
+    const visible = sliceForRange(all, range).filter((p) => Number.isFinite(p.close));
+    const first = visible.length ? all.indexOf(visible[0]) : 0;
+    const averages = periodsKey
+      ? periodsKey.split(",").map(Number).map((period) => {
+          let sum = 0;
+          const values = all.map((p, i) => {
+            sum += p.close - (i >= period ? all[i - period].close : 0);
+            return i + 1 >= period ? sum / period : null;
+          });
+          return { period, values: values.slice(first) };
+        })
+      : [];
+    return {
+      dates: visible.map((p) => p.date.slice(0, 10)),
+      change: rangePercentChange(visible),
+      series: [
+        { name: "Price", values: visible.map((p) => p.close), tone: market ? "market" : "price" },
+        ...averages
+          .filter((a) => a.values.some((v) => v != null))
+          .map((a, i) => ({ name: `${a.period}-day average`, values: a.values, tone: market && i > 0 ? "price" : "quiet", dashed: smaDashed })),
+      ] as ChartSeries[],
+    };
+  }, [points, range, periodsKey, market, smaDashed]);
 
-  useEffect(() => {
-    if (!resolvedSmaOptions.includes(selectedSmaPeriod)) {
-      setSelectedSmaPeriod(resolvedSmaOptions.includes(smaPeriod) ? smaPeriod : (resolvedSmaOptions[0] ?? smaPeriod));
-    }
-  }, [resolvedSmaOptions, selectedSmaPeriod, smaPeriod]);
+  const { buys, sells } = useMemo(() => {
+    const at = (date: string) => dates.indexOf(date);
+    return {
+      buys: (buyLots ?? []).flatMap((l) => chartBuyMarks([l], dates).map((m): Trade => ({ index: at(m.dateStr), quantity: l.quantity, price: m.price }))),
+      sells: (soldLots ?? []).flatMap((l) => chartSellMarks([l], dates).map((m): Trade => ({ index: at(m.dateStr), quantity: l.quantity ?? 0, price: m.price }))),
+    };
+  }, [buyLots, soldLots, dates]);
 
-  useEffect(() => {
-    if (!smaStorageKey || typeof window === "undefined") return;
-    try {
-      const raw = window.localStorage.getItem(smaStorageKey);
-      if (!raw) return;
-      const parsed = Number.parseInt(raw, 10);
-      if (resolvedSmaOptions.includes(parsed)) {
-        setSelectedSmaPeriod(parsed);
-      }
-    } catch {
-      /* storage blocked */
-    }
-  }, [resolvedSmaOptions, smaStorageKey]);
-
-  useEffect(() => {
-    if (!smaStorageKey || typeof window === "undefined") return;
-    try {
-      window.localStorage.setItem(smaStorageKey, String(selectedSmaPeriod));
-    } catch {
-      /* storage blocked */
-    }
-  }, [selectedSmaPeriod, smaStorageKey]);
-
-  const sliced = useMemo(() => (points ? sliceForRange(points, range) : []), [points, range]);
-  const chartData = useMemo(() => {
-    if (!points || points.length === 0) return [];
-
-    const slicedDates = new Set(sliced.map((point) => point.date.slice(0, 10)));
-    if (slicedDates.size === 0) return [];
-
-    const rows: { t: number; price: number; sma: number | null; dateStr: string; [key: string]: number | string | null }[] = [];
-    const rollingSums = plottedSmaPeriods.map(() => 0);
-
-    for (let index = 0; index < points.length; index += 1) {
-      const point = points[index]!;
-      plottedSmaPeriods.forEach((period, periodIndex) => {
-        rollingSums[periodIndex] = (rollingSums[periodIndex] ?? 0) + point.close;
-        if (index >= period) {
-          rollingSums[periodIndex] = (rollingSums[periodIndex] ?? 0) - points[index - period]!.close;
-        }
+  const marks = useMemo(() => {
+    const byDay = new Map<number, number>();
+    for (const b of buys) byDay.set(b.index, (byDay.get(b.index) ?? 0) + b.quantity);
+    for (const s of sells) byDay.set(s.index, (byDay.get(s.index) ?? 0) - s.quantity);
+    let lastLabel = -Infinity;
+    return [...byDay]
+      .sort((a, b) => a[0] - b[0])
+      .map(([index, net]): ChartMark => {
+        // Close neighbors keep their dot and drop the number.
+        const roomy = !compact && (index - lastLabel) / dates.length > (phone ? 0.16 : 0.07);
+        if (roomy) lastLabel = index;
+        return { index, label: roomy ? `${net < 0 ? "−" : "+"}${formatNumberMax2(Math.abs(net))}` : "", tone: net < 0 ? "market" : "you" };
       });
+  }, [buys, sells, dates.length, compact, phone]);
 
-      const dateStr = point.date.slice(0, 10);
-      if (!slicedDates.has(dateStr)) continue;
-
-      const t = parseYmdToUtcNoon(point.date);
-      if (!Number.isFinite(t) || !Number.isFinite(point.close)) continue;
-
-      const row: { t: number; price: number; sma: number | null; dateStr: string; [key: string]: number | string | null } = {
-        t,
-        price: point.close,
-        sma: null,
-        dateStr,
-      };
-      plottedSmaPeriods.forEach((period, periodIndex) => {
-        const value = index + 1 >= period ? (rollingSums[periodIndex] ?? 0) / period : null;
-        row[`sma${period}`] = value;
-        if (period === selectedSmaPeriod) row.sma = value;
-      });
-      rows.push(row);
+  const buyPrice = buyLevel && buyLevel.price > 0 ? buyLevel.price : null;
+  const buyWord = buyLevel?.word;
+  const sellPrice = sellLevel && sellLevel > 0 ? sellLevel : null;
+  const paid = averageCost && averageCost > 0 ? averageCost : null;
+  const { domain, levels } = useMemo(() => {
+    const prices = series.flatMap((s) => s.values).filter((v): v is number => v != null);
+    let lo = Math.min(...prices);
+    let hi = Math.max(...prices);
+    const span = Math.max(hi - lo, hi * 0.01);
+    // Nearest levels first, so a far one is the one left out.
+    const wanted = [paid, buyPrice, sellPrice]
+      .filter((v): v is number => v != null)
+      .sort((a, b) => Math.max(lo - a, a - hi) - Math.max(lo - b, b - hi));
+    const drawn = new Set<number>();
+    for (const v of wanted) {
+      const nextLo = Math.min(lo, v);
+      const nextHi = Math.max(hi, v);
+      if (span / (nextHi - nextLo) < MIN_PRICE_SHARE) continue;
+      [lo, hi] = [nextLo, nextHi];
+      drawn.add(v);
     }
-
-    return rows;
-  }, [plottedSmaPeriods, points, selectedSmaPeriod, sliced]);
-
-  const buyMarks = useMemo(
-    () => chartBuyMarks(buyLots ?? undefined, chartData.map((row) => row.dateStr)),
-    [buyLots, chartData]
-  );
-  const sellMarks = useMemo(
-    () => chartSellMarks(soldLots ?? undefined, chartData.map((row) => row.dateStr)),
-    [soldLots, chartData]
-  );
-  const lotDotRadius = compact ? 4 : (7 * 2) / 3;
-
-  const pct = useMemo(() => rangePercentChange(sliced), [sliced]);
-
-  const xTickMs = useMemo(() => {
-    if (chartData.length === 0) return [];
-    const t0 = chartData[0]!.t;
-    const t1 = chartData[chartData.length - 1]!.t;
-    return evenlySpacedTimeTickValues(t0, t1, compact ? 4 : 6);
-  }, [chartData, compact]);
-
-  const priceDomain = useMemo(() => {
-    const vals = chartData.map((d) => d.price);
-    for (const row of chartData) {
-      for (const period of plottedSmaPeriods) {
-        const sma = row[`sma${period}`];
-        if (typeof sma === "number" && sma > 0) vals.push(sma);
-      }
+    const bounds = paddedValueDomain([lo, hi], 0.12);
+    const out: ChartLevel[] = [];
+    if (sellPrice != null && drawn.has(sellPrice)) out.push({ value: sellPrice, label: `Sell from ${money(sellPrice)}`, tone: "market", fill: "above", dashed: true });
+    if (buyPrice != null && drawn.has(buyPrice)) out.push({ value: buyPrice, label: `${buyWord} under ${money(buyPrice)}`, tone: "you", fill: "below" });
+    if (paid != null && drawn.has(paid)) {
+      out.push({ value: paid, label: "", tone: "quiet", dashed: true });
     }
-    if (averageCost != null && averageCost > 0) vals.push(averageCost);
-    for (const mark of buyMarks) vals.push(mark.price);
-    for (const mark of sellMarks) vals.push(mark.price);
-    return paddedValueDomain(vals, 0.06);
-  }, [chartData, averageCost, buyMarks, sellMarks, plottedSmaPeriods]);
-  const yTickPrices = useMemo(
-    () => evenlySpacedValueTicks(priceDomain[0], priceDomain[1], compact ? 4 : 5),
-    [priceDomain, compact]
-  );
+    return { domain: bounds, levels: out };
+  }, [series, paid, buyPrice, buyWord, sellPrice]);
+
+  const last = series[0]?.values.at(-1);
+  const away = (level: number) => (last ? `${signedPercent(((level - last) / last) * 100)} from here` : "");
+  const key: { word: string; tone: string; text: string }[] = [
+    ...(sellPrice != null ? [{ word: "Sell", tone: recommendationTextClass("SELL"), text: `from ${money(sellPrice)}` }] : []),
+    ...(buyPrice != null ? [{ word: buyWord ?? "Buy", tone: recommendationTextClass("BUY"), text: `under ${money(buyPrice)}` }] : []),
+  ];
+
+  const axis = (d: string) =>
+    new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", {
+      timeZone: "UTC",
+      ...(range === "5y" ? { month: "short", year: "numeric" } : range === "1y" ? { month: "short" } : { month: "short", day: "numeric" }),
+    });
+  const height = compact ? 190 : "clamp(280px, 44dvh, 400px)";
 
   return (
-    <div className={compact ? "space-y-2" : "space-y-2.5"} aria-label={`Price chart for ${symbol}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {leadingSlot ? <div className="min-w-0 flex-1">{leadingSlot}</div> : null}
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {!hideRangeSelector ? (
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <div
-                className={`flex flex-wrap gap-0.5 rounded-lg border border-border/80 bg-background/90 dark:border-white/10 ${compact ? "p-0.5" : "gap-1 rounded-xl p-1"}`}
-              >
-                {rangeOptions.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setRange(r)}
-                    className={cn(
-                      "rounded-md font-semibold",
-                      compact ? "px-2 py-1 text-[10px]" : "rounded-lg px-3 py-1.5 text-xs",
-                      range === r ? cn(APP_CTA_FILL, "shadow-sm") : "text-subtle hover:text-foreground"
-                    )}
-                  >
-                    {chartRangeLabel(r)}
-                  </button>
-                ))}
-              </div>
-              {showSmaPicker ? (
-                <div
-                  className={`flex flex-wrap gap-0.5 rounded-lg border border-border/80 bg-background/90 dark:border-white/10 ${compact ? "p-0.5" : "gap-1 rounded-xl p-1"}`}
-                >
-                  {resolvedSmaOptions.map((period) => (
-                    <button
-                      key={period}
-                      type="button"
-                      onClick={() => setSelectedSmaPeriod(period)}
-                      className={cn(
-                        "rounded-md font-semibold",
-                        compact ? "px-2 py-1 text-[10px]" : "rounded-lg px-3 py-1.5 text-xs",
-                        selectedSmaPeriod === period ? cn(APP_CTA_FILL, "shadow-sm") : "text-subtle hover:text-foreground"
-                      )}
-                    >
-                      SMA {period}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <div
-              className={`inline-flex items-center rounded-full border border-border/80 bg-background/90 font-semibold uppercase tracking-[0.14em] text-subtle dark:border-white/10 ${compact ? "px-2.5 py-1 text-[10px]" : "px-3 py-1.5 text-[11px]"}`}
-            >
-              {chartRangeLabel(range)}
-            </div>
-          )}
-          {pct != null && (
-            <span
-              className={`font-bold tabular-nums ${compact ? "text-xs" : "text-sm"} ${pct >= 0 ? "text-primary" : "text-error"}`}
-            >
-              {formatPercent(pct, true)}
-            </span>
-          )}
-        </div>
+    <div aria-label={`Price chart for ${symbol}`} role="group" style={market ? undefined : SIGNALS}>
+      <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1", compact ? "mb-3" : "mb-5")}>
+        <Segmented
+          label="Time range"
+          className="-ml-3.5 sm:-ml-3"
+          options={allowedRanges.map((r) => ({ value: r, label: RANGE_LABEL[r] }))}
+          value={range}
+          onChange={setPicked}
+        />
+        {change != null ? (
+          <p className={cn("text-sm", change > 0 ? "text-primary" : change < 0 ? "text-loss" : "text-subtle")}>
+            {signedPercent(change)}
+            <span className="sr-only"> over this range</span>
+          </p>
+        ) : null}
+        <ul className={cn("flex flex-wrap gap-x-4 text-subtle sm:ml-auto", compact ? "text-xs" : "text-sm")}>
+          {series.slice(1).map((s) => (
+            <li key={s.name} className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className={cn("w-4 border-t-2", s.dashed && "border-dashed", s.tone === "price" ? "border-foreground" : "border-subtle")}
+              />
+              {s.name}
+            </li>
+          ))}
+          {levels.some((l) => !l.label) ? (
+            <li className="flex items-center gap-2">
+              <span aria-hidden="true" className="w-4 border-t-2 border-dashed border-subtle" />
+              Your average {money(paid)}
+            </li>
+          ) : null}
+        </ul>
       </div>
 
-      {loading && (
-        <p className={`text-center text-sm text-subtle ${compact ? "py-4" : "py-10"}`}>Loading history…</p>
-      )}
-      {error && !loading && <p className={`text-center text-sm text-error ${compact ? "py-3" : "py-6"}`}>{error}</p>}
-      {!loading && !error && chartData.length === 0 && (
-        <p className={`text-center text-sm text-subtle ${compact ? "py-3" : "py-6"}`}>No data for this range.</p>
-      )}
-
-      {!loading && !error && chartData.length > 0 && (
-        <div
-          className={`${plotShellClass ?? chart.plotShellClass} w-full ${compact ? "h-[150px] sm:h-[165px]" : "h-[208px] sm:h-[224px]"}`}
-        >
-          <div className={chart.gridLineClass} />
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 10, right: 10, left: 4, bottom: 4 }}>
-              <XAxis
-                dataKey="t"
-                type="number"
-                scale="linear"
-                domain={["dataMin", "dataMax"]}
-                ticks={xTickMs.length > 0 ? xTickMs : undefined}
-                tickFormatter={(v) => axisTickMs(Number(v))}
-                tick={{ fill: chart.tickFill, fontSize: compact ? 10 : 11 }}
-                axisLine={{ stroke: chart.referenceStroke }}
-                tickLine={false}
-                minTickGap={0}
-              />
-              <YAxis
-                domain={priceDomain}
-                ticks={yTickPrices}
-                allowDataOverflow={false}
-                tick={{ fill: chart.tickFill, fontSize: compact ? 10 : 11 }}
-                axisLine={{ stroke: chart.referenceStroke }}
-                tickLine={false}
-                width={compact ? 44 : 52}
-                tickFormatter={(v) => formatCurrency(Number(v))}
-              />
-              <Tooltip
-                cursor={{ stroke: chart.referenceStroke, strokeWidth: 1, strokeDasharray: "4 4", opacity: 0.55 }}
-                isAnimationActive={false}
-                contentStyle={{
-                  background: "transparent",
-                  border: "none",
-                  borderRadius: 8,
-                  fontSize: 11,
-                  padding: "2px 6px",
-                }}
-                labelStyle={{ color: chart.tooltipLabelColor, fontSize: 11 }}
-                formatter={(value: number, name: string) => {
-                  if (name === "price" || name === "Close") return [formatCurrency(value), "Close"];
-                  const period = Number(String(name).replace(/^sma/, ""));
-                  if (Number.isFinite(period) && period > 1) return [formatCurrency(value), `SMA ${period}`];
-                  return [formatCurrency(value), name];
-                }}
-                labelFormatter={(_label, payload) => {
-                  const row = payload?.[0]?.payload as { dateStr?: string } | undefined;
-                  return row?.dateStr ?? "";
-                }}
-              />
-              {averageCost != null && averageCost > 0 && (
-                <ReferenceLine
-                  y={averageCost}
-                  stroke="var(--theme-primary)"
-                  strokeWidth={0.5}
-                  strokeDasharray="3 3"
-                  label={(props: { viewBox?: { x?: number; y?: number; width?: number } }) => {
-                    const { x = 0, y = 0, width = 0 } = props.viewBox ?? {};
-                    return (
-                      <text
-                        x={x + width - 2}
-                        y={y - 4}
-                        textAnchor="end"
-                        fill="var(--theme-primary)"
-                        fontSize={10}
-                        fontWeight={500}
-                      >
-                        {`Avg $${averageCost.toFixed(2)}`}
-                      </text>
-                    );
-                  }}
-                />
+      {loading && dates.length === 0 ? (
+        <div className="ui-skeleton rounded-lg" style={{ height }} role="status" aria-label="Loading price history" />
+      ) : error || dates.length === 0 ? (
+        <p className="grid place-items-center text-sm text-subtle" style={{ height }}>
+          {error ?? "No prices for this range"}
+        </p>
+      ) : (
+        <LineChart
+          label={`${symbol} price, ${RANGE_LABEL[range]}`}
+          dates={dates}
+          series={series}
+          levels={levels}
+          marks={marks}
+          domain={domain}
+          format={money}
+          formatTick={domain[1] - domain[0] < 8 ? money : formatWholeCurrency}
+          formatDate={(d, use) => (use === "axis" ? axis(d) : dayLabel(d))}
+          ticks={compact ? 3 : 5}
+          dateTicks={compact || phone ? 4 : 6}
+          height={height}
+          tip={(i) => (
+            <>
+              <p className="mb-1 whitespace-nowrap text-xs text-subtle">{dayLabel(dates[i])}</p>
+              {series.map((s) =>
+                s.values[i] == null ? null : (
+                  <p key={s.name} className="flex justify-between gap-6 whitespace-nowrap">
+                    <span className="text-subtle">{s.name}</span>
+                    <span>{money(s.values[i])}</span>
+                  </p>
+                )
               )}
-              {plottedSmaPeriods.map((period) => (
-                <Line
-                  key={period}
-                  type="monotone"
-                  dataKey={`sma${period}`}
-                  name={`sma${period}`}
-                  stroke={smaColor ?? smaStroke(period)}
-                  strokeWidth={smaDashed ? 0.75 : 0.9}
-                  strokeDasharray={smaDashed ? "6 4" : undefined}
-                  dot={false}
-                  connectNulls
-                  isAnimationActive={chart.ready}
-                />
-              ))}
-              <Line
-                type="monotone"
-                dataKey="price"
-                stroke={lineColor}
-                strokeWidth={2}
-                dot={false}
-                activeDot={{ r: 4, strokeWidth: 2, stroke: lineColor }}
-                isAnimationActive={chart.ready}
-              />
-              {buyMarks.map((mark) => (
-                <ReferenceDot
-                  key={mark.id}
-                  x={mark.t}
-                  y={mark.price}
-                  r={lotDotRadius}
-                  fill="var(--theme-primary)"
-                  stroke="var(--theme-primary)"
-                  ifOverflow="extendDomain"
-                  isFront
-                />
-              ))}
-              {sellMarks.map((mark) => (
-                <ReferenceDot
-                  key={mark.id}
-                  x={mark.t}
-                  y={mark.price}
-                  r={lotDotRadius}
-                  fill="var(--theme-error)"
-                  stroke="var(--theme-error)"
-                  ifOverflow="extendDomain"
-                  isFront
-                />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+              {[...buys, ...sells]
+                .filter((t) => t.index === i)
+                .map((t, n) => (
+                  <p key={n} className={cn("whitespace-nowrap", recommendationTextClass(sells.includes(t) ? "SELL" : "BUY"))}>
+                    {sells.includes(t) ? "Sold" : "Bought"} {t.quantity ? shares(t.quantity) : ""} at {money(t.price)}
+                  </p>
+                ))}
+            </>
+          )}
+        />
       )}
 
-      <div className={`flex flex-wrap gap-x-4 gap-y-1 text-foreground/75 ${compact ? "text-[10px] gap-x-3" : "text-xs gap-x-5 gap-y-2"}`}>
-        <span className="flex items-center gap-2">
-          <span className="h-1 w-5 shrink-0 rounded-full" style={{ background: lineColor }} />{" "}
-          Close price
-        </span>
-        {plottedSmaPeriods.map((period) => {
-          const latest = chartData.length > 0 ? chartData[chartData.length - 1]?.[`sma${period}`] : null;
-          if (typeof latest !== "number" || latest <= 0) return null;
-          return (
-            <span key={period} className="flex items-center gap-2">
-              <span className="h-1 w-5 shrink-0 rounded-full opacity-90" style={{ background: smaColor ?? smaStroke(period) }} />{" "}
-              SMA ({period})
-            </span>
-          );
-        })}
-        {buyMarks.length > 0 && (
-          <span className="flex items-center gap-2">
-            <span
-              className="shrink-0 rounded-full"
-              style={{
-                background: "var(--theme-primary)",
-                width: compact ? 8 : (14 * 2) / 3,
-                height: compact ? 8 : (14 * 2) / 3,
-              }}
-            />{" "}
-            Buys
-          </span>
-        )}
-        {sellMarks.length > 0 && (
-          <span className="flex items-center gap-2">
-            <span
-              className="shrink-0 rounded-full"
-              style={{
-                background: "var(--theme-error)",
-                width: compact ? 8 : (14 * 2) / 3,
-                height: compact ? 8 : (14 * 2) / 3,
-              }}
-            />{" "}
-            Sells
-          </span>
-        )}
-
-      </div>
+      {key.length > 0 && dates.length > 0 ? (
+        <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-sm">
+          {key.map((k) => (
+            <div key={k.word} className="flex gap-1.5">
+              <dt className={cn("font-semibold", k.tone)}>{k.word}</dt>
+              <dd>
+                {k.text} <span className="text-subtle">({away(k.word === "Sell" ? sellPrice! : buyPrice!)})</span>
+              </dd>
+            </div>
+          ))}
+          <div className="flex gap-1.5">
+            <dt className="font-semibold">Wait</dt>
+            <dd>{buyPrice == null ? "below that" : sellPrice == null ? "above that" : "in between"}</dd>
+          </div>
+        </dl>
+      ) : null}
     </div>
   );
+}
+
+function usePhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 639px)");
+    const read = () => setPhone(query.matches);
+    read();
+    query.addEventListener("change", read);
+    return () => query.removeEventListener("change", read);
+  }, []);
+  return phone;
 }
