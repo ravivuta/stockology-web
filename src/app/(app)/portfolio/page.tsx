@@ -223,7 +223,9 @@ export default function PortfolioPage() {
     if (q) r = r.filter((s) => s.symbol.includes(q));
     r.sort((a, b) => {
       if (sort === "score" && (a.isETF === true) !== (b.isETF === true)) {
-        return a.isETF === true ? -1 : 1;
+        return sortDirection === "asc"
+          ? (a.isETF === true ? 1 : -1)
+          : (a.isETF === true ? -1 : 1);
       }
 
       const metricsA = positionMetrics(a, lotsBySymbol[a.symbol]?.open, selectedAccount);

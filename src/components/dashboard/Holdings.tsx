@@ -163,7 +163,9 @@ export function Holdings({ held }: { held: StockHolding[] }) {
     const sorted = [...filteredRows];
     sorted.sort((a, b) => {
       if (sortColumn === "score" && (a.isETF === true) !== (b.isETF === true)) {
-        return a.isETF === true ? -1 : 1;
+        return sortDirection === "asc"
+          ? (a.isETF === true ? 1 : -1)
+          : (a.isETF === true ? -1 : 1);
       }
 
       let cmp = 0;

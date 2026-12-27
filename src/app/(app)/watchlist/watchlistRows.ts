@@ -122,7 +122,9 @@ function sortValue({ stock: s, yearPct, upside, range }: WatchRow, key: SortKey)
 export function compareRows(a: WatchRow, b: WatchRow, key: SortKey, direction: SortDirection): number {
   const bySymbol = a.stock.symbol.localeCompare(b.stock.symbol);
   if (key === "score" && (a.stock.isETF === true) !== (b.stock.isETF === true)) {
-    return a.stock.isETF === true ? -1 : 1;
+    return direction === "asc"
+      ? (a.stock.isETF === true ? 1 : -1)
+      : (a.stock.isETF === true ? -1 : 1);
   }
   let cmp: number;
   if (key === "symbol") cmp = bySymbol;
