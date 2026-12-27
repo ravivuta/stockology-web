@@ -212,6 +212,10 @@ export default function PortfolioPage() {
     if (showActionable) r = r.filter((s) => isActionable(s.recommendation?.action));
     if (q) r = r.filter((s) => s.symbol.includes(q));
     r.sort((a, b) => {
+      if (sort === "score" && (a.isETF === true) !== (b.isETF === true)) {
+        return a.isETF === true ? -1 : 1;
+      }
+
       const metricsA = positionMetrics(a, lotsBySymbol[a.symbol]?.open, selectedAccount);
       const metricsB = positionMetrics(b, lotsBySymbol[b.symbol]?.open, selectedAccount);
       const valueA = metricsA.value;
