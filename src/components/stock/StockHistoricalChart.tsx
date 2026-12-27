@@ -44,6 +44,7 @@ type Props = {
   allowedRanges?: readonly ChartRange[];
   /** Draws the price in the market color instead of plain ink. */
   lineColor?: "var(--chart-market)";
+  dashedPattern?: string;
 };
 
 const RANGE_LABEL: Record<ChartRange, string> = { "1w": "1W", "1mo": "1M", "3mo": "3M", "6mo": "6M", "1y": "1Y", "5y": "5Y" };
@@ -77,6 +78,7 @@ export function StockHistoricalChart({
   initialRange = "3mo",
   allowedRanges = CHART_RANGES,
   lineColor,
+  dashedPattern,
 }: Props) {
   const [picked, setPicked] = useState<ChartRange>(initialRange);
   const range = allowedRanges.includes(picked) ? picked : (allowedRanges[0] ?? "3mo");
@@ -233,6 +235,7 @@ export function StockHistoricalChart({
           ticks={compact ? 3 : 5}
           dateTicks={compact || phone ? 4 : 6}
           height={height}
+          dashedPattern={dashedPattern}
           tip={(i) => (
             <>
               <p className="mb-1 whitespace-nowrap text-xs text-subtle">{dayLabel(dates[i])}</p>

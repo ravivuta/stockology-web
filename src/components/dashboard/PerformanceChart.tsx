@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { CHART_RANGE_LABEL, HOME_COMPARE_DURATION_ORDER, type ChartRangePreset } from "@/lib/chart-range-presets";
 import { formatCurrency, formatWholePercent } from "@/lib/numberFormat";
 import { Chevron, Collapse, Segmented } from "@/components/ui/kit";
@@ -54,7 +54,7 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
       ...(rows.some((r) => r.valueLoss != null) ? [line("Below what you paid", rows.map((r) => r.valueLoss ?? null), "loss")] : []),
       ...(has("equityCostBasis") ? [line("Paid", carry(rows.map((r) => r.equityCostBasis)), "quiet", { dashed: true })] : []),
       ...(has("cashValue") ? [line("Cash", carry(rows.map((r) => r.cashValue)), "market")] : []),
-      ...(has("fixedAssetsValue") ? [line("Bonds and CDs", carry(rows.map((r) => r.fixedAssetsValue)), "market", { dashed: true })] : []),
+      ...(has("fixedAssetsValue") ? [line("Bonds and CDs", carry(rows.map((r) => r.fixedAssetsValue)), "fixed", { dashed: true })] : []),
     ];
   }, [mode, rows, showSpyLine]);
 
@@ -73,9 +73,31 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
           : { month: "short", day: "numeric" }
     );
   const ranges = mode === "spy" ? SPY_RANGES : mode === "portfolio" ? p.portfolioDurationOptions : HOME_COMPARE_DURATION_ORDER;
+  const chartSignals = useMemo<CSSProperties>(() => {
+    if (mode === "vsSpy") {
+      return {
+        "--chart-you": "var(--home-chart-portfolio-line)",
+        "--chart-market": "var(--home-chart-spy-line)",
+      } as CSSProperties;
+    }
+    if (mode === "spy") {
+      return {
+        "--chart-market": "var(--home-chart-spy-line)",
+        "--chart-quiet": "var(--home-chart-sma50-line)",
+        "--chart-price": "var(--home-chart-sma200-line)",
+      } as CSSProperties;
+    }
+    return {
+      "--chart-you": "var(--home-chart-gain-line)",
+      "--chart-loss": "var(--home-chart-loss-line)",
+      "--chart-price": "var(--home-chart-cost-line)",
+      "--chart-market": "var(--home-chart-cash-line)",
+      "--chart-fixed": "var(--home-chart-fixed-line)",
+    } as CSSProperties;
+  }, [mode]);
 
   return (
-    <div className={className}>
+    <div className={className} style={chartSignals}>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         {p.canChooseMode ? (
           <Segmented<HomeChartMode>
@@ -113,6 +135,7 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
           formatTick={formatTick}
           formatDate={formatDate}
           levels={percent ? [{ value: 0, label: "", tone: "quiet", dashed: true }] : undefined}
+          dashedPattern="6 4"
         />
       )}
 

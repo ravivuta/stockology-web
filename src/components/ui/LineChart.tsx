@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type P
 import { animate, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-export type ChartTone = "you" | "market" | "price" | "quiet" | "loss" | "buy" | "sell";
+export type ChartTone = "you" | "market" | "price" | "quiet" | "loss" | "buy" | "sell" | "fixed";
 export type ChartSeries = { name: string; values: (number | null)[]; tone: ChartTone; area?: boolean; dashed?: boolean };
 /** A horizontal price level. `fill` shades the side where the level applies. */
 export type ChartLevel = { value: number; label: string; tone: ChartTone; fill?: "below" | "above"; dashed?: boolean; labelInFill?: boolean };
@@ -18,6 +18,7 @@ export const CHART_INK: Record<ChartTone, string> = {
   loss: "var(--chart-loss)",
   buy: "var(--rec-buy)",
   sell: "var(--rec-sell)",
+  fixed: "var(--chart-fixed, var(--chart-market))",
 };
 const POINTS = 240;
 
@@ -75,6 +76,7 @@ export function LineChart({
   tip,
   onScrub,
   className,
+  dashedPattern = "5 5",
 }: {
   label: string;
   dates: string[];
@@ -94,6 +96,7 @@ export function LineChart({
   /** Index under the pointer, or null when resting. */
   onScrub?: (index: number | null) => void;
   className?: string;
+  dashedPattern?: string;
 }) {
   const reduce = useReducedMotion();
   const gradient = useId();
@@ -260,7 +263,7 @@ export function LineChart({
                   fill="none"
                   stroke={CHART_INK[series[i].tone]}
                   strokeWidth={i === 0 ? 2 : 1.5}
-                  strokeDasharray={series[i].dashed ? "5 5" : undefined}
+                  strokeDasharray={series[i].dashed ? dashedPattern : undefined}
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
                 />

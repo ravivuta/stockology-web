@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { StockHistoricalChart } from "@/components/stock/StockHistoricalChart";
 import { Button, Chevron } from "@/components/ui/kit";
 import { useSupabaseStockHistory } from "@/hooks/useSupabaseStockHistory";
@@ -66,6 +66,15 @@ export function MarketPanel() {
   }, [spyPoints, spyLivePrice]);
   const latest = points?.[points.length - 1] ?? null;
   const price = latest ? formatCurrency(latest.close) : null;
+  const chartSignals = useMemo<CSSProperties>(
+    () =>
+      ({
+        "--chart-market": "var(--home-chart-spy-line)",
+        "--chart-quiet": "var(--home-chart-sma50-line)",
+        "--chart-price": "var(--home-chart-sma200-line)",
+      }) as CSSProperties,
+    []
+  );
 
   return (
     <SideSection title="S&P 500" summary={price}>
@@ -78,19 +87,22 @@ export function MarketPanel() {
           </p>
         </div>
       ) : null}
-      <StockHistoricalChart
-        symbol="SPY"
-        smaPeriod={200}
-        overlaySmaPeriods={[50, 200]}
-        smaDashed
-        compact
-        points={points}
-        loading={spyLoading}
-        error={spyError}
-        initialRange="3mo"
-        allowedRanges={["1mo", "3mo", "1y", "5y"]}
-        lineColor="var(--chart-market)"
-      />
+      <div style={chartSignals}>
+        <StockHistoricalChart
+          symbol="SPY"
+          smaPeriod={200}
+          overlaySmaPeriods={[50, 200]}
+          smaDashed
+          dashedPattern="6 4"
+          compact
+          points={points}
+          loading={spyLoading}
+          error={spyError}
+          initialRange="3mo"
+          allowedRanges={["1mo", "3mo", "1y", "5y"]}
+          lineColor="var(--chart-market)"
+        />
+      </div>
     </SideSection>
   );
 }

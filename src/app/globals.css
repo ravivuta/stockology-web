@@ -27,6 +27,15 @@
   --chart-loss: #a60000;
   --stock-chart-price-line: #007aff;
   --stock-chart-sma-line: #da8800;
+  --home-chart-spy-line: var(--theme-foreground);
+  --home-chart-portfolio-line: var(--rec-buy);
+  --home-chart-sma50-line: #da8800;
+  --home-chart-sma200-line: #3370c2;
+  --home-chart-gain-line: var(--rec-buy);
+  --home-chart-loss-line: var(--chart-loss);
+  --home-chart-cost-line: #3370c2;
+  --home-chart-cash-line: #da8800;
+  --home-chart-fixed-line: #8f62cc;
   /* Signal colors people already know from the app: buy green, sell red, wait yellow. */
   --rec-buy: #009900;
   --rec-sell: var(--chart-loss);
@@ -103,6 +112,15 @@
   --rec-buy: #30d158;
   --stock-chart-price-line: #5aa8ff;
   --stock-chart-sma-line: #ffd84d;
+  --home-chart-spy-line: #ffffff;
+  --home-chart-portfolio-line: #73fa8c;
+  --home-chart-sma50-line: #ffeb59;
+  --home-chart-sma200-line: #9ed6ff;
+  --home-chart-gain-line: #73fa8c;
+  --home-chart-loss-line: #ff736b;
+  --home-chart-cost-line: #9ed6ff;
+  --home-chart-cash-line: #ffeb59;
+  --home-chart-fixed-line: #e0c7ff;
   --rec-caution: #ff9f0a;
   --rec-wait: #f5c518;
   --theme-shadow-pop: 0 32px 80px -16px rgba(0, 0, 0, 0.9);
