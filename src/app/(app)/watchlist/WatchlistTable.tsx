@@ -412,6 +412,7 @@ function PhoneList({ shortlist, rows, sort, expanded, onToggle, onOpen, onHeart,
             {group.rows.map(({ row, order }) => {
               const s = row.stock;
               const open = expanded.has(s.symbol);
+              const n = numbersFor(row);
               return (
                 <li key={s.symbol} className="rise border-t border-border-subtle" style={rise(order)}>
                   <div className={cn(PHONE_GRID, "py-2")}>
