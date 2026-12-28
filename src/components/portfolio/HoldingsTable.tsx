@@ -7,6 +7,8 @@ import { StockRowSummary } from "@/components/stock/StockRowSummary";
 import { SortableHeaderCell, type SortDirection } from "@/components/ui/SortableHeaderCell";
 import { Change, Chevron, Collapse, IconButton } from "@/components/ui/kit";
 import type { positionMetrics } from "@/components/portfolio/holdingsMath";
+import { BuyScale } from "@/app/(app)/watchlist/BuyScale";
+import type { BuyRange } from "@/app/(app)/watchlist/watchlistRows";
 import { dividendYieldPercent } from "@/lib/ios-recommendation";
 import { formatScore, formatUpsidePct } from "@/lib/marketFormat";
 import { formatCurrency, formatDecimal, formatNumberMax2, formatPercent, formatWholeCurrency, formatWholePercent } from "@/lib/numberFormat";
@@ -32,7 +34,7 @@ export type SortKey =
   | "year"
   | "signal";
 
-export type HoldingsView = "position" | "research";
+export type HoldingsView = "position" | "research" | "buyTarget";
 
 export type HoldingRow = {
   stock: StockHolding;
@@ -47,10 +49,11 @@ export type HoldingRow = {
   tickerClass: string;
   /** The same in words, for screen readers and on hover. */
   shortlistNote: string | null;
+  range: BuyRange | null;
 };
 
 type Column = {
-  key: SortKey | "share";
+  key: SortKey | "share" | "buyTarget" | "buyUnder";
   label: string;
   title?: string;
   cell: (row: HoldingRow) => ReactNode;
@@ -234,11 +237,24 @@ const COLUMN: Record<Exclude<SortKey, "symbol"> | "share", Column> = {
     cell: ({ stock }) => (stock.score != null ? tier(scoreTextClass(stock.score), formatScore(stock.score)) : NONE),
   },
   signal: { key: "signal", label: "Next step", cell: ({ stock }) => <NextStep stock={stock} /> },
+  buyTarget: {
+    key: "buyTarget",
+    label: "Price vs Buy/Target",
+    className: "min-w-[220px]",
+    cell: ({ range }) => <BuyScale range={range} order={0} tall />,
+  },
+  buyUnder: {
+    key: "buyUnder",
+    label: "Buy under",
+    className: "hidden xl:table-cell",
+    cell: ({ range }) => (range ? formatCurrency(range.buy) : NONE),
+  },
 };
 
 const VIEWS: Record<HoldingsView, Column[]> = {
   position: [COLUMN.shares, COLUMN.lastPrice, COLUMN.today, COLUMN.averageCost, COLUMN.costBasis, COLUMN.value, COLUMN.share, COLUMN.gainLoss, COLUMN.signal],
   research: [COLUMN.lastPrice, COLUMN.today, COLUMN.year, COLUMN.yield, COLUMN.analyst, COLUMN.peg, COLUMN.debt, COLUMN.upside, COLUMN.score, COLUMN.signal],
+  buyTarget: [COLUMN.buyTarget, COLUMN.lastPrice, COLUMN.buyUnder, COLUMN.upside, COLUMN.score, COLUMN.signal],
 };
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
@@ -250,7 +266,7 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 
 /** On a phone the second line shows whatever the list is sorted by; these are always on the row already. */
 const ON_PHONE_ROW = new Set<SortKey>(["symbol", "value", "gainLoss", "signal", "today", "lastPrice"]);
-const PHONE_MORE = ["shares", "averageCost", "costBasis", "share", "year", "yield", "analyst", "peg", "debt", "upside", "score"] as const;
+const PHONE_MORE = ["shares", "averageCost", "costBasis", "share", "year", "yield", "analyst", "peg", "debt", "upside", "score", "buyTarget"] as const;
 
 const SHORTLIST_HELP =
   "Green ticker is a holding shortlisted by risk and score. Blue ticker is a holding you pinned, or a holding you removed from the auto shortlist. Other holdings use the normal text color. Open a holding to see the heart. The heart is filled when you hold the name and an outline when you do not. A blue heart with no slash is pinned. A green heart with no slash is shortlisted by risk and score. A heart in the normal text color with a slash is not shortlisted. A blue heart with a slash is a holding you removed from the auto shortlist.";
@@ -403,8 +419,8 @@ export function HoldingsTable({
           <tr>
             <SortableHeaderCell label="Symbol" title={SHORTLIST_HELP} column="symbol" activeColumn={sort} direction={direction} onSort={onSort} className="first:pl-[34px]" />
             {columns.map((column) =>
-              column.key === "share" ? (
-                <th key="share" scope="col" className={cn("whitespace-nowrap px-3 text-right text-xs font-normal text-subtle", column.className)}>
+              column.key === "share" || column.key === "buyTarget" || column.key === "buyUnder" ? (
+                <th key={column.key} scope="col" className={cn("whitespace-nowrap px-3 text-right text-xs font-normal text-subtle", column.className)}>
                   {column.label}
                 </th>
               ) : (

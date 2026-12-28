@@ -15,6 +15,7 @@ import { StockDetailModal } from "@/components/stock/StockDetailModal";
 import { Button, Change, EmptyState, PageHeader, SectionTitle, Segmented } from "@/components/ui/kit";
 import type { SortDirection } from "@/components/ui/SortableHeaderCell";
 import { useOneYearChangePercents } from "@/hooks/useOneYearChangePercents";
+import { buyRange } from "@/app/(app)/watchlist/watchlistRows";
 import { accountBalances } from "@/lib/account-balances";
 import { glassFilterToggle } from "@/lib/appCtaClasses";
 import { accountKey, cashByAccount, displayAccount, preferredAccountLabel } from "@/lib/cash-accounts";
@@ -71,6 +72,8 @@ export default function PortfolioPage() {
   const etfShareMinPctHigh = usePortfolioStore((s) => s.etfShareMinPctHigh);
   const etfShareMaxPctHigh = usePortfolioStore((s) => s.etfShareMaxPctHigh);
   const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
+  const etfProfitTarget = usePortfolioStore((s) => s.etfProfitTarget);
+  const stockProfitTarget = usePortfolioStore((s) => s.stockProfitTarget);
   const lotsBySymbol = usePortfolioStore((s) => s.lotsBySymbol);
   const [sort, setSort] = useState<SortKey>("value");
   const [sortDirection, setSortDirection] = useState<SortDirection>(DEFAULT_SORT_DIRECTION.value);
@@ -369,8 +372,9 @@ export default function PortfolioPage() {
             : shortlistedSymbols.has(stock.symbol)
               ? "shortlisted by risk and score"
               : null,
+      range: buyRange(stock, { etfProfitTarget, stockProfitTarget }),
     }));
-  }, [rows, lotsBySymbol, selectedAccount, split.total, yearChangeBySymbol, autoShortlistedSymbols, shortlistedSymbols, limitWatchlistSize]);
+  }, [rows, lotsBySymbol, selectedAccount, split.total, yearChangeBySymbol, autoShortlistedSymbols, shortlistedSymbols, limitWatchlistSize, etfProfitTarget, stockProfitTarget]);
 
   useEffect(() => {
     if (!limitWatchlistSize && heartFilter === "outside") setHeartFilter("");
@@ -469,6 +473,7 @@ export default function PortfolioPage() {
                   options={[
                     { value: "position", label: "Position" },
                     { value: "research", label: "Research" },
+                    { value: "buyTarget", label: "Buy/Target" },
                   ]}
                   value={view}
                   onChange={setView}
