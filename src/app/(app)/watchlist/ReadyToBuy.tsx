@@ -48,7 +48,7 @@ export function ReadyToBuy({ rows, onOpen }: { rows: WatchRow[]; onOpen: (symbol
             <dl className="mt-5 grid max-w-[34rem] grid-cols-4 gap-x-4">
               <Stat label="Price">{formatCurrency(price)}</Stat>
               <Stat label={`${verb} under`}>{range ? formatCurrency(range.buy) : "—"}</Stat>
-              <Stat label="To target">
+              <Stat label="Upside">
                 <span className={upsideTextClass(upside)}>{formatUpsidePct(upside).replace("-", "−")}</span>
               </Stat>
               <Stat label="Score">

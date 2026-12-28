@@ -63,7 +63,7 @@ export function Allocation({ summary: s }: { summary: ReturnType<typeof usePortf
 
   return (
     <section>
-      <SectionTitle>Where your money is</SectionTitle>
+      <SectionTitle>Portfolio split by asset class</SectionTitle>
       <MixBar segments={segments} className={cn("h-4 cursor-crosshair", barTotal <= 0 && "hidden")} active={lit} onActive={setActive} />
       <p className={cn("mt-3 flex min-h-[1.4rem] flex-wrap items-center gap-x-5 gap-y-1 text-sm text-subtle", barTotal <= 0 && "hidden")} aria-hidden="true">
         {active ? (

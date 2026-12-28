@@ -287,7 +287,7 @@ export function Holdings({ held }: { held: StockHolding[] }) {
                 <SortHeader label="Value" column="value" className={TH} />
                 <SortHeader label="Gain" column="gain" className={cn(TH, "max-sm:hidden")} />
                 <SortHeader label="Score" column="score" className={cn(TH, "max-lg:hidden")} />
-                <SortHeader label="To target" column="upside" className={cn(TH, "max-lg:hidden")} />
+                <SortHeader label="Upside" column="upside" className={cn(TH, "max-lg:hidden")} />
                 <SortHeader label="Next step" column="nextStep" className={TH} />
               </tr>
             </thead>

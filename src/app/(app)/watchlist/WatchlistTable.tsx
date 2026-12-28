@@ -209,7 +209,7 @@ function WideTable({ shortlist, rows, view, sort, direction, expanded, onSort, o
 
   // Hearts, company (takes what is left), then the view's own columns, then the row buttons.
   const columns = range
-    ? ["w-10", "", "w-[28%] xl:w-[30%]", "w-[5.75rem] xl:w-24", ...(roomy ? ["w-24"] : []), "w-[5.5rem]", "w-16", "w-20 xl:w-[5.5rem]", "w-20"]
+    ? ["w-10", "", "w-[42%] xl:w-[52%]", "w-[5.5rem]", "w-16", "w-20"]
     : roomy
       ? ["w-10", "", "w-[5.5rem]", ...Array<string>(3).fill("w-[4.75rem]"), "w-14", "w-14", "w-[4.5rem]", "w-[4.5rem]", "w-14", "w-[4.5rem]", "w-20", "w-20"]
       : ["w-10", "", "w-[4.5rem]", ...Array<string>(3).fill("w-[3.9rem]"), "w-11", "w-11", "w-14", "w-16", "w-12", "w-[4.1rem]", "w-10"];
@@ -255,29 +255,30 @@ function WideTable({ shortlist, rows, view, sort, direction, expanded, onSort, o
               </ScaleHeader>
             </th>
           ) : null}
-          {col("lastPrice")}
-          {range ? roomy && (
-            <th scope="col" className={cn(head, "whitespace-nowrap px-2 text-right text-xs font-normal text-subtle")}>
-              Next Buy@
-            </th>
+          {range ? (
+            <>
+              {col("upside")}
+              {col("score")}
+            </>
           ) : (
             <>
+              {col("lastPrice")}
               {col("change")}
               {col("year")}
               {col("analyst", undefined, "Analysts")}
               {col("peg")}
               {col("debt", undefined, "Debt")}
               {col("yield")}
+              {col("upside")}
+              {col("score")}
+              {roomy ? (
+                <th scope="col" className={cn(head, "whitespace-nowrap px-2 text-right text-xs font-normal text-subtle")}>
+                  Shortlist
+                </th>
+              ) : null}
+              {col("signal")}
             </>
           )}
-          {col("upside")}
-          {col("score")}
-          {range || !roomy ? null : (
-            <th scope="col" className={cn(head, "whitespace-nowrap px-2 text-right text-xs font-normal text-subtle")}>
-              Shortlist
-            </th>
-          )}
-          {col("signal")}
           <th scope="col" className={head}>
             <span className="sr-only">Remove or show more</span>
           </th>
@@ -294,6 +295,7 @@ function WideTable({ shortlist, rows, view, sort, direction, expanded, onSort, o
           ) : null}
           {group.rows.map(({ row, order }) => {
             const s = row.stock;
+            const n = numbersFor(row);
             const open = expanded.has(s.symbol);
             const n = numbersFor(row);
             return (
@@ -327,25 +329,28 @@ function WideTable({ shortlist, rows, view, sort, direction, expanded, onSort, o
                       <BuyScale range={row.range} order={order} tall />
                     </td>
                   ) : null}
-                  {num(n.price)}
                   {range ? (
-                    roomy && num(n.buy)
+                    <>
+                      {num(n.upside)}
+                      {num(n.score)}
+                    </>
                   ) : (
                     <>
+                      {num(n.price)}
                       {num(n.change)}
                       {num(n.year)}
                       {num(n.analyst)}
                       {num(n.peg)}
                       {num(n.debt)}
                       {num(n.yield)}
+                      {num(n.upside)}
+                      {num(n.score)}
+                      {roomy && num(n.shortlisted)}
+                      <td className={cn("whitespace-nowrap text-right", pad)}>
+                        <NextStep stock={s} />
+                      </td>
                     </>
                   )}
-                  {num(n.upside)}
-                  {num(n.score)}
-                  {!range && roomy && num(n.shortlisted)}
-                  <td className={cn("whitespace-nowrap text-right", pad)}>
-                    <NextStep stock={s} />
-                  </td>
                   <td className="whitespace-nowrap text-right" onClick={(event) => event.stopPropagation()}>
                     {s.quantity <= 0 && !tight ? (
                       <IconButton label={`Remove ${s.symbol}`} className="h-9 w-9" onClick={() => onRemove(s.symbol)}>
@@ -395,7 +400,7 @@ function PhoneList({ shortlist, rows, sort, expanded, onToggle, onOpen, onHeart,
         <ScaleHeader>
           <span className="inline-flex h-11 items-center whitespace-nowrap text-primary">Price vs Buy/Target</span>
         </ScaleHeader>
-        <span className="text-right text-xs text-subtle">Next step</span>
+        <span className="text-right text-xs text-subtle">Score / Upside</span>
       </div>
       {groupRows(rows, sort).map((group, g) => (
         <section key={group.title ?? "all"}>
@@ -419,8 +424,9 @@ function PhoneList({ shortlist, rows, sort, expanded, onToggle, onOpen, onHeart,
                       </span>
                       <span className="text-right text-[15px]">{formatCurrency(s.lastPrice ?? 0)}</span>
                       <BuyScale range={row.range} order={order} />
-                      <span className="text-right text-sm">
-                        <NextStep stock={s} />
+                      <span className="text-right text-sm leading-tight">
+                        <span className={n.score.className}>{n.score.text}</span>
+                        <span className={cn("block", n.upside.className)}>{n.upside.text}</span>
                       </span>
                     </button>
                     <IconButton
@@ -457,7 +463,7 @@ function PhoneNumbers({ row }: { row: WatchRow }) {
     ["Today", n.change],
     ["1 year", n.year],
     ["Next Buy@", n.buy],
-    ["To target", n.upside],
+    ["Upside", n.upside],
     ["Score", n.score],
     ["Analysts", n.analyst],
     ["PEG", n.peg],
