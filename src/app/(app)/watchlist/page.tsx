@@ -140,6 +140,8 @@ export default function WatchlistPage() {
   const etfShareMaxPctMedium = usePortfolioStore((s) => s.etfShareMaxPctMedium);
   const etfShareMinPctHigh = usePortfolioStore((s) => s.etfShareMinPctHigh);
   const etfShareMaxPctHigh = usePortfolioStore((s) => s.etfShareMaxPctHigh);
+  const etfProfitTarget = usePortfolioStore((s) => s.etfProfitTarget);
+  const stockProfitTarget = usePortfolioStore((s) => s.stockProfitTarget);
   const enableRiskFilter = usePortfolioStore((s) => s.enableRiskFilter);
   const riskAppetite = usePortfolioStore((s) => s.riskAppetite);
   const removeStock = usePortfolioStore((s) => s.removeStock);
@@ -250,9 +252,9 @@ export default function WatchlistPage() {
         }),
         yearPct: yearChangeBySymbol[s.symbol] ?? null,
         upside: targetUpside(s),
-        range: buyRange(s),
+        range: buyRange(s, { etfProfitTarget, stockProfitTarget }),
       })),
-    [autoShortlistedSymbols, shortlistedSymbols, watchlistStocks, yearChangeBySymbol]
+    [autoShortlistedSymbols, etfProfitTarget, shortlistedSymbols, stockProfitTarget, watchlistStocks, yearChangeBySymbol]
   );
 
   const rows = useMemo(() => {

@@ -50,15 +50,25 @@ export type BuyRange = {
   at: number | null;
 };
 
+type ProfitTargetSettings = {
+  etfProfitTarget: number;
+  stockProfitTarget: number;
+};
+
 /** Where the price sits between the engine's buy price and the target it sells at. */
-export function buyRange(stock: StockHolding): BuyRange | null {
+export function buyRange(stock: StockHolding, settings?: ProfitTargetSettings): BuyRange | null {
   const price = stock.lastPrice ?? 0;
   const buy = stock.recommendation?.nextBuyPrice ?? 0;
   if (!(price > 0) || !(buy > 0)) return null;
-  // ETFs and names without analyst cover use the profit target, which the engine only exposes as a return.
+
+  // Use analyst target first. If unavailable, use recommendation expected return;
+  // if that is unavailable too, fall back to configured profit target settings.
   const expected = stock.recommendation?.expectedReturnPct ?? 0;
   const analyst = selectedAnalystTarget(stock).value;
-  const target = analyst != null && analyst > 0 ? analyst : expected !== 0 ? price * (1 + expected / 100) : null;
+  const fallbackPct = stock.isETF === true ? (settings?.etfProfitTarget ?? 50) : (settings?.stockProfitTarget ?? 50);
+  const targetPct = expected !== 0 ? expected : fallbackPct;
+  const target = analyst != null && analyst > 0 ? analyst : targetPct > 0 ? price * (1 + targetPct / 100) : null;
+
   return {
     buy,
     target,
