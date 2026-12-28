@@ -66,13 +66,13 @@ export function DecisionScene() {
               <div
                 className="lp-plot"
                 role="img"
-                aria-label="Sample chart: Microsoft falls from $465 to $391.20 over a year and ends under the $406.60 add price"
+                aria-label="Sample chart: Microsoft falls from 465 to 391.20 over a year and ends under the 406.60 add price"
               >
                 <span className="lp-level" data-tone="market" style={{ top: `${top(RULES.target)}%` }}>
-                  <i>Analyst target ${RULES.target}</i>
+                  <i>Analyst target {RULES.target}</i>
                 </span>
                 <span className="lp-level" style={{ top: `${top(RULES.average)}%` }}>
-                  <i>Your average ${RULES.average}</i>
+                  <i>Your average {RULES.average}</i>
                 </span>
                 <span className="lp-zone" data-on={cheap || undefined} style={{ top: `${top(RULES.addUnder)}%` }}>
                   <i>Add under {price(RULES.addUnder)}</i>

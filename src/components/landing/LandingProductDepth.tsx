@@ -246,8 +246,8 @@ function SectionRecommendations({ reduce }: { reduce: boolean }) {
   const textOpacity = useTransform(p, [0, 0.12, 0.28], [0.7, 1, 1]);
 
   const metrics = [
-    { k: "Next", v: "$142", hint: "Add zone from your rules." },
-    { k: "MA 50", v: "$138", hint: "Same window as your chart." },
+    { k: "Next", v: "142", hint: "Add zone from your rules." },
+    { k: "MA 50", v: "138", hint: "Same window as your chart." },
     { k: "Score", v: "77", hint: "From your parameters." },
   ];
 

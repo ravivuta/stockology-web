@@ -28,26 +28,26 @@ function truncateToPrecision(value: number, decimals: number): number {
 
 export function formatCurrency(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  return `$${formatDecimal(value)}`;
+  return formatDecimal(value);
 }
 
 export function formatCurrencyTruncated(value: number | null | undefined, decimals = 2): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  return `$${new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: decimals,
-  }).format(truncateToPrecision(value, decimals))}`;
+  }).format(truncateToPrecision(value, decimals));
 }
 
 export function formatWholeCurrency(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
   const whole = Math.trunc(value);
-  return `${whole < 0 ? "−" : ""}$${WHOLE.format(Math.abs(whole))}`;
+  return `${whole < 0 ? "−" : ""}${WHOLE.format(Math.abs(whole))}`;
 }
 
 export function formatSignedCurrency(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  return `${value >= 0 ? "+" : "−"}$${formatDecimal(Math.abs(value))}`;
+  return `${value >= 0 ? "+" : "−"}${formatDecimal(Math.abs(value))}`;
 }
 
 export function formatPercent(value: number | null | undefined, signed = false): string {
@@ -73,10 +73,10 @@ export function formatAbsPercent(value: number | null | undefined): string {
 
 export function formatCompactCurrency(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value) || value <= 0) return "—";
-  if (value >= 1e12) return `$${formatDecimal(value / 1e12)}T`;
-  if (value >= 1e9) return `$${formatDecimal(value / 1e9)}B`;
-  if (value >= 1e6) return `$${formatDecimal(value / 1e6)}M`;
-  if (value >= 1e3) return `$${formatDecimal(value / 1e3)}K`;
+  if (value >= 1e12) return `${formatDecimal(value / 1e12)}T`;
+  if (value >= 1e9) return `${formatDecimal(value / 1e9)}B`;
+  if (value >= 1e6) return `${formatDecimal(value / 1e6)}M`;
+  if (value >= 1e3) return `${formatDecimal(value / 1e3)}K`;
   return formatCurrency(value);
 }
 

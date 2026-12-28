@@ -23,17 +23,17 @@ const NAV = [
 ];
 
 const MOVES = [
-  { act: "Add", name: "Microsoft", shares: "8 shares", why: "$15.40 under your add price", about: "about $3,130" },
-  { act: "Buy", name: "Adobe", shares: "6 shares", why: "Under its 50-day average", about: "about $2,113" },
-  { act: "Trim", name: "Nvidia", shares: "20 shares", why: "Over its size limit", about: "about $3,648" },
-  { act: "Sell", name: "Chevron", shares: "All 50 shares", why: "Passed its $182 target", about: "about $9,230" },
+  { act: "Add", name: "Microsoft", shares: "8 shares", why: "15.40 under your add price", about: "about 3,130" },
+  { act: "Buy", name: "Adobe", shares: "6 shares", why: "Under its 50-day average", about: "about 2,113" },
+  { act: "Trim", name: "Nvidia", shares: "20 shares", why: "Over its size limit", about: "about 3,648" },
+  { act: "Sell", name: "Chevron", shares: "All 50 shares", why: "Passed its 182 target", about: "about 9,230" },
 ];
 
 const HOLDINGS = [
-  { symbol: "VOO", name: "Vanguard S&P 500", price: "$648.00", today: "+0.31%", value: "$52,351", gain: "+22.1%", next: "Hold" },
-  { symbol: "NVDA", name: "Nvidia", price: "$182.40", today: "+1.64%", value: "$31,600", gain: "+64.2%", next: "Trim 20" },
-  { symbol: "MSFT", name: "Microsoft", price: "$391.20", today: "−0.42%", value: "$28,949", gain: "−8.6%", next: "Add 8" },
-  { symbol: "GOOGL", name: "Alphabet", price: "$318.50", today: "+0.54%", value: "$19,800", gain: "+31.0%", next: "Hold" },
+  { symbol: "VOO", name: "Vanguard S&P 500", price: "648.00", today: "+0.31%", value: "52,351", gain: "+22.1%", next: "Hold" },
+  { symbol: "NVDA", name: "Nvidia", price: "182.40", today: "+1.64%", value: "31,600", gain: "+64.2%", next: "Trim 20" },
+  { symbol: "MSFT", name: "Microsoft", price: "391.20", today: "−0.42%", value: "28,949", gain: "−8.6%", next: "Add 8" },
+  { symbol: "GOOGL", name: "Alphabet", price: "318.50", today: "+0.54%", value: "19,800", gain: "+31.0%", next: "Hold" },
 ];
 
 const SPARKS = HOLDINGS.map((h, i) => {
@@ -79,15 +79,15 @@ export function DashboardPreview() {
         <dl>
           <div>
             <dt>Brokerage</dt>
-            <dd>$142,300</dd>
+            <dd>142,300</dd>
           </div>
           <div>
             <dt>Roth IRA</dt>
-            <dd>$84,700</dd>
+            <dd>84,700</dd>
           </div>
           <div>
             <dt>Rollover IRA</dt>
-            <dd>$52,500</dd>
+            <dd>52,500</dd>
           </div>
         </dl>
       </aside>

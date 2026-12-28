@@ -485,7 +485,7 @@ function BuyEffects({ effect: e, account, note }: { effect: ReturnType<typeof pr
       ) : null}
       {e && short > 0.005 ? (
         <p>
-          This costs {money(short)} more than the {money(e.cashBefore)} in cash you have recorded. Your cash will go to $0.
+          This costs {money(short)} more than the {money(e.cashBefore)} in cash you have recorded. Your cash will go to 0.
         </p>
       ) : e && account && e.total - e.cashInAccount > 0.005 ? (
         <p>

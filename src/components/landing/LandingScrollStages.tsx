@@ -338,8 +338,8 @@ export function LandingScrollStages({
                   <p className="mt-2 text-sm text-zinc-400">Near your next buy zone.</p>
                   <div className="mt-4 grid grid-cols-3 gap-2">
                     {[
-                      { k: "Next", v: "$142" },
-                      { k: "MA 50", v: "$138" },
+                      { k: "Next", v: "142" },
+                      { k: "MA 50", v: "138" },
                       { k: "Score", v: "77" },
                     ].map((x, i) => (
                       <motion.div

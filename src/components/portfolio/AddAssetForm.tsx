@@ -496,14 +496,14 @@ export function AddAssetForm({
             {mode === "full" ? (
               <div className="grid gap-x-4 gap-y-5 sm:grid-cols-3">
                 <Field label="Shares" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" inputMode="decimal" autoComplete="off" />
-                <Field label="Average cost" value={averageCost} onChange={(e) => setAverageCost(e.target.value)} placeholder="$0.00" inputMode="decimal" autoComplete="off" />
+                <Field label="Average cost" value={averageCost} onChange={(e) => setAverageCost(e.target.value)} placeholder="0.00" inputMode="decimal" autoComplete="off" />
                 <Field label="Date bought" type="date" value={tradeDate} onChange={(e) => setTradeDate(e.target.value)} />
               </div>
             ) : null}
           </>
         ) : (
           <div className={cn("grid gap-x-4 gap-y-5", kind === "fixedIncome" && "sm:grid-cols-2")}>
-            <Field label={kind === "cash" ? "Amount" : "Amount invested"} value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder="$0" inputMode="decimal" autoComplete="off" />
+            <Field label={kind === "cash" ? "Amount" : "Amount invested"} value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder="0" inputMode="decimal" autoComplete="off" />
             {kind === "fixedIncome" ? (
               <>
                 <Field label="Expected return, % a year" value={returnRateText} onChange={(e) => setReturnRateText(e.target.value)} placeholder="4.8" inputMode="decimal" autoComplete="off" />

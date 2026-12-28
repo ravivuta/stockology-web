@@ -125,7 +125,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
         title: "Stock limit",
         body: [
           "Stock limit = (portfolio size ÷ recommended watchlist size) × risk multiplier. The multiplier for stocks is a cap factor times a beta factor, never below 0.30×.",
-          ["Company size", "$50B and up 1.0×, $10B and up 0.90×, $2B and up 0.60×, $300M and up 0.45×, smaller or unknown 0.35×."],
+          ["Company size", "50B and up 1.0×, 10B and up 0.90×, 2B and up 0.60×, 300M and up 0.45×, smaller or unknown 0.35×."],
           ["Beta", "1.2 to 1.5 0.85×, 1.5 to 2.0 0.70×, 2.0 and up 0.55×."],
           ["ETFs", "The desired ETF share of the portfolio, divided by how many ETFs you hold. More ETFs make each limit smaller. There is no 3-slot floor."],
         ],
@@ -135,7 +135,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
         body: [
           "The most to spend or sell in one trade.",
           ["ETFs", "25% of the stock limit."],
-          ["Stocks", "25% of the stock limit. 18% when market cap is under $10B or beta is 1.5 or higher. 15% when market cap is under $2B or beta is 2.0 or higher."],
+          ["Stocks", "25% of the stock limit. 18% when market cap is under 10B or beta is 1.5 or higher. 15% when market cap is under 2B or beta is 2.0 or higher."],
         ],
       },
     ],
@@ -159,7 +159,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
         title: "How stocks get shortlisted",
         body: [
           "Stocks PM filters your watchlist to focus on high-quality opportunities. When disabled, all qualifying stocks receive recommendations.",
-          ["Risk screen", "When Shortlist by Risk Appetite is on in Settings, stocks are screened by market capitalization and analyst ratings. High risk can also keep a name when leftover upside is above 25%, or when market cap is at least $10 billion and the analyst rating is at least 3.5."],
+          ["Risk screen", "When Shortlist by Risk Appetite is on in Settings, stocks are screened by market capitalization and analyst ratings. High risk can also keep a name when leftover upside is above 25%, or when market cap is at least 10 billion and the analyst rating is at least 3.5."],
           ["Ranking", "Uses the same composite score as the rest of the app. Without a moat score, leftover upside is the 25% expected-return gate for Buy and Add, not a ranking factor. With a moat score, it is 25 points of the ranking score."],
           ["Slots", "When shortlist limiting and Targeted ETF share are on, every ETF stays on the shortlist and those ETFs share one slot budget equal to the desired ETF percent. Only the remaining slots are filled by non-ETF names that pass the risk filter and score above 50, highest score first."],
           ["Leaving the shortlist", "A holding can leave after a price rise. It still receives a recommendation: Add is paused, and Trim or Sell can still apply. A watchlist name that is not held gets no recommendation once it leaves."],

@@ -2,9 +2,9 @@ import { formatCurrency, formatNumberMax2, formatPercent, formatSignedCurrency }
 
 const minus = (text: string) => text.replace("-", "−");
 
-/** $1,234.56 with a real minus sign in front of the dollar sign. */
+/** 1,234.56 with a real minus sign when needed. */
 export const money = (n: number | null | undefined) => (n != null && n < 0 ? `−${formatCurrency(-n)}` : formatCurrency(n));
-export const signedMoney = (n: number | null | undefined) => (n != null && Math.abs(n) < 0.005 ? "$0.00" : formatSignedCurrency(n));
+export const signedMoney = (n: number | null | undefined) => (n != null && Math.abs(n) < 0.005 ? "0.00" : formatSignedCurrency(n));
 export const signedPercent = (n: number | null | undefined) => minus(formatPercent(n, true));
 export const percent = (n: number | null | undefined) => minus(formatPercent(n));
 export const shares = (n: number) => `${formatNumberMax2(n)} ${Math.abs(n - 1) < 1e-9 ? "share" : "shares"}`;

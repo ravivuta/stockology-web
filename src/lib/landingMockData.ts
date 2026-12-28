@@ -3,12 +3,12 @@
 export const signalMetrics = [
   {
     k: "Next",
-    v: "$142",
+    v: "142",
     hint: "Suggested add zone from your rules and last quote—not a market order.",
   },
   {
     k: "MA 50",
-    v: "$138",
+    v: "138",
     hint: "Synced or computed from recent closes, same window as your chart.",
   },
   {
@@ -106,8 +106,8 @@ export const csvBeforeAfter = {
     { symbol: "MSFT", qty: "—", basis: "—" },
   ],
   after: [
-    { symbol: "AAPL", qty: "40", basis: "$178.20" },
-    { symbol: "MSFT", qty: "12", basis: "$410.05" },
+    { symbol: "AAPL", qty: "40", basis: "178.20" },
+    { symbol: "MSFT", qty: "12", basis: "410.05" },
   ],
 } as const;
 

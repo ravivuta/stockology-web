@@ -288,19 +288,19 @@ function Pricing({ hasSession }: { hasSession: boolean }) {
             <dt>
               Free <small>No card</small>
             </dt>
-            <dd>$0</dd>
+            <dd>0</dd>
           </div>
           <div>
             <dt>
               Yearly <small data-tone="market">Saves 27%</small>
             </dt>
-            <dd>$34.99</dd>
+            <dd>34.99</dd>
           </div>
           <div>
             <dt>
               Monthly <small>Cancel any time</small>
             </dt>
-            <dd>$3.99</dd>
+            <dd>3.99</dd>
           </div>
         </dl>
       </div>
