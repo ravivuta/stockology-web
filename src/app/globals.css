@@ -2,28 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Two schemes, one language: near-black with lime and gold, and its daylight version.
-   `primary` is lime used as ink (text, lines). `lime` is the bright fill, always with `lime-ink` on it. */
 :root {
   --theme-background: #f0f0f0;
-  --theme-surface: #fafbf5;
+  --theme-surface: #f7f7f7;
   --theme-surface-elevated: #ffffff;
-  --theme-muted: #e8ebdd;
-  --theme-row-hover: #ebeee1;
-  --theme-border: #d9ddcb;
-  --theme-border-subtle: #e6e9db;
-  --theme-border-strong: #b9bfa6;
-  --theme-foreground: #15180e;
-  --theme-text-secondary: #5a5f4b;
-  --theme-primary: #4a6b00;
-  --theme-primary-light: #5d8500;
+  --theme-muted: #f7f7f7;
+  --theme-row-hover: #eef1f4;
+  --theme-border: #e2e8e0;
+  --theme-border-subtle: #eef0f3;
+  --theme-border-strong: #c5ced9;
+  --theme-foreground: #14202c;
+  --theme-text-secondary: #3d5163;
+  --theme-primary: #15803d;
+  --theme-primary-light: #22c55e;
   --theme-primary-foreground: #ffffff;
   --theme-gold: #86600f;
-  --theme-error: #a8321c;
-  --theme-error-bg: #f7e4dd;
-  --chart-you: #679200;
-  --chart-market: #b98a2c;
-  --chart-paid: #c3c9b1;
+  --theme-error: #a60000;
+  --theme-error-bg: color-mix(in srgb, var(--theme-error) 10%, var(--theme-background));
+  --chart-you: #0f766e;
+  --chart-market: #da8800;
+  --chart-paid: #b7d4f7;
   --chart-loss: #a60000;
   --stock-chart-price-line: #007aff;
   --stock-chart-sma-line: #da8800;
@@ -41,7 +39,7 @@
   --rec-sell: var(--chart-loss);
   --rec-caution: #cc8000;
   --rec-wait: #b8860b;
-  --theme-shadow-pop: 0 24px 60px -20px rgba(32, 38, 16, 0.32);
+  --theme-shadow-pop: 0 24px 60px -20px rgba(0, 0, 0, 0.22);
 
   --lime: #c6f24e;
   --lime-ink: #12160a;
@@ -49,65 +47,69 @@
   --spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
 
   /* Older token names, still read by shared code. */
-  --theme-accent: var(--theme-primary);
-  --theme-neutral: var(--theme-text-secondary);
-  --theme-row: transparent;
-  --theme-row-alt: transparent;
-  --theme-table-header: var(--theme-background);
-  --theme-table-header-border: var(--theme-border);
-  --theme-ring-focus: var(--theme-primary);
-  --theme-shadow-card: none;
-  --theme-shadow-hover: none;
+  --theme-accent: #22c55e;
+  --theme-neutral: #71717a;
+  --theme-row: #ffffff;
+  --theme-row-alt: #f7f7f7;
+  --theme-table-header: #dbe3ed;
+  --theme-table-header-border: #c5ced9;
+  --theme-ring-focus: color-mix(in srgb, var(--theme-primary) 45%, transparent);
+  --theme-shadow-card:
+    0 1px 0 color-mix(in srgb, var(--theme-foreground) 6%, transparent),
+    0 8px 24px -8px color-mix(in srgb, var(--theme-foreground) 12%, transparent);
+  --theme-shadow-hover:
+    0 1px 0 color-mix(in srgb, var(--theme-foreground) 8%, transparent),
+    0 12px 32px -10px color-mix(in srgb, var(--theme-foreground) 18%, transparent);
   --status-loss: var(--chart-loss);
-  --palette-yale: var(--theme-foreground);
-  --palette-alice: var(--theme-background);
-  --palette-cerulean: var(--theme-primary);
-  --palette-baby: var(--theme-primary-light);
-  --palette-battleship: var(--theme-text-secondary);
-  --dashboard-chart-surface-start: var(--theme-surface);
-  --dashboard-chart-surface-sheen: var(--theme-surface);
-  --dashboard-chart-surface-end: var(--theme-surface);
-  --dashboard-chart-surface-mid: var(--theme-surface);
-  --dashboard-chart-tooltip-border: var(--theme-border-strong);
-  --dashboard-chart-center-text: var(--theme-text-secondary);
-  --dashboard-chart-center-value: var(--theme-foreground);
-  --dashboard-chart-cash: var(--chart-market);
-  --dashboard-chart-fixed-income: color-mix(in srgb, var(--chart-market) 62%, var(--theme-background));
-  --dashboard-chart-cost-basis: var(--theme-text-secondary);
-  --dashboard-chart-cost-basis-stock: var(--chart-paid);
+  --palette-yale: #18181b;
+  --palette-alice: #f0f0f0;
+  --palette-cerulean: #15803d;
+  --palette-baby: #86efac;
+  --palette-battleship: #71717a;
+  --dashboard-chart-surface-start: #f7fafc;
+  --dashboard-chart-surface-sheen: #ffffff;
+  --dashboard-chart-surface-end: #f0f2f7;
+  --dashboard-chart-surface-mid: #f7f7f7;
+  --dashboard-chart-tooltip-border: #3a7ca5;
+  --dashboard-chart-center-text: #da8800;
+  --dashboard-chart-center-value: #000000;
+  --dashboard-chart-cash: #da8800;
+  --dashboard-chart-fixed-income: #9e80d6;
+  --dashboard-chart-cost-basis: #3370c2;
+  --dashboard-chart-cost-basis-stock: #b7d4f7;
   --dashboard-chart-holdings: var(--chart-you);
-  --dashboard-chart-gain: var(--chart-you);
+  --dashboard-chart-gain: #009900;
   --dashboard-chart-loss: var(--chart-loss);
-  --dashboard-chart-portfolio-line: var(--chart-you);
-  --dashboard-chart-benchmark-line: var(--chart-market);
-  --chart-portfolio-line: var(--chart-you);
-  --chart-benchmark-line: var(--chart-market);
-  --landing-cta-from: var(--lime);
-  --landing-cta-to: var(--lime);
-  --landing-cta-text: var(--lime-ink);
-  --landing-cta-shadow: none;
+  --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
+  --dashboard-chart-benchmark-line: #111827;
+  --chart-portfolio-line: var(--palette-cerulean);
+  --chart-benchmark-line: #111827;
+  --landing-cta-from: #7ed39e;
+  --landing-cta-to: #5fbfad;
+  --landing-cta-text: #0a0a0a;
+  --landing-cta-shadow: 0 0 28px -10px rgba(126, 211, 158, 0.45);
 }
 
 .dark {
   --theme-background: #070b12;
-  --theme-surface: #11130e;
-  --theme-surface-elevated: #14170f;
-  --theme-muted: #1c2016;
-  --theme-row-hover: #12150e;
-  --theme-border: #24271e;
-  --theme-border-subtle: #1a1d15;
-  --theme-border-strong: #3a3f2e;
-  --theme-foreground: #eff1e6;
-  --theme-text-secondary: #a0a394;
-  --theme-primary: #c6f24e;
-  --theme-primary-light: #d5f77c;
-  --theme-primary-foreground: #12160a;
+  --theme-surface: #0a121c;
+  --theme-surface-elevated: #101a27;
+  --theme-muted: #162433;
+  --theme-row-hover: #152536;
+  --theme-border: #24384c;
+  --theme-border-subtle: #101a26;
+  --theme-border-strong: #2a455c;
+  --theme-foreground: #fafafa;
+  --theme-text-secondary: #a1a1aa;
+  --theme-primary: #22c55e;
+  --theme-primary-light: #4ade80;
+  --theme-primary-foreground: #0a0a0a;
   --theme-gold: #e0b860;
-  --theme-error: #ff9478;
-  --theme-error-bg: #2a1510;
-  --chart-you: #c6f24e;
-  --chart-market: #e0b860;
-  --chart-paid: #3b412c;
+  --theme-error: #ff736b;
+  --theme-error-bg: color-mix(in srgb, var(--theme-error) 14%, var(--theme-surface));
+  --chart-you: #66f2e0;
+  --chart-market: #facc15;
+  --chart-paid: #c4dffd;
   --chart-loss: #ff736b;
   --rec-buy: #30d158;
   --stock-chart-price-line: #5aa8ff;
@@ -124,12 +126,65 @@
   --rec-caution: #ff9f0a;
   --rec-wait: #f5c518;
   --theme-shadow-pop: 0 32px 80px -16px rgba(0, 0, 0, 0.9);
+  --theme-accent: #34d399;
+  --theme-neutral: #a1a1aa;
+  --theme-row: #0e1824;
+  --theme-row-alt: #0b1420;
+  --theme-table-header: #132433;
+  --theme-table-header-border: #2a455c;
+  --theme-ring-focus: color-mix(in srgb, var(--theme-primary) 50%, transparent);
+  --theme-shadow-card:
+    0 1px 0 color-mix(in srgb, white 6%, transparent),
+    0 12px 40px -12px rgba(0, 0, 0, 0.62),
+    0 0 0 1px color-mix(in srgb, white 4%, transparent);
+  --theme-shadow-hover:
+    0 1px 0 color-mix(in srgb, white 8%, transparent),
+    0 16px 48px -12px rgba(0, 0, 0, 0.72),
+    0 0 0 1px color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  --status-loss: #ff736b;
+  --palette-yale: #fafafa;
+  --palette-alice: #070b12;
+  --palette-cerulean: #4ade80;
+  --palette-baby: #22c55e;
+  --palette-battleship: #a1a1aa;
+  --dashboard-chart-surface-start: #0e2030;
+  --dashboard-chart-surface-sheen: #122838;
+  --dashboard-chart-surface-end: #0a1824;
+  --dashboard-chart-surface-mid: #0f2434;
+  --dashboard-chart-tooltip-border: #66abf5;
+  --dashboard-chart-center-text: #facc15;
+  --dashboard-chart-center-value: #ffffff;
+  --dashboard-chart-cash: #facc15;
+  --dashboard-chart-fixed-income: #e0c7ff;
+  --dashboard-chart-cost-basis: #66abf5;
+  --dashboard-chart-cost-basis-stock: #c4dffd;
+  --dashboard-chart-holdings: #66f2e0;
+  --dashboard-chart-gain: #34c759;
+  --dashboard-chart-loss: var(--status-loss);
+  --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
+  --dashboard-chart-benchmark-line: #ffffff;
+  --chart-portfolio-line: var(--theme-primary-light);
+  --chart-benchmark-line: #ffffff;
 }
 
 body {
   background-color: var(--theme-background);
+  background-image:
+    linear-gradient(135deg, #edf0f5 0%, #e4e8ee 48%, #d1d6e0 100%);
+  background-attachment: fixed;
   color: var(--theme-foreground);
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  transition:
+    background-color 220ms ease,
+    color 220ms ease;
+}
+
+.dark body {
+  background-image:
+    radial-gradient(ellipse 80% 48% at 50% -10%, rgba(102, 171, 245, 0.08), transparent 56%),
+    linear-gradient(180deg, #0a1420 0%, #070b12 52%, #050910 100%);
 }
 
 h1,
@@ -144,14 +199,16 @@ p {
 /* Form fields: colors live here so every page's inputs match. */
 .field-input {
   min-height: 44px;
-  background-color: var(--theme-background);
-  color: var(--theme-foreground);
-  border: 1px solid var(--theme-border-strong);
+  background-color: #ffffff;
+  color: #14202c;
+  border: 1px solid #d4d4d8;
   border-radius: 10px;
   padding-inline: 14px;
+  color-scheme: light;
+  font-weight: 600;
 }
 .field-input::placeholder {
-  color: var(--theme-text-secondary);
+  color: #71717a;
 }
 .field-input:hover {
   border-color: var(--theme-text-secondary);
@@ -162,7 +219,11 @@ p {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 22%, transparent);
 }
 .dark .field-input {
-  color-scheme: dark;
+  background-color: #d5dde8;
+  color: #0b1220;
+  border-color: #9aabc0;
+  color-scheme: light;
+  font-weight: 600;
 }
 
 /* Mono / code: keep default spacing — IBM Plex Sans -7% is for UI copy only */
