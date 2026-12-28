@@ -16,8 +16,8 @@ export function ScaleHeader({ children }: { children: React.ReactNode }) {
   return (
     <span className="flex h-11 items-center justify-between px-3 text-xs font-normal">
       <span>{children}</span>
-      <span className="text-subtle" title="C: current price, B: buy price, T: target price">
-        C / B / T
+      <span className="text-subtle" title="Current price, Buy price, Target price">
+        Current / Buy / Target
       </span>
     </span>
   );
@@ -72,7 +72,9 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
         <span className="sr-only">{spoken}</span>
         <span className={cn("absolute left-0 bg-primary/25", bandTop, bandHeight)} style={{ width: `${SCALE_LEFT}%` }} />
         <span className={cn("absolute rounded-full bg-foreground/25", bandTop, bandHeight)} style={{ left: `${SCALE_LEFT}%`, width: "34%" }} />
-        <span className="absolute -translate-x-1/2 text-[9px] text-primary/90" style={{ left: `${SCALE_LEFT}%`, top: "66%" }}>B</span>
+        <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-primary/90" style={{ left: `${SCALE_LEFT}%`, top: "66%" }}>
+          Buy
+        </span>
         <span className="absolute top-1/2 ml-2.5 -translate-y-1/2 text-subtle" style={{ left: `${SCALE_LEFT}%` }}>
           No target
         </span>
@@ -109,7 +111,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
       <span className="absolute h-[8px] w-px -translate-x-1/2 bg-primary/90" style={{ left: `${buyX}%`, top: "calc(50% - 4px)" }} />
       {tall ? (
         <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-primary/90" style={{ left: `${buyX}%`, top: "66%" }}>
-          B
+          Buy {formatCurrency(range.buy)}
         </span>
       ) : null}
 
@@ -119,7 +121,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
           <span className="absolute h-[8px] w-px -translate-x-1/2 bg-red-500/90 dark:bg-red-400/90" style={{ left: `${targetX}%`, top: "calc(50% - 4px)" }} />
           {tall ? (
             <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-loss/90" style={{ left: `${targetX}%`, top: "66%" }}>
-              T
+              Target {formatCurrency(range.target)}
             </span>
           ) : null}
         </>
@@ -130,12 +132,13 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
         <span className="absolute -left-[4px] top-1/2 -mt-[4px] h-2 w-2 rounded-full bg-white ring-1 ring-background" />
         <span
           className={cn(
-            "absolute -top-1 whitespace-nowrap bg-background px-1 text-[9px] group-hover:bg-row-hover",
+            "absolute whitespace-nowrap bg-background px-1 text-[9px] group-hover:bg-row-hover",
+            tall ? "-top-3.5" : "-top-1",
             nowX > 66 ? "-ml-2.5 -translate-x-full" : "ml-2.5",
             stateClass
           )}
         >
-          {tall ? "C" : formatWholePercent(range.overBuyPct, true)}
+          {tall ? `Current ${formatCurrency(range.buy * (1 + range.overBuyPct / 100))}` : formatWholePercent(range.overBuyPct, true)}
         </span>
       </motion.span>
     </div>
