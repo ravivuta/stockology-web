@@ -258,7 +258,7 @@ function WideTable({ shortlist, rows, view, sort, direction, expanded, onSort, o
           {col("lastPrice")}
           {range ? roomy && (
             <th scope="col" className={cn(head, "whitespace-nowrap px-2 text-right text-xs font-normal text-subtle")}>
-              Buy under
+              Next Buy@
             </th>
           ) : (
             <>
@@ -456,7 +456,7 @@ function PhoneNumbers({ row }: { row: WatchRow }) {
   const items: [ReactNode, Cell][] = [
     ["Today", n.change],
     ["1 year", n.year],
-    ["Buy under", n.buy],
+    ["Next Buy@", n.buy],
     ["To target", n.upside],
     ["Score", n.score],
     ["Analysts", n.analyst],
