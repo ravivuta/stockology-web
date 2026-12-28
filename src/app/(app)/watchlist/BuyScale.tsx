@@ -132,12 +132,17 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
       ) : null}
 
       {/* Current marker and label */}
-      <motion.span className="pointer-events-none absolute inset-0" initial={{ x: `${buyX}%` }} animate={{ x: `${nowX}%` }} transition={move}>
-        <span className="absolute -left-[4px] top-1/2 -mt-[4px] h-2 w-2 rounded-full bg-white ring-1 ring-background" />
+      <motion.span
+        className="pointer-events-none absolute top-1/2 -translate-x-1/2"
+        initial={{ left: `${buyX}%` }}
+        animate={{ left: `${nowX}%` }}
+        transition={move}
+      >
+        <span className="absolute left-0 top-0 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white ring-1 ring-background" />
         <span
           className={cn(
-            "absolute left-1/2 -translate-x-1/2 whitespace-nowrap bg-background px-1 text-[9px] text-foreground group-hover:bg-row-hover",
-            tall ? "top-[2px]" : "-top-1",
+            "absolute left-0 -translate-x-1/2 whitespace-nowrap bg-background px-1 text-[9px] text-foreground group-hover:bg-row-hover",
+            tall ? "-top-5" : "-top-4",
           )}
         >
           {tall ? formatCurrency(range.buy * (1 + range.overBuyPct / 100)) : formatWholePercent(range.overBuyPct, true)}
