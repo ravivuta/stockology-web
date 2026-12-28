@@ -297,7 +297,6 @@ function WideTable({ shortlist, rows, view, sort, direction, expanded, onSort, o
             const s = row.stock;
             const n = numbersFor(row);
             const open = expanded.has(s.symbol);
-            const n = numbersFor(row);
             return (
               <Fragment key={s.symbol}>
                 <tr
