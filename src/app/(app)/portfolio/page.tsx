@@ -405,8 +405,8 @@ export default function PortfolioPage() {
           <AccountTabs accounts={accountTabs} value={selectedAccount} onChange={setSelectedAccount} />
           <AssetSplit
             parts={[
-              { label: "Stocks", value: split.stocks, color: "var(--chart-you)" },
-              { label: "ETFs", value: split.etfs, color: "var(--chart-you)", hatch: true },
+              { label: "Stocks", value: split.stocks, color: "var(--home-chart-cost-line)" },
+              { label: "ETFs", value: split.etfs, color: "var(--home-chart-cost-line)", hatch: true },
               { label: "Cash", value: split.cash, color: "var(--home-chart-cash-line)" },
               { label: "Bonds", value: split.bonds, color: "var(--home-chart-fixed-line)" },
             ]}

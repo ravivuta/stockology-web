@@ -38,6 +38,10 @@ export function TargetBar({
 export function Targets({ targets, invested }: { targets: Target[]; invested: number }) {
   const { shown, money } = useMoney();
   const scale = Math.min(100, Math.max(...targets.flatMap((t) => [t.actualPct, t.targetPct])) * 1.2);
+  const barColor = (key: Target["key"]) => {
+    if (key === "cash") return "var(--home-chart-cash-line)";
+    return "var(--home-chart-cost-line)";
+  };
   return (
     <section>
       <SectionTitle
@@ -61,7 +65,7 @@ export function Targets({ targets, invested }: { targets: Target[]; invested: nu
                 {Math.round(t.actualPct)}% <span className="text-subtle">of {Math.round(t.targetPct)}%</span>
               </span>
             </p>
-            <TargetBar value={t.actualPct} target={t.targetPct} scale={scale} hatch={t.key === "etf"} color={t.key === "cash" ? "var(--chart-market)" : undefined} />
+            <TargetBar value={t.actualPct} target={t.targetPct} scale={scale} hatch={t.key === "etf"} color={barColor(t.key)} />
           </li>
         ))}
       </ul>
