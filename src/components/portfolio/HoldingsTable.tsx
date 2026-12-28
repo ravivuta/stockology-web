@@ -59,6 +59,7 @@ type Column = {
   cell: (row: HoldingRow) => ReactNode;
   className?: string;
 };
+type ColumnKey = Exclude<SortKey, "symbol"> | "share" | "buyTarget" | "buyUnder";
 
 const MINUS = (text: string) => text.replace(/^-/, "−");
 const percent = (n: number | null | undefined) => (n != null && Number.isFinite(n) ? MINUS(formatPercent(n, true)) : "—");
@@ -149,7 +150,7 @@ function NextStep({ stock }: { stock: StockHolding }) {
   );
 }
 
-const COLUMN: Record<Exclude<SortKey, "symbol"> | "share", Column> = {
+const COLUMN: Record<ColumnKey, Column> = {
   shares: { key: "shares", label: "Shares", cell: ({ metrics }) => formatNumberMax2(metrics.quantity), className: "hidden xl:table-cell" },
   lastPrice: { key: "lastPrice", label: "Price", cell: ({ stock }) => formatCurrency(stock.lastPrice ?? 0) },
   today: {
