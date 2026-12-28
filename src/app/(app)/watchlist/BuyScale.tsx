@@ -127,7 +127,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
 
       {/* Current marker and label */}
       <motion.span className="pointer-events-none absolute inset-0" initial={{ x: `${buyX}%` }} animate={{ x: `${nowX}%` }} transition={move}>
-        <span className={cn("absolute -left-[4px] top-1/2 -mt-[4px] h-2 w-2 rounded-full ring-1 ring-background", state === "below" ? "bg-primary" : state === "above" ? "bg-red-500 dark:bg-red-400" : "bg-foreground")} />
+        <span className="absolute -left-[4px] top-1/2 -mt-[4px] h-2 w-2 rounded-full bg-white ring-1 ring-background" />
         <span
           className={cn(
             "absolute -top-1 whitespace-nowrap bg-background px-1 text-[9px] group-hover:bg-row-hover",
