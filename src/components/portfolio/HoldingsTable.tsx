@@ -248,10 +248,7 @@ const COLUMN: Record<ColumnKey, Column> = {
     key: "buyUnder",
     label: "Next Buy@",
     className: "hidden xl:table-cell",
-    cell: ({ stock, range }) => {
-      const action = stock.recommendation?.action?.toUpperCase();
-      return action === "BUY" || action === "ADD" ? (range ? formatCurrency(range.buy) : NONE) : NONE;
-    },
+    cell: ({ range }) => (range ? formatCurrency(range.buy) : NONE),
   },
 };
 

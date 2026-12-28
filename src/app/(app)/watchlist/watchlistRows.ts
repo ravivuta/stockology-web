@@ -58,7 +58,10 @@ type ProfitTargetSettings = {
 /** Where the price sits between the engine's buy price and the target it sells at. */
 export function buyRange(stock: StockHolding, settings?: ProfitTargetSettings): BuyRange | null {
   const price = stock.lastPrice ?? 0;
-  const buy = stock.recommendation?.nextBuyPrice ?? 0;
+  const hasHolding = (stock.quantity ?? 0) > 0;
+  const nextBuy = stock.recommendation?.nextBuyPrice ?? 0;
+  const movingAvg = stock.recommendation?.movingAvg ?? 0;
+  const buy = hasHolding ? nextBuy : (nextBuy > 0 ? nextBuy : movingAvg);
   if (!(price > 0) || !(buy > 0)) return null;
 
   // Use analyst target first. If unavailable, use recommendation expected return;
