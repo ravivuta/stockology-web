@@ -3,69 +3,51 @@
 @tailwind utilities;
 
 :root {
-  --theme-background: #f0f0f0;
-  --theme-surface: #f7f7f7;
-  --theme-surface-elevated: #ffffff;
-  --theme-muted: #f7f7f7;
-  --theme-row-hover: #eef1f4;
-  --theme-border: #e2e8e0;
-  --theme-border-subtle: #eef0f3;
-  --theme-border-strong: #c5ced9;
-  --theme-foreground: #14202c;
-  --theme-text-secondary: #3d5163;
+  /* Desktop authenticated shell inset width (matches expanded sidebar width 220px). */
+  --app-rail: 13.75rem;
+  --app-pad-min: 1rem;
+  --app-pad-fluid: clamp(1rem, 2.5vw, 2rem);
+
+  /*
+   * Legacy palette names — remapped to a zinc + emerald system so existing
+   * `text-yale`, `bg-cerulean`, etc. resolve to a cohesive UI without renaming every class.
+   */
+  --palette-yale: #18181b;
+  --palette-alice: #f0f0f0;
+  --palette-cerulean: #15803d;
+  --palette-baby: #86efac;
+  --palette-battleship: #71717a;
+
+  /* Green-700: strong contrast with white on filled CTAs (WCAG AA for body copy). */
   --theme-primary: #15803d;
   --theme-primary-light: #22c55e;
   --theme-primary-foreground: #ffffff;
-  --theme-gold: #86600f;
-  --theme-error: #a60000;
-  --theme-error-bg: color-mix(in srgb, var(--theme-error) 10%, var(--theme-background));
-  --chart-you: #0f766e;
-  --chart-market: #da8800;
-  --chart-paid: #b7d4f7;
-  --chart-loss: #a60000;
-  --stock-chart-price-line: #007aff;
-  --stock-chart-sma-line: #da8800;
-  --home-chart-spy-line: #000000;
-  --home-chart-portfolio-line: var(--rec-buy);
-  --home-chart-sma50-line: #da8800;
-  --home-chart-sma200-line: #3370c2;
-  --home-chart-gain-line: var(--rec-buy);
-  --home-chart-loss-line: var(--chart-loss);
-  --home-chart-cost-line: #3370c2;
-  --home-chart-cash-line: #da8800;
-  --home-chart-fixed-line: #8f62cc;
-  /* Signal colors people already know from the app: buy green, sell red, wait yellow. */
-  --rec-buy: #009900;
-  --rec-sell: var(--chart-loss);
-  --rec-caution: #cc8000;
-  --rec-wait: #b8860b;
-  --theme-shadow-pop: 0 24px 60px -20px rgba(0, 0, 0, 0.22);
-
-  --lime: #c6f24e;
-  --lime-ink: #12160a;
-  --out: cubic-bezier(0.22, 1, 0.36, 1);
-  --spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
-
-  /* Older token names, still read by shared code. */
   --theme-accent: #22c55e;
-  --theme-neutral: #71717a;
-  --theme-row: #ffffff;
-  --theme-row-alt: #f7f7f7;
+  --theme-neutral: var(--palette-battleship);
+  --theme-background: #f0f0f0;
+  --theme-foreground: #14202c;
+  --theme-text-secondary: #3d5163;
+  --theme-surface: #f7f7f7;
+  --theme-surface-elevated: #ffffff;
+  --theme-muted: #f7f7f7;
+  --theme-border: #e2e8e0;
+  --theme-border-subtle: #eef0f3;
   --theme-table-header: #dbe3ed;
   --theme-table-header-border: #c5ced9;
+  --theme-row: #ffffff;
+  --theme-row-alt: #f7f7f7;
+  --theme-row-hover: #eef1f4;
   --theme-ring-focus: color-mix(in srgb, var(--theme-primary) 45%, transparent);
+  --theme-error: #a60000;
+  --status-loss: #a60000;
+  --theme-error-bg: color-mix(in srgb, var(--theme-error) 10%, var(--theme-background));
   --theme-shadow-card:
     0 1px 0 color-mix(in srgb, var(--theme-foreground) 6%, transparent),
     0 8px 24px -8px color-mix(in srgb, var(--theme-foreground) 12%, transparent);
   --theme-shadow-hover:
     0 1px 0 color-mix(in srgb, var(--theme-foreground) 8%, transparent),
     0 12px 32px -10px color-mix(in srgb, var(--theme-foreground) 18%, transparent);
-  --status-loss: var(--chart-loss);
-  --palette-yale: #18181b;
-  --palette-alice: #f0f0f0;
-  --palette-cerulean: #15803d;
-  --palette-baby: #86efac;
-  --palette-battleship: #71717a;
+
   --dashboard-chart-surface-start: #f7fafc;
   --dashboard-chart-surface-sheen: #ffffff;
   --dashboard-chart-surface-end: #f0f2f7;
@@ -77,13 +59,31 @@
   --dashboard-chart-fixed-income: #9e80d6;
   --dashboard-chart-cost-basis: #3370c2;
   --dashboard-chart-cost-basis-stock: #b7d4f7;
-  --dashboard-chart-holdings: var(--chart-you);
+  --dashboard-chart-holdings: #0f766e;
   --dashboard-chart-gain: #009900;
-  --dashboard-chart-loss: var(--chart-loss);
+  --dashboard-chart-loss: var(--status-loss);
+  --stock-chart-price-line: #007aff;
+  --stock-chart-sma-line: #da8800;
+  --home-chart-spy-line: #000000;
+  --home-chart-portfolio-line: var(--rec-buy);
+  --home-chart-sma50-line: #da8800;
+  --home-chart-sma200-line: #3370c2;
+  --home-chart-gain-line: var(--rec-buy);
+  --home-chart-loss-line: var(--status-loss);
+  --home-chart-cost-line: #3370c2;
+  --home-chart-cash-line: #da8800;
+  --home-chart-fixed-line: #9e80d6;
+  --rec-buy: #009900;
+  --rec-sell: var(--status-loss);
+  --rec-caution: #cc8000;
+  --rec-wait: #b8860b;
   --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
   --dashboard-chart-benchmark-line: #111827;
+
   --chart-portfolio-line: var(--palette-cerulean);
   --chart-benchmark-line: #111827;
+
+  /* Landing hero CTA — reused across the app for primary actions (see `appCtaClasses.ts`). */
   --landing-cta-from: #7ed39e;
   --landing-cta-to: #5fbfad;
   --landing-cta-text: #0a0a0a;
@@ -91,48 +91,33 @@
 }
 
 .dark {
-  --theme-background: #070b12;
-  --theme-surface: #0a121c;
-  --theme-surface-elevated: #101a27;
-  --theme-muted: #162433;
-  --theme-row-hover: #152536;
-  --theme-border: #24384c;
-  --theme-border-subtle: #101a26;
-  --theme-border-strong: #2a455c;
-  --theme-foreground: #fafafa;
-  --theme-text-secondary: #a1a1aa;
+  /* Neutrals aligned with marketing: `LandingAmbientBackground`, tour `#070b12`, section `#08111a` */
+  --palette-yale: #fafafa;
+  --palette-alice: #070b12;
+  --palette-cerulean: #4ade80;
+  --palette-baby: #22c55e;
+  --palette-battleship: #a1a1aa;
+
   --theme-primary: #22c55e;
   --theme-primary-light: #4ade80;
   --theme-primary-foreground: #0a0a0a;
-  --theme-gold: #e0b860;
-  --theme-error: #ff736b;
-  --theme-error-bg: color-mix(in srgb, var(--theme-error) 14%, var(--theme-surface));
-  --chart-you: #66f2e0;
-  --chart-market: #facc15;
-  --chart-paid: #c4dffd;
-  --chart-loss: #ff736b;
-  --rec-buy: #30d158;
-  --stock-chart-price-line: #5aa8ff;
-  --stock-chart-sma-line: #ffd84d;
-  --home-chart-spy-line: #ffffff;
-  --home-chart-portfolio-line: #73fa8c;
-  --home-chart-sma50-line: #ffeb59;
-  --home-chart-sma200-line: #9ed6ff;
-  --home-chart-gain-line: #73fa8c;
-  --home-chart-loss-line: #ff736b;
-  --home-chart-cost-line: #9ed6ff;
-  --home-chart-cash-line: #ffeb59;
-  --home-chart-fixed-line: #e0c7ff;
-  --rec-caution: #ff9f0a;
-  --rec-wait: #f5c518;
-  --theme-shadow-pop: 0 32px 80px -16px rgba(0, 0, 0, 0.9);
   --theme-accent: #34d399;
-  --theme-neutral: #a1a1aa;
-  --theme-row: #0e1824;
-  --theme-row-alt: #0b1420;
+  --theme-neutral: var(--palette-battleship);
+  --theme-background: #070b12;
+  --theme-foreground: #fafafa;
+  --theme-text-secondary: #a1a1aa;
+  --theme-surface: #0a121c;
+  --theme-surface-elevated: #101a27;
+  --theme-muted: #162433;
+  --theme-border: #24384c;
+  --theme-border-subtle: #101a26;
   --theme-table-header: #132433;
   --theme-table-header-border: #2a455c;
+  --theme-row: #0e1824;
+  --theme-row-alt: #0b1420;
+  --theme-row-hover: #152536;
   --theme-ring-focus: color-mix(in srgb, var(--theme-primary) 50%, transparent);
+  --theme-error-bg: color-mix(in srgb, var(--theme-error) 14%, var(--theme-surface));
   --theme-shadow-card:
     0 1px 0 color-mix(in srgb, white 6%, transparent),
     0 12px 40px -12px rgba(0, 0, 0, 0.62),
@@ -141,12 +126,7 @@
     0 1px 0 color-mix(in srgb, white 8%, transparent),
     0 16px 48px -12px rgba(0, 0, 0, 0.72),
     0 0 0 1px color-mix(in srgb, var(--theme-primary) 12%, transparent);
-  --status-loss: #ff736b;
-  --palette-yale: #fafafa;
-  --palette-alice: #070b12;
-  --palette-cerulean: #4ade80;
-  --palette-baby: #22c55e;
-  --palette-battleship: #a1a1aa;
+
   --dashboard-chart-surface-start: #0e2030;
   --dashboard-chart-surface-sheen: #122838;
   --dashboard-chart-surface-end: #0a1824;
@@ -160,11 +140,35 @@
   --dashboard-chart-cost-basis-stock: #c4dffd;
   --dashboard-chart-holdings: #66f2e0;
   --dashboard-chart-gain: #34c759;
+  --status-loss: #ff736b;
+  --theme-error: #ff736b;
   --dashboard-chart-loss: var(--status-loss);
+  --stock-chart-price-line: #5aa8ff;
+  --stock-chart-sma-line: #ffd84d;
+  --home-chart-spy-line: #ffffff;
+  --home-chart-portfolio-line: #73fa8c;
+  --home-chart-sma50-line: #ffeb59;
+  --home-chart-sma200-line: #9ed6ff;
+  --home-chart-gain-line: #73fa8c;
+  --home-chart-loss-line: #ff736b;
+  --home-chart-cost-line: #9ed6ff;
+  --home-chart-cash-line: #ffeb59;
+  --home-chart-fixed-line: #e0c7ff;
+  --rec-buy: #30d158;
+  --rec-sell: var(--status-loss);
+  --rec-caution: #ff9f0a;
+  --rec-wait: #f5c518;
   --dashboard-chart-portfolio-line: var(--dashboard-chart-gain);
   --dashboard-chart-benchmark-line: #ffffff;
+
   --chart-portfolio-line: var(--theme-primary-light);
   --chart-benchmark-line: #ffffff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {
@@ -173,7 +177,6 @@ body {
     linear-gradient(135deg, #edf0f5 0%, #e4e8ee 48%, #d1d6e0 100%);
   background-attachment: fixed;
   color: var(--theme-foreground);
-  font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: -0.04em;
   transition:
@@ -187,43 +190,29 @@ body {
     linear-gradient(180deg, #0a1420 0%, #070b12 52%, #050910 100%);
 }
 
-h1,
-h2,
-h3 {
-  text-wrap: balance;
-}
-p {
-  text-wrap: pretty;
-}
-
-/* Form fields: colors live here so every page's inputs match. */
+/* Form values stay dark on a light field. The class lives outside Tailwind's scan
+   paths, so these colors are set here instead of dark: utilities. */
 .field-input {
-  min-height: 44px;
   background-color: #ffffff;
   color: #14202c;
-  border: 1px solid #d4d4d8;
-  border-radius: 10px;
-  padding-inline: 14px;
+  border-color: #d4d4d8;
   color-scheme: light;
   font-weight: 600;
 }
+
 .field-input::placeholder {
   color: #71717a;
 }
-.field-input:hover {
-  border-color: var(--theme-text-secondary);
-}
-.field-input:focus {
-  outline: none;
-  border-color: var(--theme-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 22%, transparent);
-}
+
 .dark .field-input {
   background-color: #d5dde8;
   color: #0b1220;
   border-color: #9aabc0;
-  color-scheme: light;
   font-weight: 600;
+}
+
+.dark .field-input::placeholder {
+  color: #3d4d63;
 }
 
 /* Mono / code: keep default spacing — IBM Plex Sans -7% is for UI copy only */
@@ -363,8 +352,148 @@ p {
   color: var(--theme-foreground);
 }
 
+.app-sidebar {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, transparent 24%),
+    linear-gradient(180deg, #e6e8ed 0%, #ccd1db 58%, #b3bac7 100%);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.28);
+}
+
+.dark .app-sidebar {
+  background:
+    linear-gradient(180deg, rgba(148, 196, 230, 0.08) 0%, transparent 26%),
+    linear-gradient(180deg, #0c1824 0%, #081018 100%);
+  box-shadow: inset -1px 0 0 rgba(148, 196, 230, 0.08);
+}
+
+/* Unfolded Watchlist / Portfolio row — same left-pane gray, flipped so the light
+   shade sits at the bottom of the chart pane under the recommendation comment. */
+.stock-row-summary-surface {
+  background:
+    linear-gradient(0deg, rgba(255, 255, 255, 0.35) 0%, transparent 24%),
+    linear-gradient(180deg, #b3bac7 0%, #ccd1db 42%, #e6e8ed 100%);
+}
+
+.dark .stock-row-summary-surface {
+  background:
+    linear-gradient(0deg, rgba(148, 196, 230, 0.08) 0%, transparent 26%),
+    linear-gradient(180deg, #081018 0%, #0c1824 100%);
+}
+
+.bg-elevated,
+.dashboard-panel {
+  background-color: var(--theme-surface-elevated);
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 28%),
+    linear-gradient(155deg, #ffffff 0%, #f7fafc 52%, #f0f2f7 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    var(--theme-shadow-card);
+}
+
+.dark .bg-elevated,
+.dark .dashboard-panel {
+  background-color: var(--theme-surface-elevated);
+  background-image:
+    linear-gradient(180deg, rgba(148, 196, 230, 0.1) 0%, transparent 28%),
+    linear-gradient(155deg, #142838 0%, #101a27 52%, #0d1c2a 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(148, 196, 230, 0.12),
+    var(--theme-shadow-card);
+}
+
+.dark [class*="dark:bg-white"] {
+  background-color: color-mix(in srgb, var(--theme-muted) 78%, var(--theme-surface-elevated));
+  background-image: none;
+}
+
+.table-head-surface {
+  border-color: var(--theme-table-header-border);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, transparent 42%),
+    linear-gradient(180deg, #e6ebf2 0%, #dbe3ed 100%);
+}
+
+.table-head-surface th,
+.table-scroll-frame thead th {
+  background-color: #dbe3ed;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, transparent 42%),
+    linear-gradient(180deg, #e6ebf2 0%, #dbe3ed 100%);
+}
+
+.dark .table-head-surface {
+  background:
+    linear-gradient(180deg, rgba(148, 196, 230, 0.08) 0%, transparent 42%),
+    linear-gradient(180deg, #163044 0%, #132433 100%);
+}
+
+.dark .table-head-surface th,
+.dark .table-scroll-frame thead th {
+  background-color: #132433;
+  background-image:
+    linear-gradient(180deg, rgba(148, 196, 230, 0.08) 0%, transparent 42%),
+    linear-gradient(180deg, #163044 0%, #132433 100%);
+}
+
+.table-row {
+  background: var(--theme-row);
+}
+
+.table-row-alt {
+  background: var(--theme-row-alt);
+}
+
+.table-row:hover,
+.table-row-alt:hover {
+  background: var(--theme-row-hover);
+}
+
+/* Authenticated layout: main content inset for fixed left sidebar (Haptimize-style) */
+.app-shell-main {
+  min-height: 100dvh;
+  margin-left: var(--app-rail);
+  padding: var(--app-pad-fluid);
+  padding-left: calc(var(--app-pad-fluid) + env(safe-area-inset-left, 0px));
+  padding-right: calc(var(--app-pad-fluid) + env(safe-area-inset-right, 0px));
+  padding-top: calc(var(--app-pad-min) + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(var(--app-pad-fluid) + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 1023px) {
+  .app-shell-main {
+    margin-left: 0;
+    padding-left: calc(var(--app-pad-min) + env(safe-area-inset-left, 0px));
+    padding-right: calc(var(--app-pad-min) + env(safe-area-inset-right, 0px));
+    padding-top: calc(var(--app-pad-min) * 0.9);
+    padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Portfolio / Watchlist: page chrome stays put; the table scroller owns overflow. */
+.app-shell-main--fill {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .table-scroll-frame {
-  overflow-x: auto;
+  min-height: 0;
+  flex: 1 1 0%;
+  overflow: auto;
+}
+
+.table-scroll-frame table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table-scroll-frame thead th {
+  position: sticky;
+  top: 0;
+  z-index: 20;
 }
 
 /* Avoid transition on every node (Recharts creates hundreds of SVG elements — was causing main-thread jank). */
@@ -375,76 +504,422 @@ p {
   transition: none !important;
 }
 
-/* Pressed controls answer at once. */
-@media (prefers-reduced-motion: no-preference) {
-  .app-interactive-ui :is(button, a.ui-press):not(:disabled):not(.no-press):active {
-    scale: 0.97;
-    transition: scale 80ms;
+/* Haptimize-style: soften interactive color transitions (Recharts opted out above). */
+* {
+  transition-property: background-color, border-color, color, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: ease;
+}
+
+:root {
+  --ui-interaction-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-spring-ease: cubic-bezier(0.34, 1.12, 0.64, 1);
+  --ui-press-short-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --ui-interaction-duration: 280ms;
+  --ui-press-duration: 90ms;
+  /* Aliases for lift / text utilities below */
+  --ui-hover-ease: var(--ui-interaction-ease);
+  --ui-hover-duration: var(--ui-interaction-duration);
+}
+
+@keyframes ui-btn-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.28);
+    opacity: 0.26;
   }
-  .app-interactive-ui :is(button, a.ui-press) {
-    transition:
-      background-color 160ms,
-      border-color 160ms,
-      color 160ms,
-      opacity 160ms,
-      box-shadow 240ms,
-      scale 260ms var(--out);
+  100% {
+    transform: translate(-50%, -50%) scale(2.75);
+    opacity: 0;
   }
 }
 
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
+/*
+ * In-app interactive hovers only (`.app-interactive-ui` on AppShell / auth / onboarding).
+ * Marketing `landing-marketing` is outside this scope — no global button lift there.
+ * Small controls: stronger scale + glow. Large frames: use `.ui-hover-lift` / `.dashboard-panel` (subtle rules below).
+ */
+.app-interactive-ui button:not(:disabled):not(.no-ui-hover),
+.app-interactive-ui a[href].ui-hover-pop,
+.app-interactive-ui a[href].ui-hover-spotlight,
+.app-interactive-ui a[href].ui-hover-surface,
+.app-interactive-ui button.ui-hover-surface:not(:disabled):not(.no-ui-hover) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.app-interactive-ui button:not(:disabled):not(.no-ui-hover),
+.app-interactive-ui a[href].ui-hover-pop,
+.app-interactive-ui a[href].ui-hover-spotlight,
+.app-interactive-ui a[href].ui-hover-surface,
+.app-interactive-ui button.ui-hover-surface:not(:disabled):not(.no-ui-hover) {
+  transition:
+    transform var(--ui-interaction-duration) var(--ui-spring-ease),
+    box-shadow var(--ui-interaction-duration) var(--ui-interaction-ease),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  /* Full-width rows / cards: lift + tight ring only (scale + big glow looks huge on wide hit targets). */
+  .app-interactive-ui a[href].ui-hover-surface:hover,
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover).ui-hover-surface:hover {
+    transform: translateY(-1px);
+    box-shadow:
+      0 4px 16px -6px color-mix(in srgb, var(--theme-foreground) 16%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--theme-primary) 20%, transparent);
+  }
+
+  .app-interactive-ui a[href].ui-hover-surface:active,
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover).ui-hover-surface:active {
+    transform: translateY(0);
+    transition:
+      transform var(--ui-press-duration) var(--ui-press-short-ease),
+      box-shadow var(--ui-press-duration) var(--ui-press-short-ease),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      opacity 150ms ease;
+    box-shadow:
+      inset 0 2px 8px color-mix(in srgb, var(--theme-foreground) 10%, transparent),
+      0 1px 2px color-mix(in srgb, var(--theme-foreground) 6%, transparent);
+  }
+
+  .dark .app-interactive-ui a[href].ui-hover-surface:active,
+  .dark .app-interactive-ui button:not(:disabled):not(.no-ui-hover).ui-hover-surface:active {
+    box-shadow:
+      inset 0 2px 10px rgba(0, 0, 0, 0.35),
+      0 1px 0 color-mix(in srgb, white 5%, transparent);
+  }
+
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover):not(.ui-hover-text):not(.ui-hover-surface):hover,
+  .app-interactive-ui a[href].ui-hover-pop:hover,
+  .app-interactive-ui a[href].ui-hover-spotlight:hover {
+    transform: scale(1.035);
+    box-shadow:
+      0 6px 20px -8px color-mix(in srgb, var(--theme-foreground) 22%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--theme-primary) 20%, transparent),
+      0 0 16px -8px color-mix(in srgb, var(--theme-primary) 22%, transparent);
+  }
+
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover).ui-hover-text:hover {
+    transform: scale(1.035);
+  }
+
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover).ui-hover-spotlight:hover,
+  .app-interactive-ui a[href].ui-hover-spotlight:hover {
+    box-shadow:
+      0 11px 32px -10px color-mix(in srgb, var(--theme-primary) 40%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--theme-primary) 28%, transparent),
+      0 0 36px -5px color-mix(in srgb, var(--theme-primary) 32%, transparent);
+  }
+
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover):not(.ui-hover-text):not(.ui-hover-surface):active,
+  .app-interactive-ui a[href].ui-hover-pop:active,
+  .app-interactive-ui a[href].ui-hover-spotlight:active {
+    transform: scale(0.965);
+    transition:
+      transform var(--ui-press-duration) var(--ui-press-short-ease),
+      box-shadow var(--ui-press-duration) var(--ui-press-short-ease),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      opacity 150ms ease;
+    box-shadow:
+      inset 0 3px 12px color-mix(in srgb, var(--theme-foreground) 14%, transparent),
+      0 1px 2px color-mix(in srgb, var(--theme-foreground) 8%, transparent);
+  }
+
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover).ui-hover-text:active {
+    transform: scale(0.975);
+    transition:
+      transform var(--ui-press-duration) var(--ui-press-short-ease),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      opacity 150ms ease;
+  }
+
+  .dark .app-interactive-ui button:not(:disabled):not(.no-ui-hover):not(.ui-hover-text):not(.ui-hover-surface):active,
+  .dark .app-interactive-ui a[href].ui-hover-pop:active,
+  .dark .app-interactive-ui a[href].ui-hover-spotlight:active {
+    box-shadow:
+      inset 0 3px 14px rgba(0, 0, 0, 0.45),
+      0 1px 0 color-mix(in srgb, white 6%, transparent);
+  }
+
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover).ui-ripple-playing::before,
+  .app-interactive-ui a[href].ui-hover-pop.ui-ripple-playing::before,
+  .app-interactive-ui a[href].ui-hover-spotlight.ui-ripple-playing::before,
+  .app-interactive-ui a[href].ui-hover-surface.ui-ripple-playing::before,
+  .app-interactive-ui button.ui-hover-surface:not(:disabled):not(.no-ui-hover).ui-ripple-playing::before {
+    content: "";
+    position: absolute;
+    left: var(--ripple-x, 50%);
+    top: var(--ripple-y, 50%);
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    transform: translate(-50%, -50%) scale(0.28);
+    background: color-mix(in srgb, var(--theme-primary) 30%, transparent);
+    pointer-events: none;
+    animation: ui-btn-ripple 560ms var(--ui-interaction-ease) forwards;
   }
 }
-.page-in {
-  animation: page-in 380ms var(--out) backwards;
-}
-/* Rows and blocks that arrive one after another. Set --i on each. Runs once, on mount. */
-.rise {
-  animation: page-in 460ms calc(min(var(--i, 0), 14) * 28ms) var(--out) backwards;
-}
-@keyframes grow-x {
-  from {
-    transform: scaleX(0);
+
+@media (prefers-reduced-motion: reduce) {
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover),
+  .app-interactive-ui a[href].ui-hover-pop,
+  .app-interactive-ui a[href].ui-hover-spotlight,
+  .app-interactive-ui a[href].ui-hover-surface,
+  .app-interactive-ui button.ui-hover-surface:not(:disabled):not(.no-ui-hover) {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      opacity 150ms ease;
+  }
+
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover):hover,
+  .app-interactive-ui button:not(:disabled):not(.no-ui-hover):active,
+  .app-interactive-ui a[href].ui-hover-pop:hover,
+  .app-interactive-ui a[href].ui-hover-pop:active,
+  .app-interactive-ui a[href].ui-hover-spotlight:hover,
+  .app-interactive-ui a[href].ui-hover-spotlight:active,
+  .app-interactive-ui a[href].ui-hover-surface:hover,
+  .app-interactive-ui a[href].ui-hover-surface:active,
+  .app-interactive-ui button.ui-hover-surface:not(:disabled):not(.no-ui-hover):hover,
+  .app-interactive-ui button.ui-hover-surface:not(:disabled):not(.no-ui-hover):active {
+    transform: none;
+    box-shadow: none;
   }
 }
-@keyframes grow-y {
-  from {
-    transform: scaleY(0);
+
+.ui-hover-lift {
+  transition:
+    transform var(--ui-hover-duration) var(--ui-hover-ease),
+    box-shadow var(--ui-hover-duration) var(--ui-hover-ease),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+  box-shadow: var(--theme-shadow-card);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  /* Marketing / non-app skeletons: slightly stronger lift */
+  .ui-hover-lift:hover {
+    transform: scale(1.015);
+    box-shadow: var(--theme-shadow-hover);
+  }
+
+  /* App: large panels / frames — minimal motion, mostly depth */
+  .app-interactive-ui .ui-hover-lift:hover {
+    transform: translateY(-1px) scale(1.004);
+    box-shadow:
+      0 1px 0 color-mix(in srgb, var(--theme-foreground) 7%, transparent),
+      0 10px 28px -12px color-mix(in srgb, var(--theme-foreground) 14%, transparent);
+  }
+
+  .dark .app-interactive-ui .ui-hover-lift:hover {
+    box-shadow:
+      0 1px 0 color-mix(in srgb, white 7%, transparent),
+      0 12px 36px -14px rgba(0, 0, 0, 0.5);
   }
 }
-.grow-x {
-  transform-origin: 0 50%;
-  animation: grow-x 700ms calc(min(var(--i, 0), 20) * 30ms) var(--out) backwards;
+
+/* `.ui-hover-pop` / `.ui-hover-spotlight` — motion + shadow come from the shared button rules above. */
+.app-interactive-ui label.ui-hover-pop {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition:
+    transform var(--ui-interaction-duration) var(--ui-spring-ease),
+    box-shadow var(--ui-interaction-duration) var(--ui-interaction-ease),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
 }
-.grow-y {
-  transform-origin: 50% 100%;
-  animation: grow-y 700ms calc(min(var(--i, 0), 20) * 30ms) var(--out) backwards;
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .app-interactive-ui label.ui-hover-pop:hover {
+    transform: scale(1.035);
+    box-shadow:
+      0 6px 20px -8px color-mix(in srgb, var(--theme-foreground) 22%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--theme-primary) 20%, transparent),
+      0 0 16px -8px color-mix(in srgb, var(--theme-primary) 22%, transparent);
+  }
+
+  .app-interactive-ui label.ui-hover-pop:active {
+    transform: scale(0.965);
+    transition:
+      transform var(--ui-press-duration) var(--ui-press-short-ease),
+      box-shadow var(--ui-press-duration) var(--ui-press-short-ease),
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease;
+    box-shadow:
+      inset 0 3px 12px color-mix(in srgb, var(--theme-foreground) 14%, transparent),
+      0 1px 2px color-mix(in srgb, var(--theme-foreground) 8%, transparent);
+  }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-interactive-ui label.ui-hover-pop {
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+
+  .app-interactive-ui label.ui-hover-pop:hover,
+  .app-interactive-ui label.ui-hover-pop:active {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+.ui-hover-pop {
+  transition:
+    transform var(--ui-interaction-duration) var(--ui-spring-ease),
+    box-shadow var(--ui-interaction-duration) var(--ui-interaction-ease),
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.ui-hover-spotlight {
+  transition:
+    transform var(--ui-interaction-duration) var(--ui-spring-ease),
+    box-shadow var(--ui-interaction-duration) var(--ui-interaction-ease),
+    background-color 150ms ease;
+}
+
+/* Full-width list rows / wide blocks inside app shell — pair with rules under `.app-interactive-ui` above. */
+.ui-hover-surface {
+  transition:
+    transform var(--ui-interaction-duration) var(--ui-spring-ease),
+    box-shadow var(--ui-interaction-duration) var(--ui-interaction-ease),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+/* Dashboard: subtle refresh pulse (no layout thrash) */
 @keyframes dashboard-refresh-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
   50% {
-    opacity: 0.55;
+    opacity: 0.88;
   }
 }
+
 .dashboard-refresh-pulse {
   animation: dashboard-refresh-pulse 1.1s ease-in-out infinite;
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .page-in,
-  .rise,
-  .grow-x,
-  .grow-y,
   .dashboard-refresh-pulse {
     animation: none;
+    opacity: 0.92;
   }
 }
 
-/* Focus rings. Containers that only receive focus from script (dialogs) stay plain. */
-:focus-visible:not([tabindex="-1"]) {
+/* Shared dashboard panel — elevated surface vs page + sidebar */
+.dashboard-panel {
+  border-radius: 0.75rem;
+  border-width: 1px;
+  border-color: var(--theme-border);
+  transition:
+    box-shadow 280ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.dark .dashboard-panel {
+  border-color: var(--theme-border);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  /* App only: large frames — tiny lift, softer shadow than full `--theme-shadow-hover` */
+  .app-interactive-ui .dashboard-panel {
+    transition:
+      transform var(--ui-hover-duration) var(--ui-hover-ease),
+      box-shadow 280ms ease,
+      border-color 200ms ease,
+      background-color 200ms ease;
+  }
+
+  .app-interactive-ui .dashboard-panel:hover {
+    transform: translateY(-0.5px) scale(1.001);
+    box-shadow:
+      0 1px 0 color-mix(in srgb, var(--theme-foreground) 6%, transparent),
+      0 9px 24px -10px color-mix(in srgb, var(--theme-foreground) 13%, transparent);
+    border-color: color-mix(in srgb, var(--theme-primary) 18%, var(--theme-border));
+  }
+
+  .dark .app-interactive-ui .dashboard-panel:hover {
+    box-shadow:
+      0 1px 0 color-mix(in srgb, white 6%, transparent),
+      0 11px 30px -12px rgba(0, 0, 0, 0.48);
+    border-color: color-mix(in srgb, var(--theme-primary) 24%, var(--theme-border));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-interactive-ui .dashboard-panel:hover {
+    transform: none;
+  }
+}
+
+/* Marketing / hero feature tiles — lift without replacing their own shadow-lg */
+.ui-hover-scale-card {
+  transition: transform var(--ui-hover-duration) var(--ui-hover-ease);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ui-hover-scale-card:hover {
+    transform: scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-hover-scale-card:hover {
+    transform: none;
+  }
+
+  .app-interactive-ui .ui-hover-lift:hover {
+    transform: none;
+  }
+}
+
+/* Cards / modals that match dashboard elevation */
+.ui-surface-elevated {
+  background: var(--theme-surface-elevated);
+  border-color: var(--theme-border);
+}
+
+/* Focus rings */
+:focus-visible {
   outline: 2px solid var(--theme-primary);
   outline-offset: 2px;
+}
+
+.dark :focus-visible {
+  outline-color: var(--theme-primary-light);
+}
+
+.ui-hover-text {
+  transition: transform var(--ui-interaction-duration) var(--ui-spring-ease), color 150ms ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ui-hover-text:hover {
+    transform: scale(1.02);
+  }
+
+  .app-interactive-ui .ui-hover-text:hover {
+    transform: scale(1.035);
+  }
 }
 
 /* Landing hero — SVG line draw + dot (prefers-reduced-motion respected via no class in component) */
@@ -482,7 +957,7 @@ p {
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, var(--theme-foreground) 5%, transparent),
+    color-mix(in srgb, var(--theme-primary) 28%, transparent),
     transparent
   );
   animation: shimmer 1.35s ease-in-out infinite;
@@ -492,7 +967,7 @@ p {
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, var(--theme-foreground) 5%, transparent),
+    color-mix(in srgb, var(--theme-primary-light) 22%, transparent),
     transparent
   );
 }
@@ -738,7 +1213,21 @@ p {
   }
 }
 
+/* Arbitrary `text-[9px]`–`text-[11px]` — Tailwind only sets font-size; give tiny UI copy a bit more line air. */
 @layer utilities {
+  .text-\[9px\] {
+    line-height: 1.55;
+    letter-spacing: -0.02em;
+  }
+  .text-\[10px\] {
+    line-height: 1.55;
+    letter-spacing: -0.02em;
+  }
+  .text-\[11px\] {
+    line-height: 1.55;
+    letter-spacing: -0.025em;
+  }
+
   /* Always-visible horizontal bar when holdings overflow, matching the iOS scroll row. */
   .holdings-bar-scroller {
     scrollbar-width: thin;
