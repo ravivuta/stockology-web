@@ -16,8 +16,19 @@ export function ScaleHeader({ children }: { children: React.ReactNode }) {
   return (
     <span className="flex h-11 items-center justify-between px-3 text-xs font-normal">
       <span>{children}</span>
-      <span className="text-subtle" title="Current price, Buy price, Target price">
-        Current / Buy / Target
+      <span className="inline-flex items-center gap-2 text-subtle" title="Current price, Buy price, Target price">
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-white ring-1 ring-background" />
+          Current
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+          Buy
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-red-500 dark:bg-red-400" />
+          Target
+        </span>
       </span>
     </span>
   );
@@ -25,12 +36,6 @@ export function ScaleHeader({ children }: { children: React.ReactNode }) {
 
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
-}
-
-function markerLabelClass(color: "green" | "red" | "neutral") {
-  if (color === "green") return "text-primary";
-  if (color === "red") return "text-loss";
-  return "text-subtle";
 }
 
 function currentTonePosition(range: BuyRange): { x: number; state: "below" | "inside" | "above"; currentPrice: number } {
@@ -72,9 +77,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
         <span className="sr-only">{spoken}</span>
         <span className={cn("absolute left-0 bg-primary/25", bandTop, bandHeight)} style={{ width: `${SCALE_LEFT}%` }} />
         <span className={cn("absolute rounded-full bg-foreground/25", bandTop, bandHeight)} style={{ left: `${SCALE_LEFT}%`, width: "34%" }} />
-        <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-primary/90" style={{ left: `${SCALE_LEFT}%`, top: "66%" }}>
-          Buy
-        </span>
+        <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-primary/90" style={{ left: `${SCALE_LEFT}%`, top: "66%" }}>{formatCurrency(range.buy)}</span>
         <span className="absolute top-1/2 ml-2.5 -translate-y-1/2 text-subtle" style={{ left: `${SCALE_LEFT}%` }}>
           No target
         </span>
@@ -87,8 +90,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
   const bandWidth = MIN_BAND + (MAX_BAND - MIN_BAND) * spreadNormalized;
   const buyX = SCALE_LEFT;
   const targetX = spread != null ? clamp(buyX + bandWidth, buyX + MIN_BAND, SCALE_RIGHT) : null;
-  const { x: nowX, state } = currentTonePosition(range);
-  const stateClass = state === "below" ? markerLabelClass("green") : state === "above" ? markerLabelClass("red") : markerLabelClass("neutral");
+  const { x: nowX } = currentTonePosition(range);
 
   return (
     <div className={cn("relative w-full text-xs", tall ? "h-[52px]" : "h-7")} title={spoken}>
@@ -111,7 +113,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
       <span className="absolute h-[8px] w-px -translate-x-1/2 bg-primary/90" style={{ left: `${buyX}%`, top: "calc(50% - 4px)" }} />
       {tall ? (
         <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-primary/90" style={{ left: `${buyX}%`, top: "66%" }}>
-          Buy {formatCurrency(range.buy)}
+          {formatCurrency(range.buy)}
         </span>
       ) : null}
 
@@ -121,7 +123,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
           <span className="absolute h-[8px] w-px -translate-x-1/2 bg-red-500/90 dark:bg-red-400/90" style={{ left: `${targetX}%`, top: "calc(50% - 4px)" }} />
           {tall ? (
             <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-loss/90" style={{ left: `${targetX}%`, top: "66%" }}>
-              Target {formatCurrency(range.target)}
+              {formatCurrency(range.target)}
             </span>
           ) : null}
         </>
@@ -132,13 +134,12 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
         <span className="absolute -left-[4px] top-1/2 -mt-[4px] h-2 w-2 rounded-full bg-white ring-1 ring-background" />
         <span
           className={cn(
-            "absolute whitespace-nowrap bg-background px-1 text-[9px] group-hover:bg-row-hover",
+            "absolute whitespace-nowrap bg-background px-1 text-[9px] text-foreground group-hover:bg-row-hover",
             tall ? "-top-7" : "-top-1",
             nowX > 66 ? "-ml-2.5 -translate-x-full" : "ml-2.5",
-            stateClass
           )}
         >
-          {tall ? `Current ${formatCurrency(range.buy * (1 + range.overBuyPct / 100))}` : formatWholePercent(range.overBuyPct, true)}
+          {tall ? formatCurrency(range.buy * (1 + range.overBuyPct / 100)) : formatWholePercent(range.overBuyPct, true)}
         </span>
       </motion.span>
     </div>
