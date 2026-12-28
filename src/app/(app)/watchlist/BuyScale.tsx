@@ -137,7 +137,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
         <span
           className={cn(
             "absolute left-1/2 -translate-x-1/2 whitespace-nowrap bg-background px-1 text-[9px] text-foreground group-hover:bg-row-hover",
-            tall ? "-top-6" : "-top-1",
+            tall ? "top-[2px]" : "-top-1",
           )}
         >
           {tall ? formatCurrency(range.buy * (1 + range.overBuyPct / 100)) : formatWholePercent(range.overBuyPct, true)}
