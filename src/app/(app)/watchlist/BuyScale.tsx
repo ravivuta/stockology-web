@@ -133,7 +133,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
         <span
           className={cn(
             "absolute whitespace-nowrap bg-background px-1 text-[9px] group-hover:bg-row-hover",
-            tall ? "-top-3.5" : "-top-1",
+            tall ? "-top-7" : "-top-1",
             nowX > 66 ? "-ml-2.5 -translate-x-full" : "ml-2.5",
             stateClass
           )}
