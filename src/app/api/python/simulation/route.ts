@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import {
   computeIosRecommendation,
   computeRiskReturnScore,
+  selectedAnalystTarget,
   type IosStockInput,
 } from "@/lib/ios-recommendation";
 import { resolveHistoryClose, sanitizeProvidedHistory } from "@/lib/historical-price-server";
@@ -131,7 +132,7 @@ export async function POST(request: NextRequest) {
       : supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: historyDays }),
     supabase
       .from("ticker_data")
-      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, company_name, is_etf")
+      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean, company_name, is_etf")
       .filter("symbol", "eq", postgrestEqValue(symbol))
       .maybeSingle(),
     supabase
@@ -159,6 +160,14 @@ export async function POST(request: NextRequest) {
 
   const analystTarget =
     payload.analystTarget != null ? Number(payload.analystTarget) : tickerRow?.analyst_target != null ? Number(tickerRow.analyst_target) : undefined;
+  const analystTargetLow =
+    payload.analystTargetLow != null ? Number(payload.analystTargetLow) : tickerRow?.analyst_target_low != null ? Number(tickerRow.analyst_target_low) : undefined;
+  const analystTargetMedian =
+    payload.analystTargetMedian != null ? Number(payload.analystTargetMedian) : tickerRow?.analyst_target_median != null ? Number(tickerRow.analyst_target_median) : undefined;
+  const analystTargetHigh =
+    payload.analystTargetHigh != null ? Number(payload.analystTargetHigh) : tickerRow?.analyst_target_high != null ? Number(tickerRow.analyst_target_high) : undefined;
+  const analystTargetMean =
+    payload.analystTargetMean != null ? Number(payload.analystTargetMean) : tickerRow?.analyst_target_mean != null ? Number(tickerRow.analyst_target_mean) : undefined;
   const analystAvg =
     typeof payload.analystAvg === "string"
       ? payload.analystAvg
@@ -208,6 +217,10 @@ export async function POST(request: NextRequest) {
       transactionLimit,
       isETF,
       analystTarget,
+      analystTargetLow,
+      analystTargetMedian,
+      analystTargetHigh,
+      analystTargetMean,
       analystAvg,
       marketCap,
       peg,
@@ -238,9 +251,10 @@ export async function POST(request: NextRequest) {
       sellOnlyLongTermQualified: false,
     });
 
+    const selectedTargetForUpside = selectedAnalystTarget(stock).value;
     const hasEnoughUpside =
-      analystTarget != null && analystTarget > 0 && current.close > 0
-        ? ((analystTarget - current.close) / current.close) * 100 >= 25
+      selectedTargetForUpside != null && selectedTargetForUpside > 0 && current.close > 0
+        ? ((selectedTargetForUpside - current.close) / current.close) * 100 >= 25
         : true;
 
     if (rec.action === "BUY" && positionAvg == null) {
@@ -299,21 +313,9 @@ export async function POST(request: NextRequest) {
   }
 
   const finalClose = history.at(-1)?.close ?? 0;
-  const finalDate = history.at(-1)?.date ?? "";
-  if (positionAvg != null && shares > 0 && finalClose > 0) {
-    const profit = (finalClose - positionAvg) * shares;
-    cash += shares * finalClose;
-    sellSignals += 1;
-    totalTrades += 1;
-    if (profit > 0) wins += 1;
-    trades.push({ date: finalDate, action: "SELL (Close)", price: finalClose, profit });
-    returns.push(((finalClose - positionAvg) / positionAvg) * 100);
-    shares = 0;
-    positionAvg = null;
-  }
 
   const startPrice = history[0]?.close ?? 0;
-  const endingValue = cash;
+  const endingValue = cash + (finalClose > 0 ? shares * finalClose : 0);
   const totalReturn = capital > 0 ? ((endingValue - capital) / capital) * 100 : 0;
   const winRate = totalTrades > 0 ? (wins / totalTrades) * 100 : 0;
   const avgProfitPerTrade =
@@ -349,6 +351,21 @@ export async function POST(request: NextRequest) {
       stockLimit,
       transactionLimit,
       sellTargetReference,
+      impactingSettings: [
+        `Buy@Moving Avg: ${shortSMA} days`,
+        `Rebuy factor: ${dynamicFactor.toFixed(2)}%`,
+        `Stock limit: $${stockLimit.toFixed(2)}`,
+        `Transaction limit: $${transactionLimit.toFixed(2)}`,
+        `RSI gate: ${
+          useRSIGating
+            ? `on (${rsiGate.rsiPeriod}-day, oversold ${rsiGate.rsiOversoldThreshold}, overbought ${rsiGate.rsiOverboughtThreshold}, hysteresis ${rsiGate.rsiHysteresisPoints}, rising days ${rsiGate.rsiMinRisingDays})`
+            : "off"
+        }`,
+        isETF
+          ? `ETF profit target setting: ${etfProfitTargetPercent.toFixed(0)}%`
+          : `Stock profit target setting: ${stockProfitTargetPercent.toFixed(0)}%`,
+        `Sell target source: ${sellTargetReference.source}`,
+      ],
       considered: [
         "ETF/Stock profit target settings",
         useRSIGating

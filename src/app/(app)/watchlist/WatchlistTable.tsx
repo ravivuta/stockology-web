@@ -63,7 +63,7 @@ function numbersFor({ stock: s, yearPct, upside, range }: WatchRow): Numbers {
     upside: {
       text: minus(formatUpsidePct(upside)),
       className: upsideTextClass(upside),
-      title: target != null && s.lastPrice ? `Target ${formatCurrency(target)}, price ${formatCurrency(s.lastPrice)}` : undefined,
+      title: target != null && s.lastPrice ? `Analyst target price ${formatCurrency(target)}, price ${formatCurrency(s.lastPrice)}` : undefined,
     },
     score: { text: formatScore(score), className: scoreTextClass(score) },
     yield: {

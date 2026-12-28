@@ -49,6 +49,7 @@ type SingleSimulationResponse = {
     transactionLimit: number;
     sellTargetReference?:
       { source: "Analyst Target" | "Manual Target"; value: number; summary: string } | { source: "Profit Target"; percent: number; summary: string };
+    impactingSettings?: string[];
     considered?: string[];
     notConsidered?: string[];
   };
@@ -149,6 +150,10 @@ export function SymbolLab({ premium }: { premium: boolean }) {
           stockLimit: trackedStock?.stockLimit,
           transactionLimit: trackedStock?.transactionLimit,
           analystTarget: trackedStock?.analystTarget,
+          analystTargetLow: trackedStock?.analystTargetLow,
+          analystTargetMedian: trackedStock?.analystTargetMedian,
+          analystTargetHigh: trackedStock?.analystTargetHigh,
+          analystTargetMean: trackedStock?.analystTargetMean,
           analystAvg: trackedStock?.analystAvg,
           marketCap: trackedStock?.marketCap,
           peg: trackedStock?.peg,
@@ -352,6 +357,15 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
                   {target?.summary ?? "Unavailable"}
                 </span>
               </Fact>
+              {criteria.impactingSettings?.length ? (
+                <Fact label="Impacting settings">
+                  <span className="inline-flex flex-col items-end gap-0.5 text-right">
+                    {criteria.impactingSettings.map((item) => (
+                      <span key={item}>{item}</span>
+                    ))}
+                  </span>
+                </Fact>
+              ) : null}
             </FactSection>
           ) : null}
         </div>

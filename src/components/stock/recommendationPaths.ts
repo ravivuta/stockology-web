@@ -377,6 +377,7 @@ export function decisionSteps(input: {
   closes: number;
   accounts: number;
   sellTarget: number | null;
+  sellTargetManual: boolean;
   shortlisted: boolean;
   outlookOn: boolean;
   cashPct: number;
@@ -404,7 +405,9 @@ export function decisionSteps(input: {
     else step("Low enough, but not ready", "Another check below is not met");
   } else {
     step("You hold it", `${shares(stock.quantity)}${input.accounts > 1 ? ` in ${input.accounts} accounts` : ""}`);
-    const target = input.sellTarget ? `target ${money(input.sellTarget)}` : "no target";
+    const target = input.sellTarget
+      ? `${input.sellTargetManual ? "your target price" : "Analyst target price"} ${money(input.sellTarget)}`
+      : "no target";
     if (flow.result === "sell") step("Time to take profit", `${money(price)}, ${target}`);
     else step("No reason to sell", `${money(price)}, ${target}`);
     if (flow.nodes.has("add_check")) {

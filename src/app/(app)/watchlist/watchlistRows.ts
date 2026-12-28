@@ -44,6 +44,7 @@ export type WatchRow = {
 export type BuyRange = {
   buy: number;
   target: number | null;
+  targetSource: "analyst" | "your" | "model";
   /** Percent the price sits over (or, negative, under) the buy price. */
   overBuyPct: number;
   /** 0 is the buy price, 1 is the target. Null when there is no target above the buy price. */
@@ -71,10 +72,13 @@ export function buyRange(stock: StockHolding, settings?: ProfitTargetSettings): 
   const fallbackPct = stock.isETF === true ? (settings?.etfProfitTarget ?? 50) : (settings?.stockProfitTarget ?? 50);
   const targetPct = expected !== 0 ? expected : fallbackPct;
   const target = analyst != null && analyst > 0 ? analyst : targetPct > 0 ? price * (1 + targetPct / 100) : null;
+  const targetSource: BuyRange["targetSource"] =
+    analyst != null && analyst > 0 ? "analyst" : hasHolding ? "your" : "model";
 
   return {
     buy,
     target,
+    targetSource,
     overBuyPct: (price / buy - 1) * 100,
     at: target != null && target > buy ? (price - buy) / (target - buy) : null,
   };

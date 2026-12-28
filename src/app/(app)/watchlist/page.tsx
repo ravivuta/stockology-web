@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ChevronDown, Search, X } from "lucide-react";
+import { ArrowDown, ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { ActionableFilterIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
 import { ShortlistHeart, shortlistHeartAppearance, type ShortlistHeartAppearance } from "@/components/stock/ShortlistHeart";
 import { usePortfolioStore } from "@/store/portfolioStore";
@@ -491,6 +491,13 @@ export default function WatchlistPage() {
                 { value: "numbers", label: "All numbers" },
               ]}
             />
+            <IconButton
+              label={view === "range" ? "Switch to all-numbers view" : "Switch to buy-and-target view"}
+              className="h-9 w-9"
+              onClick={() => setView((current) => (current === "range" ? "numbers" : "range"))}
+            >
+              <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} />
+            </IconButton>
           </div>
 
           {rows.length === 0 ? (

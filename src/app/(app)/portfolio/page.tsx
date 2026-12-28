@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { PortfolioSimulateLink } from "@/components/nav/PortfolioSimulateLink";
 import { AddAssetButton } from "@/components/portfolio/AddAssetForm";
 import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
@@ -12,7 +12,7 @@ import { HoldingsTable, type HoldingRow, type HoldingsView, type SortKey } from 
 import { AccountTabs, ALL_ACCOUNTS, AssetSplit } from "@/components/portfolio/PortfolioSummary";
 import { ActionableFilterIcon, ShortlistFilterHeartIcon } from "@/components/stock/FilterBarIcons";
 import { StockDetailModal } from "@/components/stock/StockDetailModal";
-import { Button, Change, EmptyState, PageHeader, SectionTitle, Segmented } from "@/components/ui/kit";
+import { Button, Change, EmptyState, IconButton, PageHeader, SectionTitle, Segmented } from "@/components/ui/kit";
 import type { SortDirection } from "@/components/ui/SortableHeaderCell";
 import { useOneYearChangePercents } from "@/hooks/useOneYearChangePercents";
 import { buyRange } from "@/app/(app)/watchlist/watchlistRows";
@@ -406,7 +406,18 @@ export default function PortfolioPage() {
 
       {accountTabs.length > 1 ? (
         <section aria-label="Balance">
-          <AccountTabs accounts={accountTabs} value={selectedAccount} onChange={setSelectedAccount} />
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <AccountTabs accounts={accountTabs} value={selectedAccount} onChange={setSelectedAccount} />
+            </div>
+            <IconButton
+              label={view === "buyTarget" ? "Switch to position columns" : "Switch to Buy/Target columns"}
+              className="mt-1 h-9 w-9 shrink-0"
+              onClick={() => setView((current) => (current === "buyTarget" ? "position" : "buyTarget"))}
+            >
+              <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} />
+            </IconButton>
+          </div>
           <AssetSplit
             parts={[
               { label: "Stocks", value: split.stocks, color: "var(--home-chart-cost-line)" },
@@ -467,17 +478,26 @@ export default function PortfolioPage() {
             <SectionTitle
               note={countNote}
               action={
-                <Segmented
-                  className="max-md:hidden"
-                  label="Table columns"
-                  options={[
-                    { value: "position", label: "Position" },
-                    { value: "research", label: "Research" },
-                    { value: "buyTarget", label: "Buy/Target" },
-                  ]}
-                  value={view}
-                  onChange={setView}
-                />
+                <div className="flex items-center gap-1">
+                  <Segmented
+                    className="max-md:hidden"
+                    label="Table columns"
+                    options={[
+                      { value: "position", label: "Position" },
+                      { value: "research", label: "Research" },
+                      { value: "buyTarget", label: "Buy/Target" },
+                    ]}
+                    value={view}
+                    onChange={setView}
+                  />
+                  <IconButton
+                    label={view === "buyTarget" ? "Switch to position columns" : "Switch to Buy/Target columns"}
+                    className="h-9 w-9"
+                    onClick={() => setView((current) => (current === "buyTarget" ? "position" : "buyTarget"))}
+                  >
+                    <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} />
+                  </IconButton>
+                </div>
               }
             >
               Holdings

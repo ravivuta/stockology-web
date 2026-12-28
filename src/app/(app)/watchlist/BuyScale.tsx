@@ -16,7 +16,7 @@ export function ScaleHeader({ children }: { children: React.ReactNode }) {
   return (
     <span className="flex h-11 items-center justify-between px-3 text-xs font-normal">
       <span>{children}</span>
-      <span className="inline-flex items-center gap-2 text-subtle" title="Current price, Buy price, Target price">
+      <span className="inline-flex items-center gap-2 text-subtle" title="Current price, Buy price, Analyst/your target price">
         <span className="inline-flex items-center gap-1">
           <span className="h-1.5 w-1.5 rounded-full bg-white ring-1 ring-background" />
           Current
@@ -67,7 +67,9 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
   const spoken = !range
     ? "No buy price yet"
     : `${formatWholePercent(Math.abs(range.overBuyPct))} ${range.overBuyPct <= 0 ? "under" : "over"} the ${formatCurrency(range.buy)} buy price. ${
-        range.target ? `Target ${formatCurrency(range.target)}.` : "No target yet."
+        range.target
+          ? `${range.targetSource === "your" ? "Your target price" : range.targetSource === "analyst" ? "Analyst target price" : "Target price"} ${formatCurrency(range.target)}.`
+          : "No target price yet."
       }`;
 
   if (!range) {

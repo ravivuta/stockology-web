@@ -241,7 +241,7 @@ const COLUMN: Record<ColumnKey, Column> = {
   buyTarget: {
     key: "buyTarget",
     label: "Price vs Buy/Target",
-    className: "min-w-[220px]",
+    className: "min-w-[320px]",
     cell: ({ range }) => <BuyScale range={range} order={0} tall />,
   },
   buyUnder: {
@@ -255,7 +255,7 @@ const COLUMN: Record<ColumnKey, Column> = {
 const VIEWS: Record<HoldingsView, Column[]> = {
   position: [COLUMN.shares, COLUMN.lastPrice, COLUMN.today, COLUMN.averageCost, COLUMN.costBasis, COLUMN.value, COLUMN.share, COLUMN.gainLoss, COLUMN.signal],
   research: [COLUMN.lastPrice, COLUMN.today, COLUMN.year, COLUMN.yield, COLUMN.analyst, COLUMN.peg, COLUMN.debt, COLUMN.upside, COLUMN.score, COLUMN.signal],
-  buyTarget: [COLUMN.buyTarget, COLUMN.lastPrice, COLUMN.buyUnder, COLUMN.upside, COLUMN.score, COLUMN.signal],
+  buyTarget: [COLUMN.buyTarget, COLUMN.gainLoss, COLUMN.upside, COLUMN.score],
 };
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
@@ -393,7 +393,14 @@ export function HoldingsTable({
                       )}
                     </span>
                     <span className="mt-1 block text-xs">
-                      <NextStep stock={stock} />
+                      {view === "buyTarget" ? (
+                        <Change value={gain.amount}>
+                          {`${gain.amount >= 0 ? "+" : ""}${formatWholeCurrency(gain.amount)}`}
+                          {gain.pct == null ? "" : ` (${Math.abs(Math.round(gain.pct))}%)`}
+                        </Change>
+                      ) : (
+                        <NextStep stock={stock} />
+                      )}
                     </span>
                   </span>
                 </button>

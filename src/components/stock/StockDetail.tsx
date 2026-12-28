@@ -81,6 +81,7 @@ export function StockDetail({ symbol, inModal = false }: { symbol: string; inMod
         closes: d.closesCount,
         accounts: new Set(d.openLots.map((l) => accountKey(l.account))).size,
         sellTarget: d.sellTarget?.price ?? null,
+        sellTargetManual: d.sellTarget?.manual === true,
         shortlisted: shortlist.pinned || shortlist.ranked,
         outlookOn: d.outlook.on,
         cashPct: d.outlook.cashPct,
