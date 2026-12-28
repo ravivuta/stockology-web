@@ -84,7 +84,7 @@ function readableTrade(action: string): { label: string; detail: string; sell: b
 
 export function SymbolLab({ premium }: { premium: boolean }) {
   const listId = useId();
-  const [symbol, setSymbol] = useState("AAPL");
+  const [symbol, setSymbol] = useState("TSLA");
   const [capital, setCapital] = useState("10000");
   const [years, setYears] = useState("1");
   const [finished, setFinished] = useState<Finished | null>(null);

@@ -13,7 +13,7 @@ import {
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { usePortfolioStore } from "@/store/portfolioStore";
-import { MarketPanel, SentimentPanel } from "./NewsSide";
+import { SentimentPanel, MarketPanel } from "./NewsSide";
 import { NewsStory, STORY_GRID, newsDay, type NewsDay } from "./NewsStory";
 import { useTickerClass } from "@/hooks/useShortlist";
 
@@ -102,14 +102,17 @@ export default function NewsPage() {
 
       <div className="min-[1360px]:grid min-[1360px]:grid-cols-[minmax(0,1fr)_304px] min-[1360px]:gap-x-14">
         <aside
-          aria-label="Market"
+          aria-label="Sentiment"
           className="mb-6 border-t border-border min-[1360px]:sticky min-[1360px]:top-24 min-[1360px]:col-start-2 min-[1360px]:row-start-1 min-[1360px]:mb-0 min-[1360px]:space-y-10 min-[1360px]:self-start min-[1360px]:border-0"
         >
-          <MarketPanel />
           {showSentiment && !loading ? <SentimentPanel items={items} bySymbol={bySymbol} tickerClass={tickerClass} /> : null}
         </aside>
 
         <div className="min-w-0 min-[1360px]:col-start-1 min-[1360px]:row-start-1">
+          <div className="mb-7">
+            <MarketPanel />
+          </div>
+
           <div className="mb-7 flex flex-col gap-3 sm:flex-row-reverse sm:items-center sm:justify-between">
             <div className="relative sm:w-64">
               <Search

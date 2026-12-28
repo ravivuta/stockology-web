@@ -77,16 +77,19 @@ export function MarketPanel() {
   );
 
   return (
-    <SideSection title="S&P 500" summary={price}>
-      {latest ? (
-        <div className="mb-3">
-          <p className="text-[1.75rem] leading-tight tracking-[-0.03em]">{price}</p>
-          <p className="text-sm text-subtle">
-            SPY, {latest.date === new Date().toISOString().slice(0, 10) ? "current" : "last close"}{" "}
-            {new Date(`${latest.date.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}
-          </p>
-        </div>
-      ) : null}
+    <section className="border-y border-border py-5">
+      <div className="mb-3 flex items-center justify-between gap-4">
+        <h2 className="text-base font-semibold">S&amp;P 500</h2>
+        {latest ? (
+          <div className="text-right">
+            <p className="text-xl leading-tight tracking-[-0.02em]">{price}</p>
+            <p className="text-xs text-subtle">
+              SPY, {latest.date === new Date().toISOString().slice(0, 10) ? "current" : "last close"}{" "}
+              {new Date(`${latest.date.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}
+            </p>
+          </div>
+        ) : null}
+      </div>
       <div style={chartSignals}>
         <StockHistoricalChart
           symbol="SPY"
@@ -103,7 +106,7 @@ export function MarketPanel() {
           lineColor="var(--chart-market)"
         />
       </div>
-    </SideSection>
+    </section>
   );
 }
 
