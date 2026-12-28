@@ -5,7 +5,7 @@
 /* Two schemes, one language: near-black with lime and gold, and its daylight version.
    `primary` is lime used as ink (text, lines). `lime` is the bright fill, always with `lime-ink` on it. */
 :root {
-  --theme-background: #f3f4ec;
+  --theme-background: #f0f0f0;
   --theme-surface: #fafbf5;
   --theme-surface-elevated: #ffffff;
   --theme-muted: #e8ebdd;
@@ -89,7 +89,7 @@
 }
 
 .dark {
-  --theme-background: #0a0b08;
+  --theme-background: #070b12;
   --theme-surface: #11130e;
   --theme-surface-elevated: #14170f;
   --theme-muted: #1c2016;
