@@ -77,7 +77,9 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
         <span className="sr-only">{spoken}</span>
         <span className={cn("absolute left-0 bg-primary/25", bandTop, bandHeight)} style={{ width: `${SCALE_LEFT}%` }} />
         <span className={cn("absolute rounded-full bg-foreground/25", bandTop, bandHeight)} style={{ left: `${SCALE_LEFT}%`, width: "34%" }} />
-        <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-primary/90" style={{ left: `${SCALE_LEFT}%`, top: "66%" }}>{formatCurrency(range.buy)}</span>
+        <span className="absolute -translate-x-1/2 whitespace-nowrap text-[9px] text-primary/90" style={{ left: `${SCALE_LEFT}%`, top: "66%" }}>
+          Buy
+        </span>
         <span className="absolute top-1/2 ml-2.5 -translate-y-1/2 text-subtle" style={{ left: `${SCALE_LEFT}%` }}>
           No target
         </span>
