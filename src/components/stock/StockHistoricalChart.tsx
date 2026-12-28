@@ -31,9 +31,9 @@ type Props = {
   buyLots?: ChartBuyLot[] | null;
   /** Sold lots, marked where they were sold. */
   soldLots?: (ChartSoldLot & { quantity?: number })[] | null;
-  /** Shades the prices under this level as the place to buy. */
+  /** Draws the buy level line. */
   buyLevel?: { price: number; word: string } | null;
-  /** Shades the prices over this level as the place to sell. */
+  /** Draws the sell level line. */
   sellLevel?: number | null;
   points: PricePoint[] | null;
   loading: boolean;
@@ -51,7 +51,6 @@ const RANGE_LABEL: Record<ChartRange, string> = { "1w": "1W", "1mo": "1M", "3mo"
 /** A level is drawn while the price line keeps at least this share of the height. */
 const MIN_PRICE_SHARE = 0.3;
 
-/** The chart's two accents carry the buy and sell colors here: green zones and dots to buy, red to sell. */
 const SIGNALS = {
   "--chart-you": "var(--rec-buy)",
   "--chart-market": "var(--rec-sell)",
@@ -158,8 +157,8 @@ export function StockHistoricalChart({
     }
     const bounds = paddedValueDomain([lo, hi], 0.12);
     const out: ChartLevel[] = [];
-    if (sellPrice != null && drawn.has(sellPrice)) out.push({ value: sellPrice, label: "Sell zone", tone: "market", fill: "above", dashed: true, labelInFill: true });
-    if (buyPrice != null && drawn.has(buyPrice)) out.push({ value: buyPrice, label: "Buy zone", tone: "you", fill: "below", labelInFill: true });
+    if (sellPrice != null && drawn.has(sellPrice)) out.push({ value: sellPrice, label: "Sell", tone: "market", dashed: true });
+    if (buyPrice != null && drawn.has(buyPrice)) out.push({ value: buyPrice, label: "Buy", tone: "you", dashed: true });
     if (paid != null && drawn.has(paid)) {
       out.push({ value: paid, label: "", tone: "quiet", dashed: true });
     }
