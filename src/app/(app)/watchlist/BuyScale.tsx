@@ -16,7 +16,9 @@ export function ScaleHeader({ children }: { children: React.ReactNode }) {
   return (
     <span className="flex h-11 items-center justify-between px-3 text-xs font-normal">
       <span>{children}</span>
-      <span className="text-subtle">N / B / T</span>
+      <span className="text-subtle" title="C: current price, B: buy price, T: target price">
+        C / B / T
+      </span>
     </span>
   );
 }
@@ -51,7 +53,7 @@ function currentTonePosition(range: BuyRange): { x: number; state: "below" | "in
   return { x: clamp(nowX, SCALE_LEFT, SCALE_RIGHT), state: "inside", currentPrice };
 }
 
-/** Per-row buy→target band with current marker and over/under zones. */
+/** Per-row C/B/T mini scale with shaded zones and explicit markers. */
 export function BuyScale({ range, order, tall }: { range: BuyRange | null; order: number; tall?: boolean }) {
   const reduce = useReducedMotion();
   const move = { duration: reduce ? 0 : 0.7, delay: reduce ? 0 : Math.min(order, 14) * 0.028, ease: [0.22, 1, 0.36, 1] as const };
@@ -68,7 +70,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
     return (
       <div className={cn("relative w-full text-xs", "h-[52px]")} title={spoken}>
         <span className="sr-only">{spoken}</span>
-        <span className={cn("absolute left-0 bg-primary/20", bandTop, bandHeight)} style={{ width: `${SCALE_LEFT}%` }} />
+        <span className={cn("absolute left-0 bg-primary/25", bandTop, bandHeight)} style={{ width: `${SCALE_LEFT}%` }} />
         <span className={cn("absolute rounded-full bg-foreground/25", bandTop, bandHeight)} style={{ left: `${SCALE_LEFT}%`, width: "34%" }} />
         <span className="absolute -translate-x-1/2 text-[9px] text-primary/90" style={{ left: `${SCALE_LEFT}%`, top: "66%" }}>B</span>
         <span className="absolute top-1/2 ml-2.5 -translate-y-1/2 text-subtle" style={{ left: `${SCALE_LEFT}%` }}>
@@ -91,17 +93,17 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
       <span className="sr-only">{spoken}</span>
 
       {/* Below-buy zone */}
-      <span className={cn("absolute left-0 bg-primary/20", bandTop, bandHeight)} style={{ width: `${buyX}%` }} />
+      <span className={cn("absolute left-0 bg-primary/25", bandTop, bandHeight)} style={{ width: `${buyX}%` }} />
 
-      {/* Target-above zone (only when target exists) */}
-      {targetX != null ? <span className={cn("absolute right-0 bg-red-500/22 dark:bg-red-400/22", bandTop, bandHeight)} style={{ left: `${targetX}%` }} /> : null}
-
-      {/* Buy→Target band */}
+      {/* Buy→Target neutral band */}
       {targetX != null ? (
-        <span className={cn("absolute rounded-full bg-foreground/25", bandTop, bandHeight)} style={{ left: `${buyX}%`, width: `${targetX - buyX}%` }} />
+        <span className={cn("absolute rounded-full bg-amber-500/30 dark:bg-amber-300/25", bandTop, bandHeight)} style={{ left: `${buyX}%`, width: `${targetX - buyX}%` }} />
       ) : (
         <span className={cn("absolute rounded-full bg-foreground/25", bandTop, bandHeight)} style={{ left: `${buyX}%`, width: "34%" }} />
       )}
+
+      {/* Above-target zone */}
+      {targetX != null ? <span className={cn("absolute right-0 bg-red-500/25 dark:bg-red-400/25", bandTop, bandHeight)} style={{ left: `${targetX}%` }} /> : null}
 
       {/* Buy marker */}
       <span className="absolute h-[8px] w-px -translate-x-1/2 bg-primary/90" style={{ left: `${buyX}%`, top: "calc(50% - 4px)" }} />
@@ -133,7 +135,7 @@ export function BuyScale({ range, order, tall }: { range: BuyRange | null; order
             stateClass
           )}
         >
-          {tall ? "N" : formatWholePercent(range.overBuyPct, true)}
+          {tall ? "C" : formatWholePercent(range.overBuyPct, true)}
         </span>
       </motion.span>
     </div>

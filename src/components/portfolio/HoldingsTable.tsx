@@ -104,6 +104,30 @@ function upsideTextClass(upside: number | null | undefined): string {
   return "text-[color:var(--status-loss)]";
 }
 
+type PortfolioValueTone = "green" | "yellow" | "orange" | "red";
+
+/** Match iOS paid-vs-limit thresholds. */
+function costBasisTone(costBasis: number, stockLimit: number): PortfolioValueTone {
+  const limit = stockLimit > 0 ? stockLimit : 10_000;
+  if (costBasis > limit * 2) return "red";
+  if (costBasis < limit) return "green";
+  if (costBasis < limit * 1.5) return "yellow";
+  return "orange";
+}
+
+function costBasisTextClass(tone: PortfolioValueTone): string {
+  switch (tone) {
+    case "green":
+      return "text-[var(--rec-buy)]";
+    case "yellow":
+      return "text-[var(--home-chart-cash-line)]";
+    case "orange":
+      return "text-[var(--rec-caution)]";
+    case "red":
+      return "text-[var(--chart-loss)]";
+  }
+}
+
 const tier = (className: string, text: string) => <span className={className}>{text}</span>;
 
 function gainOf({ metrics }: HoldingRow) {
@@ -135,7 +159,10 @@ const COLUMN: Record<Exclude<SortKey, "symbol"> | "share", Column> = {
   costBasis: {
     key: "costBasis",
     label: "Paid",
-    cell: ({ metrics }) => <span className="font-medium text-[color:var(--home-chart-cost-line)]">{formatWholeCurrency(metrics.costBasis)}</span>,
+    cell: ({ metrics, stock }) => {
+      const tone = costBasisTone(metrics.costBasis, stock.stockLimit ?? 10_000);
+      return <span className={cn("font-medium", costBasisTextClass(tone))}>{formatWholeCurrency(metrics.costBasis)}</span>;
+    },
   },
   value: { key: "value", label: "Value", cell: ({ metrics }) => formatWholeCurrency(metrics.value) },
   share: {

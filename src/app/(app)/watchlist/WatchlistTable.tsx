@@ -250,7 +250,7 @@ function WideTable({ shortlist, rows, view, sort, direction, expanded, onSort, o
                   title="Sort by how close the price is to your buy price"
                   className="h-11 whitespace-nowrap text-primary"
                 >
-                  Buy price
+                  Price vs Buy/Target
                 </button>
               </ScaleHeader>
             </th>
@@ -393,7 +393,7 @@ function PhoneList({ shortlist, rows, sort, expanded, onToggle, onOpen, onHeart,
       <div className={cn(PHONE_GRID, "sticky top-16 z-20 border-b border-border bg-background")} aria-hidden="true">
         <span />
         <ScaleHeader>
-          <span className="inline-flex h-11 items-center whitespace-nowrap text-primary">Buy price</span>
+          <span className="inline-flex h-11 items-center whitespace-nowrap text-primary">Price vs Buy/Target</span>
         </ScaleHeader>
         <span className="text-right text-xs text-subtle">Next step</span>
       </div>
