@@ -10,7 +10,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: "Stocks PM — Portfolio allocation & recommendations",
   description:
-    "Enter your holdings and cash, see allocation and performance, and get clear rules-based recommendations. Web companion to the Stocks PM iOS app—not financial advice.",
+    "Enter your holdings and cash, see allocation and performance, and get clear rules-based recommendations for the web app—not financial advice.",
   icons: {
     icon: withAppBasePath("/brand/stocks-pm-ios-logo.png"),
     apple: withAppBasePath("/brand/stocks-pm-ios-logo.png"),

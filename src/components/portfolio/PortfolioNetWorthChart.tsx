@@ -152,7 +152,7 @@ export function PortfolioNetWorthChart({ stocks, cash, tradeJournal }: Props) {
       ? "Daily totals from your account (U.S. market calendar dates), ending with today’s live portfolio value."
       : meta?.source === "journal"
         ? "Estimated from recorded trades using each trade’s price; positions added without trades aren’t reflected in the past."
-        : "No dated history yet—the line shows your current total. Use the mobile app while signed in, or record trades from stock details, to build a timeline.";
+        : "No dated history yet—the line shows your current total. Record trades from stock details to build a timeline.";
 
   return (
     <div className="space-y-3">

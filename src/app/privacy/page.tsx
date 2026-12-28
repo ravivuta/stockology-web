@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <PublicPage path="/privacy" title="Privacy policy">
       <div className="space-y-6">
         <p>
-          AppAiTech keeps data collection narrow. Stocks PM may store portfolio settings, holdings, snapshots, and account-linked preferences so the web app and iOS app stay in sync.
+          AppAiTech keeps data collection narrow. Stocks PM may store portfolio settings, holdings, snapshots, and account-linked preferences for your web account.
         </p>
         <p>
           Authentication is handled through Google via Supabase. Billing and subscription events may be processed through Stripe. We do not connect directly to brokerage accounts.
