@@ -5,22 +5,22 @@
 /* Two schemes, one language: near-black with lime and gold, and its daylight version.
    `primary` is lime used as ink (text, lines). `lime` is the bright fill, always with `lime-ink` on it. */
 :root {
-  --theme-background: #e7ecd8;
-  --theme-surface: #f1f5e4;
+  --theme-background: #f3f4ec;
+  --theme-surface: #fafbf5;
   --theme-surface-elevated: #ffffff;
-  --theme-muted: #dde4c9;
-  --theme-row-hover: #e3eacb;
-  --theme-border: #cfd7b8;
-  --theme-border-subtle: #dbe3c5;
-  --theme-border-strong: #afb98f;
+  --theme-muted: #e8ebdd;
+  --theme-row-hover: #ebeee1;
+  --theme-border: #d9ddcb;
+  --theme-border-subtle: #e6e9db;
+  --theme-border-strong: #b9bfa6;
   --theme-foreground: #15180e;
-  --theme-text-secondary: #566043;
+  --theme-text-secondary: #5a5f4b;
   --theme-primary: #4a6b00;
   --theme-primary-light: #5d8500;
   --theme-primary-foreground: #ffffff;
-  --theme-gold: #96721c;
+  --theme-gold: #86600f;
   --theme-error: #a8321c;
-  --theme-error-bg: #f2dfd3;
+  --theme-error-bg: #f7e4dd;
   --chart-you: #679200;
   --chart-market: #b98a2c;
   --chart-paid: #c3c9b1;
