@@ -7,6 +7,7 @@ import { PortfolioSimulateLink } from "@/components/nav/PortfolioSimulateLink";
 import { AddAssetButton } from "@/components/portfolio/AddAssetForm";
 import { CsvImportExportBar } from "@/components/portfolio/CsvImportExportBar";
 import { HoldingsHeatMap, PaidAndGainedBars, type HoldingBar } from "@/components/portfolio/HoldingsCharts";
+import { PerformanceChart } from "@/components/dashboard/PerformanceChart";
 import { positionMetrics } from "@/components/portfolio/holdingsMath";
 import { HoldingsTable, type HoldingRow, type HoldingsView, type SortKey } from "@/components/portfolio/HoldingsTable";
 import { AccountTabs, ALL_ACCOUNTS, AssetSplit } from "@/components/portfolio/PortfolioSummary";
@@ -83,6 +84,7 @@ export default function PortfolioPage() {
   const [heartFilter, setHeartFilter] = useState<ShortlistFilter>("");
   const [selectedAccount, setSelectedAccount] = useState<string>(ALL_ACCOUNTS);
   const [chart, setChart] = useState<"bars" | "heatmap">("bars");
+  const [chartView, setChartView] = useState<"positions" | "performance">("positions");
   const [view, setView] = useState<HoldingsView>("position");
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
 
@@ -448,21 +450,38 @@ export default function PortfolioPage() {
                 ) : null
               }
               action={
-                <Segmented
-                  label="Chart"
-                  options={[
-                    { value: "bars", label: "Bars" },
-                    { value: "heatmap", label: "Heat map" },
-                  ]}
-                  value={chart}
-                  onChange={setChart}
-                />
+                <div className="flex items-center gap-2">
+                  <Segmented
+                    label="Chart view"
+                    options={[
+                      { value: "positions", label: "Positions" },
+                      { value: "performance", label: "Performance" },
+                    ]}
+                    value={chartView}
+                    onChange={setChartView}
+                  />
+                  {chartView === "positions" ? (
+                    <Segmented
+                      label="Positions chart"
+                      options={[
+                        { value: "bars", label: "Bars" },
+                        { value: "heatmap", label: "Heat map" },
+                      ]}
+                      value={chart}
+                      onChange={setChart}
+                    />
+                  ) : null}
+                </div>
               }
             >
-              {chart === "bars" ? "Paid and gained" : "Size and gain"}
+              {chartView === "performance" ? "Performance" : chart === "bars" ? "Paid and gained" : "Size and gain"}
             </SectionTitle>
             <div className="mt-5">
-              {holdingBars.length === 0 ? (
+              {chartView === "performance" ? (
+                <PerformanceChart
+                  todayNote="Today’s change compares live prices with each holding’s previous close when available."
+                />
+              ) : holdingBars.length === 0 ? (
                 <p className="border-y border-border py-12 text-[15px] text-subtle">
                   {filtered ? "Nothing to chart with these filters." : "This account has no holdings."}
                 </p>

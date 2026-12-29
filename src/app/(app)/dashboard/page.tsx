@@ -7,7 +7,6 @@ import { Allocation } from "@/components/dashboard/Allocation";
 import { Holdings } from "@/components/dashboard/Holdings";
 import { NextMoves } from "@/components/dashboard/NextMoves";
 import { Outlook, useOutlookRefresh } from "@/components/dashboard/Outlook";
-import { PerformanceChart } from "@/components/dashboard/PerformanceChart";
 import { Targets } from "@/components/dashboard/Targets";
 import { TotalValue } from "@/components/dashboard/TotalValue";
 import { usePortfolioSummary } from "@/components/dashboard/usePortfolioSummary";
@@ -19,20 +18,12 @@ function Today() {
   const summary = usePortfolioSummary();
   const refreshing = useOutlookRefresh();
   const { accountBreakdown: accounts, targets } = summary;
-  const todayNote = summary.showTodayChange
-    ? summary.quotesReady
-      ? "Today’s change compares live prices with each holding’s previous close."
-      : "Today’s change is the last live calculation, shown while prices refresh."
-    : summary.todayStatusLoading
-      ? "Today’s change is loading from live prices."
-      : "Today’s change appears on U.S. trading days from 8:00 AM ET, once live prices are available.";
 
   return (
     <div className="space-y-14">
       <div className="grid gap-x-14 gap-y-12 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           <TotalValue summary={summary} />
-          <PerformanceChart className="mt-6" todayNote={todayNote} />
         </div>
         <div className="grid min-w-0 content-start gap-x-14 gap-y-8 md:max-xl:grid-cols-2">
           <NextMoves stocks={stocks} refreshing={refreshing} />
