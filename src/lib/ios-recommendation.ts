@@ -431,49 +431,6 @@ export function passesIndexMarketRecovery(closes: number[]): boolean {
   return passesIndexOversoldRecovery(closes) || passesIndexThrustBounce(closes);
 }
 
-export function deriveMarketRegimeNowcast(
-  macroScore: number | null,
-  spyVsSma200Pct: number | undefined,
-  iwmVsSma200Pct: number | undefined,
-  oversoldRecovery: boolean,
-  thrustBounce: boolean
-): { regime: "risk_on" | "neutral" | "elevated" | "risk_off"; cashTargetPct: number } {
-  const deepDrawdown = (spyVsSma200Pct ?? 100) <= -5 || (iwmVsSma200Pct ?? 100) <= -5;
-  const overextended = (spyVsSma200Pct ?? -100) >= 6 || (iwmVsSma200Pct ?? -100) >= 6;
-  const mildlyExtended = (spyVsSma200Pct ?? -100) >= 3 || (iwmVsSma200Pct ?? -100) >= 3;
-  const easeDefensive = oversoldRecovery || thrustBounce;
-
-  if (macroScore != null) {
-    if (macroScore <= 20) return { regime: "risk_off", cashTargetPct: 50 };
-    if (macroScore <= 35 || (macroScore <= 45 && overextended)) {
-      return easeDefensive
-        ? { regime: "elevated", cashTargetPct: 25 }
-        : { regime: "risk_off", cashTargetPct: 35 };
-    }
-  }
-  if (deepDrawdown) {
-    return easeDefensive
-      ? { regime: "elevated", cashTargetPct: 25 }
-      : { regime: "risk_off", cashTargetPct: 35 };
-  }
-  if (overextended) {
-    return { regime: "elevated", cashTargetPct: 25 };
-  }
-  if (macroScore == null) {
-    if (mildlyExtended) return { regime: "elevated", cashTargetPct: 25 };
-    if (oversoldRecovery) return { regime: "risk_on", cashTargetPct: 10 };
-    return { regime: "neutral", cashTargetPct: 30 };
-  }
-  if (macroScore <= 50 || (macroScore < 55 && mildlyExtended)) {
-    if (oversoldRecovery && macroScore >= 45) return { regime: "neutral", cashTargetPct: 30 };
-    return { regime: "elevated", cashTargetPct: 25 };
-  }
-  if (macroScore >= 65 || (oversoldRecovery && macroScore >= 55)) {
-    return { regime: "risk_on", cashTargetPct: 10 };
-  }
-  return { regime: "neutral", cashTargetPct: 30 };
-}
-
 export function passesRSISellSignalWithHysteresis(
   closes: number[],
   period: number,

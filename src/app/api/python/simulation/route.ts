@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { calculateTradingLimits, formatRebuyDrop, type IosStockInput } from "@/lib/ios-recommendation";
 import { createLabStrategy, LAB_RSI_GATE, LAB_RSI_HISTORY_DAYS } from "@/lib/lab-strategy-engine";
-import { usesDipRules } from "@/lib/lab-strategies";
 import { resolveHistoryClose, sanitizeProvidedHistory } from "@/lib/historical-price-server";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
 
@@ -104,7 +103,6 @@ export async function POST(request: NextRequest) {
   const stockProfitTargetPercent = clampNumber(payload.stockProfitTargetPercent ?? 50, 50, 0, 500);
   const rsiGate = LAB_RSI_GATE;
   const useRSIGating = payload.useRSIGating == null ? true : Boolean(payload.useRSIGating);
-  const useTraderMode = payload.useTraderMode === true;
   const manualTarget = payload.targetPrice != null ? Number(payload.targetPrice) : undefined;
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -219,9 +217,7 @@ export async function POST(request: NextRequest) {
     lab = await createLabStrategy(supabase, payload, {
       startDate: history[shortSMA].date,
       historyDays,
-      capital,
       useRSIGating,
-      useTraderMode,
       etfProfitTargetPercent,
       stockProfitTargetPercent,
     });
@@ -266,9 +262,7 @@ export async function POST(request: NextRequest) {
       closes: recentCloses,
       escalatingEntry,
       cash,
-      portfolioValue: cash + shares * price,
       limitToCash: false,
-      holdBudget: capital,
     });
 
     if (decision?.action === "BUY" || decision?.action === "ADD") {
@@ -344,7 +338,7 @@ export async function POST(request: NextRequest) {
       stockLimit,
       transactionLimit,
       sellTargetReference,
-      impactingSettings: !usesDipRules(lab.id) ? [] : [
+      impactingSettings: lab.id !== "trader" ? [] : [
         `Buy@Moving Avg: ${shortSMA} days`,
         `Rebuy drop: ${rebuyDrop}`,
         `Stock limit: $${stockLimit.toFixed(2)}`,
@@ -354,7 +348,7 @@ export async function POST(request: NextRequest) {
             ? `on (${rsiGate.rsiPeriod}-day, oversold ${rsiGate.rsiOversoldThreshold}, overbought ${rsiGate.rsiOverboughtThreshold}, hysteresis ${rsiGate.rsiHysteresisPoints}, rising days ${rsiGate.rsiMinRisingDays})`
             : "off"
         }`,
-        `Mode: ${lab.useTraderMode ? "trader" : "investor"}`,
+        "Mode: trader",
         isETF
           ? `ETF profit target setting: ${etfProfitTargetPercent.toFixed(0)}%`
           : `Stock profit target setting: ${stockProfitTargetPercent.toFixed(0)}%`,

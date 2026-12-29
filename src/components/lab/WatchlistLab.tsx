@@ -132,7 +132,6 @@ export function useShortlistReplay() {
           etfProfitTargetPercent: state.etfProfitTarget,
           stockProfitTargetPercent: state.stockProfitTarget,
           useRSIGating,
-          useTraderMode: state.traderModeEnabled,
           stocks: stocks.map((stock) => ({ ...stock, recommendation: undefined })),
         }),
       });

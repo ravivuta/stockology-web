@@ -3,51 +3,39 @@ export type LabIndex = (typeof LAB_INDEXES)[number];
 
 export const LAB_STRATEGIES = [
   {
-    id: "dip",
-    name: "Dip Buying with Target Exits",
+    id: "indexHold",
+    name: "Buy on index dip and Hold",
     summary:
-      "Buys at or below each stock's moving average, adds on deeper drops, trims oversized positions when they recover, and sells at the analyst or ETF profit target.",
-  },
-  {
-    id: "pullback",
-    name: "Index Pullback Batch Buy",
-    summary:
-      "When the index falls 5% below its 3-month high, buys one trade of every selected stock, and again at each further 5% drop, up to each stock's limit. With RSI on, waits for the index's RSI to recover from oversold. Sells at the analyst or ETF profit target, or when the index is 10% above its 200-day average.",
-  },
-  {
-    id: "confirmed",
-    name: "Index-Confirmed Dip Buying",
-    summary:
-      "Dip Buying with Target Exits, but buys and adds only while the index is below its 50-day average. With RSI on, the index also needs an oversold RSI recovery.",
-  },
-  {
-    id: "regime",
-    name: "Market Regime Cash Reserve",
-    summary:
-      "Dip Buying with Target Exits with the app's market outlook rules, replayed from SPY and IWM. Buys pause while cash is below the regime's target, and profitable oversized positions are trimmed in a risk-off regime.",
+      "Buys one trade of each shortlisted stock when the index is below its 200-day average. Adds another trade each time the index falls 5% below its level at that stock's last buy, up to the stock limit. With RSI on, buys and adds wait for the index's RSI to recover from oversold. Never reduces or sells.",
+    note: "Note: This replay times every buy from the index alone and never reduces or sells. Each stock's moving average, score, analyst target, AI sentiment, and market outlook are not used.",
   },
   {
     id: "trader",
-    name: "Trader Mode Exits",
+    name: "Buy on stock dip and trade on weakness",
     summary:
-      "Dip Buying with Target Exits in Trader mode. With RSI on, sells everything when RSI is overbought and less than 10% upside remains. Also exits after a 25% gain when the score is weak and RSI is falling.",
+      "The app's recommendation engine with Trader mode on. Buys at or below each stock's moving average, adds on deeper drops up to twice the stock limit, and trims oversized positions when they recover. Sells at the target, when RSI is overbought with little upside left (RSI on), or after a 25% gain when the score is weak and RSI is falling.",
+    note: "Note: This replay leaves out the score and upside checks for new buys, AI sentiment, the wash-sale rule, the long-term-only sell rule, and market outlook. It also skips buys and adds unless the analyst target is at least 25% above that day's price. Today's analyst target price is applied to every day in the historical data. ETFs use your ETF profit target instead, and stocks with no analyst target have no target-based sell.",
   },
   {
-    id: "capped",
-    name: "Capped Dip Buying",
-    summary: "Dip Buying with Target Exits, but buying stops at the stock limit, so there is nothing to trim.",
+    id: "stockHold",
+    name: "Buy on stock dips and hold",
+    summary:
+      "Buys at or below each stock's moving average and adds on deeper drops up to twice the stock limit. With RSI on, adds above the stock limit wait for an oversold RSI recovery. Trims oversized positions when they recover, and never sells a whole position.",
+    note: "Note: This replay never sells a whole position and uses no analyst or profit targets for exits. It leaves out the score and upside checks for new buys, AI sentiment, the wash-sale rule, the long-term-only rule, and market outlook.",
   },
   {
-    id: "hold",
-    name: "Buy and Hold",
-    summary: "Invests on the first day, split across the selected stocks in proportion to their recommended limits, and holds to the end.",
+    id: "etfHold",
+    name: "Buy only ETFs on dip and hold",
+    summary:
+      "Buys one trade of an ETF when it is at or below its moving average. Adds on deeper drops up to the ETF's limit. With RSI on, buys and adds wait for the ETF's RSI to recover from oversold. Never reduces or sells.",
+    note: "Note: This replay trades only ETFs and never reduces or sells. Profit targets, AI sentiment, and market outlook are not used.",
   },
 ] as const;
 
 export type LabStrategyId = (typeof LAB_STRATEGIES)[number]["id"];
 
 export function labStrategy(id: unknown) {
-  return LAB_STRATEGIES.find((strategy) => strategy.id === id) ?? LAB_STRATEGIES[0];
+  return LAB_STRATEGIES.find((strategy) => strategy.id === id) ?? LAB_STRATEGIES[1];
 }
 
 export function labIndex(symbol: unknown): LabIndex {
@@ -55,32 +43,13 @@ export function labIndex(symbol: unknown): LabIndex {
 }
 
 export function usesIndexChoice(id: LabStrategyId): boolean {
-  return id === "pullback" || id === "confirmed";
+  return id === "indexHold";
 }
 
 /** Index histories a strategy reads. */
 export function strategyIndexes(id: LabStrategyId, index: LabIndex): LabIndex[] {
-  if (id === "regime") return ["SPY", "IWM"];
   return usesIndexChoice(id) ? [index] : [];
 }
 
 /** Extra index days needed before the replay starts. */
 export const INDEX_WARMUP_DAYS = 260;
-
-export function usesDipRules(id: LabStrategyId): boolean {
-  return id !== "pullback" && id !== "hold";
-}
-
-const TARGET_NOTE =
-  "Today's analyst target price is applied to every day in the historical data. ETFs use your ETF profit target instead, and stocks with no analyst target have no target-based sell.";
-
-export function strategyNote(id: LabStrategyId): string {
-  if (id === "hold") return "Note: This replay only buys on the first day and holds. It uses no buy or sell rules, RSI, or analyst targets.";
-  if (id === "pullback") {
-    return `Note: This replay times buys from the index alone and leaves out each stock's moving average, score, AI sentiment, the wash-sale rule, the long-term-only sell rule, and market outlook. ${TARGET_NOTE}`;
-  }
-  const outlook = id === "regime" ? "" : ", and market outlook";
-  const left = `the score and upside checks for new buys, AI sentiment, the wash-sale rule, ${id === "regime" ? "and " : ""}the long-term-only sell rule${outlook}`;
-  const regime = id === "regime" ? " The market regime is recomputed from SPY and IWM prices alone, without the news score." : "";
-  return `Note: This replay leaves out ${left}. It also skips buys and adds unless the analyst target is at least 25% above that day's price.${regime} ${TARGET_NOTE}`;
-}

@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchTickerHydrationFromTables } from "@/lib/ticker-direct-hydration";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
 import {
-  deriveMarketRegimeNowcast,
   passesIndexOversoldRecovery,
   passesIndexThrustBounce,
   rsiSeries,
@@ -66,6 +65,49 @@ function indexOnlyExplanation(regime: MarketOutlook["regime"]): string {
     return "The S&P 500 or Russell 2000 is extended vs its 200-day average, or a recent bounce eased a drawdown. New buys pause until cash equivalents reach the Neutral target; the app does not force sells just to get there.";
   }
   return "The S&P 500 or Russell 2000 has dropped sharply below its 200-day average. New buys pause, and profitable holdings outside the shortlist can be sold until cash equivalents reach the target.";
+}
+
+function deriveMarketRegimeNowcast(
+  macroScore: number | null,
+  spyVsSma200Pct: number | undefined,
+  iwmVsSma200Pct: number | undefined,
+  oversoldRecovery: boolean,
+  thrustBounce: boolean
+): { regime: MarketOutlook["regime"]; cashTargetPct: number } {
+  const deepDrawdown = (spyVsSma200Pct ?? 100) <= -5 || (iwmVsSma200Pct ?? 100) <= -5;
+  const overextended = (spyVsSma200Pct ?? -100) >= 6 || (iwmVsSma200Pct ?? -100) >= 6;
+  const mildlyExtended = (spyVsSma200Pct ?? -100) >= 3 || (iwmVsSma200Pct ?? -100) >= 3;
+  const easeDefensive = oversoldRecovery || thrustBounce;
+
+  if (macroScore != null) {
+    if (macroScore <= 20) return { regime: "risk_off", cashTargetPct: 50 };
+    if (macroScore <= 35 || (macroScore <= 45 && overextended)) {
+      return easeDefensive
+        ? { regime: "elevated", cashTargetPct: 25 }
+        : { regime: "risk_off", cashTargetPct: 35 };
+    }
+  }
+  if (deepDrawdown) {
+    return easeDefensive
+      ? { regime: "elevated", cashTargetPct: 25 }
+      : { regime: "risk_off", cashTargetPct: 35 };
+  }
+  if (overextended) {
+    return { regime: "elevated", cashTargetPct: 25 };
+  }
+  if (macroScore == null) {
+    if (mildlyExtended) return { regime: "elevated", cashTargetPct: 25 };
+    if (oversoldRecovery) return { regime: "risk_on", cashTargetPct: 10 };
+    return { regime: "neutral", cashTargetPct: 30 };
+  }
+  if (macroScore <= 50 || (macroScore < 55 && mildlyExtended)) {
+    if (oversoldRecovery && macroScore >= 45) return { regime: "neutral", cashTargetPct: 30 };
+    return { regime: "elevated", cashTargetPct: 25 };
+  }
+  if (macroScore >= 65 || (oversoldRecovery && macroScore >= 55)) {
+    return { regime: "risk_on", cashTargetPct: 10 };
+  }
+  return { regime: "neutral", cashTargetPct: 30 };
 }
 
 function fmtPct(value: number | undefined): string {

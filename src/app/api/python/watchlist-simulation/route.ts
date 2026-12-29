@@ -164,7 +164,6 @@ export async function POST(request: NextRequest) {
   const etfProfitTargetPercent = clampNumber(payload.etfProfitTargetPercent ?? 50, 50, 0, 500);
   const stockProfitTargetPercent = clampNumber(payload.stockProfitTargetPercent ?? 50, 50, 0, 500);
   const useRSIGating = payload.useRSIGating == null ? true : Boolean(payload.useRSIGating);
-  const useTraderMode = payload.useTraderMode === true;
   const shortlistOnly = payload.shortlistOnly === true;
 
   const { idealWatchlistSize, universe } = buildUniverse(cleanedStocks, {
@@ -324,23 +323,18 @@ export async function POST(request: NextRequest) {
     lab = await createLabStrategy(supabase, payload, {
       startDate: timeline[0].date,
       historyDays,
-      capital: portfolioSize,
       useRSIGating,
-      useTraderMode,
       etfProfitTargetPercent,
       stockProfitTargetPercent,
     });
   } catch (error) {
     return jsonError(error instanceof Error ? error.message : String(error));
   }
-  const totalLimit = validStocks.reduce((sum, stock) => sum + stock.stockLimit, 0);
-  const lastPrices = new Map<string, number>();
 
   for (const { stock, absIndex, date } of timeline) {
     const closes = closesBySymbol.get(stock.symbol) ?? [];
     const price = closes[absIndex] ?? 0;
     if (price <= 0) continue;
-    lastPrices.set(stock.symbol, price);
     const recentCloses = closes.slice(Math.max(0, absIndex + 1 - Math.max(stock.shortSMA, LAB_RSI_HISTORY_DAYS)), absIndex + 1);
     const position = positions.get(stock.symbol);
     const heldShares = position?.shares ?? 0;
@@ -353,19 +347,13 @@ export async function POST(request: NextRequest) {
       averageCost,
       lastPrice: price,
     };
-    let portfolioValue = cash;
-    if (lab.id === "regime") {
-      for (const [symbol, open] of positions) portfolioValue += open.shares * (lastPrices.get(symbol) ?? open.avgCost);
-    }
     const decision = lab.decide({
       stock: input,
       date,
       closes: recentCloses,
       escalatingEntry: true,
       cash,
-      portfolioValue,
       limitToCash: true,
-      holdBudget: totalLimit > 0 ? (portfolioSize * stock.stockLimit) / totalLimit : portfolioSize / validStocks.length,
     });
     if (!decision) continue;
 
