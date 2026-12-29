@@ -331,7 +331,7 @@ export function SymbolLab({ premium }: { premium: boolean }) {
       <p className="mt-4 text-sm text-subtle">
         {trackedStock ? (
           <>
-            Uses your saved rules for <span className={tickerClass(trackedStock)}>{trackedStock.symbol}</span>: {trackedStock.shortSMA}-day average,
+            Based on app strategy, the optimized parameters for <span className={tickerClass(trackedStock)}>{trackedStock.symbol}</span>: {trackedStock.shortSMA}-day average,
             rebuy {trackedStock.dynamicFactor}% lower.{" "}
           </>
         ) : typed && choices.length > 0 ? (
