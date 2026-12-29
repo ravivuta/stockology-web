@@ -85,6 +85,7 @@ export default function PortfolioPage() {
   const [selectedAccount, setSelectedAccount] = useState<string>(ALL_ACCOUNTS);
   const [chart, setChart] = useState<"bars" | "heatmap">("bars");
   const [chartView, setChartView] = useState<"positions" | "performance">("positions");
+  const [performanceOptionsHost, setPerformanceOptionsHost] = useState<HTMLDivElement | null>(null);
   const [view, setView] = useState<HoldingsView>("position");
   const [detailSymbol, setDetailSymbol] = useState<string | null>(null);
 
@@ -450,26 +451,34 @@ export default function PortfolioPage() {
                 ) : null
               }
               action={
-                <div className="flex items-center gap-2">
-                  <Segmented
-                    label="Chart view"
-                    options={[
-                      { value: "positions", label: "Positions" },
-                      { value: "performance", label: "Performance" },
-                    ]}
-                    value={chartView}
-                    onChange={setChartView}
-                  />
-                  {chartView === "positions" ? (
-                    <Segmented
-                      label="Positions chart"
+                <div className="flex min-w-0 max-w-full flex-col items-end gap-1.5">
+                  <div className="flex max-w-full flex-col items-start gap-1.5">
+                    <Segmented<"positions" | "performance">
+                      label="Chart view"
                       options={[
-                        { value: "bars", label: "Bars" },
-                        { value: "heatmap", label: "Heat map" },
+                        { value: "positions", label: "Positions" },
+                        { value: "performance", label: "Performance" },
                       ]}
-                      value={chart}
-                      onChange={setChart}
+                      value={chartView}
+                      onChange={(next) => {
+                        if (next === "positions" && chartView !== "positions") setChart("bars");
+                        setChartView(next);
+                      }}
                     />
+                    {chartView === "positions" ? (
+                      <Segmented
+                        label="Positions chart"
+                        options={[
+                          { value: "bars", label: "Bars" },
+                          { value: "heatmap", label: "Heat map" },
+                        ]}
+                        value={chart}
+                        onChange={setChart}
+                      />
+                    ) : null}
+                  </div>
+                  {chartView === "performance" ? (
+                    <div ref={setPerformanceOptionsHost} className="flex max-w-full justify-end empty:hidden" />
                   ) : null}
                 </div>
               }
@@ -479,6 +488,7 @@ export default function PortfolioPage() {
             <div className="mt-5">
               {chartView === "performance" ? (
                 <PerformanceChart
+                  optionsHost={performanceOptionsHost}
                   todayNote="Today’s change compares live prices with each holding’s previous close when available."
                 />
               ) : holdingBars.length === 0 ? (
