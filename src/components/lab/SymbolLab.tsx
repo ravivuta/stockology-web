@@ -365,6 +365,12 @@ export function SymbolLab({ premium }: { premium: boolean }) {
           </div>
         ) : null}
       </div>
+      <p className="mt-8 max-w-3xl text-sm text-subtle">
+        Note: This replay leaves out the score and upside checks for new buys, AI sentiment, the wash-sale rule, the long-term-only sell rule, and
+        market outlook. It also skips buys and adds unless the analyst target is at least 25% above that day&apos;s price. Today&apos;s analyst
+        target price is applied to every day in the historical data. ETFs use your ETF profit target instead, and stocks with no analyst target
+        have no target-based sell.
+      </p>
     </>
   );
 }
