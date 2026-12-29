@@ -95,8 +95,8 @@ type SingleSimulationResponse = {
 type Finished = { data: SingleSimulationResponse; symbol: string; capital: number; history: PricePoint[]; spy: PricePoint[] };
 
 const TRADES_SHOWN = 20;
-/** Portfolio size assumed when the user has none yet. */
-const FALLBACK_PORTFOLIO = 10_000;
+/** Default portfolio size for Lab replays only. */
+const LAB_PORTFOLIO = 100_000;
 /** Kept apart from the recommendations' RSI setting, which this never changes. */
 const LAB_RSI_KEY = "stockology-lab-rsi-gate";
 
@@ -173,7 +173,6 @@ export function SymbolLab({
   const [pricesLoaded, setPricesLoaded] = useState(false);
   const [preview, setPreview] = useState<{ symbol: string; points: PricePoint[] } | null>(null);
   const stocks = usePortfolioStore((s) => s.stocks);
-  const portfolioSize = usePortfolioStore((s) => s.portfolioSize);
   const limitWatchlistSize = usePortfolioStore((s) => s.limitWatchlistSize);
   const riskAppetite = usePortfolioStore((s) => s.riskAppetite);
   const guideEtfShareByRisk = usePortfolioStore((s) => s.guideEtfShareByRisk);
@@ -267,7 +266,7 @@ export function SymbolLab({
     limitWatchlistSize,
     riskAppetite,
   ]);
-  const portfolioBase = portfolioSize > 0 ? portfolioSize : FALLBACK_PORTFOLIO;
+  const portfolioBase = LAB_PORTFOLIO;
   const recommended = limitsFor(limitProfile, portfolioBase, trackedStock ? 0 : 1);
   const capitalKey = wholeList ? selected : typed;
   const capital =
