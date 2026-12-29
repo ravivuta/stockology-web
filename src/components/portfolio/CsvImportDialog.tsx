@@ -23,6 +23,12 @@ import { formatCurrency, formatNumberMax2, formatSignedCurrency, formatWholeCurr
 import { recommendationTextClass } from "@/lib/recommendation";
 import { cn } from "@/lib/utils";
 
+export type ImportCashChoice = {
+  mode: "snapshot" | "trades";
+  change: number;
+  onMode: (mode: "snapshot" | "trades") => void;
+};
+
 export type ImportStep = "file" | "columns" | "account" | "check" | "working" | "done";
 
 export type PendingImport = {
@@ -109,6 +115,7 @@ export function CsvImportDialog({
   onCheck,
   onConfirm,
   onRestart,
+  cashChoice,
 }: {
   open: boolean;
   onClose: () => void;
@@ -130,6 +137,7 @@ export function CsvImportDialog({
   onCheck: () => void;
   onConfirm: () => void;
   onRestart: () => void;
+  cashChoice?: ImportCashChoice | null;
 }) {
   const reduce = useReducedMotion();
   const body = useRef<HTMLDivElement>(null);
@@ -191,6 +199,7 @@ export function CsvImportDialog({
             error={error}
             onBack={pending.needsMapping ? () => onStep("account") : onRestart}
             onConfirm={onConfirm}
+            cashChoice={cashChoice}
           />
         ) : null}
         {step === "working" ? (
@@ -559,7 +568,9 @@ function CheckStep({
   error,
   onBack,
   onConfirm,
+  cashChoice,
 }: {
+  cashChoice?: ImportCashChoice | null;
   importMode: "portfolio" | "watchlist";
   pending: PendingImport;
   parsed: ParsedImport;
@@ -574,7 +585,6 @@ function CheckStep({
   const symbolsOnly = parsed.rows.filter((row) => !(row.qty > 0));
   const symbolCount = new Set(holdings.map((row) => row.symbol.toUpperCase())).size;
   const paid = holdings.reduce((sum, row) => sum + row.qty * row.price, 0);
-  const cash = parsed.cashAdjustments.reduce((sum, row) => sum + row.amount, 0);
 
   // The store treats a file as the full list for each account it holds rows for.
   const missing = useMemo(() => {
@@ -622,8 +632,46 @@ function CheckStep({
             {holdings.length > 0 ? <Stat label="Paid in total">{formatWholeCurrency(paid)}</Stat> : null}
             {parsed.trades.length > 0 ? <Stat label="Sales">{parsed.trades.length}</Stat> : null}
             {symbolsOnly.length > 0 ? <Stat label="Watchlist only">{symbolsOnly.length}</Stat> : null}
-            {Math.abs(cash) > 1e-9 ? <Stat label="Cash change">{formatSignedCurrency(cash)}</Stat> : null}
           </dl>
+        ) : null}
+
+        {!watchlist && cashChoice ? (
+          <fieldset className="mt-5">
+            <legend className="text-[15px] font-medium">What is in this file?</legend>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {(
+                [
+                  ["snapshot", "Holdings snapshot", "Updates holdings. Cash stays as it is."],
+                  ["trades", "New trades", "Buys and sales move cash at the file’s prices."],
+                ] as const
+              ).map(([value, label, note]) => (
+                <label
+                  key={value}
+                  className="flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border border-border-strong px-4 py-2 transition-colors hover:border-subtle has-[:checked]:border-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary"
+                >
+                  <input
+                    type="radio"
+                    name="csv-cash-mode"
+                    className="h-[18px] w-[18px] accent-primary outline-none"
+                    checked={cashChoice.mode === value}
+                    onChange={() => cashChoice.onMode(value)}
+                  />
+                  <span>
+                    <span className="block text-[15px]">{label}</span>
+                    <span className="block text-xs text-subtle">{note}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-3 text-[15px]" role="status">
+              {Math.abs(cashChoice.change) >= 0.005 ? `Cash will change by ${formatSignedCurrency(cashChoice.change)}.` : "Cash will not change."}
+            </p>
+            {cashChoice.mode === "trades" ? (
+              <p className="mt-1 text-xs text-subtle">
+                Shares removed without a sale price in the file are credited at their latest price.
+              </p>
+            ) : null}
+          </fieldset>
         ) : null}
 
         {error ? (

@@ -68,13 +68,14 @@ function seedSampleBook() {
     if (shares * cost > live.cashBalance * 0.35) return;
     live.recordTrade(stock.symbol, "BUY", shares, cost, tradeDate, {
       account: index === 0 ? accountOne : accountTwo,
+      skipCapitalFlow: true,
     });
   });
 
   const cashNow = usePortfolioStore.getState().cashBalance;
   const fixedAmount = Math.min(5000, Math.floor(cashNow * 0.2));
   if (fixedAmount >= 500) {
-    usePortfolioStore.getState().applyFixedIncomeLotsEdit({ [accountOne]: fixedAmount });
+    usePortfolioStore.getState().applyFixedIncomeLotsEdit({ [accountOne]: fixedAmount }, { skipCapitalFlow: true });
   }
 }
 

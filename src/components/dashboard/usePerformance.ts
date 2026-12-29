@@ -25,7 +25,8 @@ import {
 } from "@/lib/chart-range-presets";
 import { appendOrReplaceIntradayPricePoint } from "@/lib/stock-chart";
 import {
-  adjustNetWorthPointsForExternalCashFlows,
+  toReturnIndex,
+  isCapitalFlow,
   appendOrReplaceLiveSpyComparisonRow,
   mergePortfolioWithSpyDaily,
   toCumulativePercentRows,
@@ -38,6 +39,7 @@ import { isUsMarketExtendedHoursOpen } from "@/lib/market-hours";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
 import { isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
 import { fixedIncomeTotal, isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
+import { CAPITAL_FLOWS_SAVED_EVENT, pendingCapitalFlows } from "@/lib/pending-capital-flows";
 import {
   filterNetWorthPointsAfterBaseline,
   readChartHistoryBaselineResetAt,
@@ -112,7 +114,7 @@ const EMPTY_NET_WORTH: NetWorthPoint[] = [];
 
 function portfolioOnlyPercentRows(points: NetWorthPoint[]): ComparisonChartRow[] {
   if (points.length === 0) return [];
-  const kept = interpolateOneDayValueSpikes(points);
+  const kept = points;
   const v0 = kept[0]?.value ?? 0;
   return kept.map((p) => ({
     dateMs: p.t,
@@ -154,6 +156,23 @@ function heldStocks(stocks: StockHolding[]): StockHolding[] {
       !isFixedIncomeSymbol(s.symbol) &&
       !isSettingsSymbol(s.symbol)
   );
+}
+
+async function loadCapitalFlows(
+  supabase: ReturnType<typeof createClient>,
+  dataUserId: string
+): Promise<ExternalCashFlowPoint[]> {
+  const { data, error } = await supabase.rpc("get_external_cash_flows", { p_user_id: dataUserId, p_limit: 2000 });
+  if (error) return [];
+  const flows: ExternalCashFlowPoint[] = [];
+  for (const row of coerceRpcArray(data)) {
+    const r = row as { amount?: unknown; occurred_at?: unknown; source?: unknown };
+    const amount = Number(r.amount);
+    const occurredAtMs = new Date(String(r.occurred_at ?? "")).getTime();
+    if (!Number.isFinite(amount) || amount === 0 || !Number.isFinite(occurredAtMs)) continue;
+    flows.push({ amount, occurredAtMs, source: typeof r.source === "string" ? r.source : null });
+  }
+  return flows;
 }
 
 /** History, benchmark and live quote behind the Today chart. */
@@ -307,21 +326,7 @@ export function usePerformance() {
             : [];
         const rows = mergeNetWorthOverlay(reconstructedPts, snapshotPts);
 
-        const { data: flowData, error: flowError } = await supabase.rpc("get_external_cash_flows", {
-          p_user_id: dataUserId,
-          p_limit: 2000,
-        });
-
-        const flows = !flowError
-          ? coerceRpcArray(flowData)
-              .map((row) => {
-                const amount = Number((row as { amount?: unknown }).amount);
-                const occurredAt = new Date(String((row as { occurred_at?: unknown }).occurred_at ?? "")).getTime();
-                if (!Number.isFinite(amount) || amount === 0 || !Number.isFinite(occurredAt)) return null;
-                return { amount, occurredAtMs: occurredAt };
-              })
-              .filter((row): row is ExternalCashFlowPoint => row !== null)
-          : [];
+        const flows = await loadCapitalFlows(supabase, dataUserId);
 
         if (!cancelled) {
           setCloudPts(rows);
@@ -343,6 +348,35 @@ export function usePerformance() {
       cancelVisible();
     };
   }, [holdingsKey]);
+
+  useEffect(() => {
+    if (!chartDataUserId || !hasSupabaseConfig()) return;
+    let cancelled = false;
+    const reload = () => {
+      void loadCapitalFlows(createClient(), chartDataUserId).then((flows) => {
+        if (cancelled) return;
+        setExternalCashFlows(flows);
+        lsSet(LS_EXT_FLOWS, flows);
+      });
+    };
+    window.addEventListener(CAPITAL_FLOWS_SAVED_EVENT, reload);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(CAPITAL_FLOWS_SAVED_EVENT, reload);
+    };
+  }, [chartDataUserId]);
+
+  // Edits still waiting to be saved already move the live total, so count their flows now.
+  const capitalFlows = useMemo(() => {
+    if (!externalCashFlows) return null;
+    const waiting = chartDataUserId ? pendingCapitalFlows(chartDataUserId) : [];
+    // Re-read on each local edit, which is what queues a flow.
+    if (!lastLocalMutationAt && waiting.length === 0) return externalCashFlows;
+    return [
+      ...externalCashFlows,
+      ...waiting.map((flow) => ({ amount: flow.amount, occurredAtMs: Date.parse(flow.occurredAt), source: flow.source })),
+    ];
+  }, [externalCashFlows, chartDataUserId, lastLocalMutationAt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -422,8 +456,8 @@ export function usePerformance() {
 
   const liveOverlay = useMemo(() => {
     const todayEt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
-    const hasTodayExternalFlow = (externalCashFlows ?? []).some((flow) => {
-      if (!Number.isFinite(flow.amount) || Math.abs(flow.amount) <= 0.01) return false;
+    const hasTodayExternalFlow = (capitalFlows ?? []).some((flow) => {
+      if (!isCapitalFlow(flow) || Math.abs(flow.amount) <= 0.01) return false;
       const flowDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(
         new Date(flow.occurredAtMs)
       );
@@ -432,7 +466,7 @@ export function usePerformance() {
     const mutatedAt = lastLocalMutationAt ? Date.parse(lastLocalMutationAt) : NaN;
     const hadRecentLocalMutation = Number.isFinite(mutatedAt) && Date.now() - mutatedAt < 6 * 3600 * 1000;
     return { hasTodayExternalFlow, hadRecentLocalMutation };
-  }, [externalCashFlows, lastLocalMutationAt]);
+  }, [capitalFlows, lastLocalMutationAt]);
 
   const meta = useMemo(() => {
     if (cloudPts === null) return null;
@@ -443,8 +477,8 @@ export function usePerformance() {
 
   const fullPortfolioPts = useMemo(() => meta?.points ?? EMPTY_NET_WORTH, [meta]);
   const flowAdjustedPortfolioPts = useMemo(
-    () => (externalCashFlows ? adjustNetWorthPointsForExternalCashFlows(fullPortfolioPts, externalCashFlows) : EMPTY_NET_WORTH),
-    [fullPortfolioPts, externalCashFlows]
+    () => (capitalFlows ? toReturnIndex(fullPortfolioPts, capitalFlows) : EMPTY_NET_WORTH),
+    [fullPortfolioPts, capitalFlows]
   );
 
   const spyLoadedOk = !!(spySeries && spySeries.length > 0);

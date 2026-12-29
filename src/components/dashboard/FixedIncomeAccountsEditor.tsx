@@ -41,9 +41,10 @@ export function FixedIncomeAccountsEditor({ open, onClose }: { open: boolean; on
       amountFor={(account) => fixedIncomeAmountForAccount(fixedIncomeByAccount, account)}
       check={(amounts) => {
         const cash = Object.entries(cashByAccount(lotsBySymbol[CASH_SYMBOL]));
+        const unsplit = cash.length === 0 ? usePortfolioStore.getState().cashBalance : 0;
         for (const [account, amount] of Object.entries(amounts)) {
           const added = amount - fixedIncomeAmountForAccount(fixedIncomeByAccount, account);
-          const available = cash.find(([name]) => displayAccount(name).toLowerCase() === displayAccount(account).toLowerCase())?.[1] ?? 0;
+          const available = unsplit || (cash.find(([name]) => displayAccount(name).toLowerCase() === displayAccount(account).toLowerCase())?.[1] ?? 0);
           if (added > 0.005 && added > available + 0.005) return `${account} only has ${formatCurrency(available)} in cash.`;
         }
         return null;

@@ -6,10 +6,10 @@ import { createClient } from "@/lib/supabase/client";
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { useSubscriptionGate } from "@/hooks/useSubscriptionGate";
-import { activeHoldingAccountNames, cashByAccount, displayAccount, isCashSymbol, CASH_SYMBOL } from "@/lib/cash-accounts";
+import { activeHoldingAccountNames, cashByAccount, hasCashLots, displayAccount, isCashSymbol, CASH_SYMBOL } from "@/lib/cash-accounts";
 import { deduplicatedProfiles, loadSavedProfiles, upsertProfile } from "@/lib/account-profiles";
 import { isValidTicker } from "@/lib/csvPortfolio";
-import { recordExternalCashFlow } from "@/lib/external-cash-flows";
+import { queueCapitalFlow } from "@/lib/pending-capital-flows";
 import { isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
 import { etfsToRemoveToMeetCap, shortlistCapacityDiagnostics } from "@/lib/ios-recommendation";
 import { formatCurrency } from "@/lib/numberFormat";
@@ -199,6 +199,7 @@ export function AddAssetForm({
       recordTrade(sym, "BUY", qty, price, tradeDate, {
         account: canonicalAccountName,
         isRetirementAccount: retirementFlag,
+        payFromCash: deductFromCash,
       });
     }
     recalc();
@@ -344,6 +345,9 @@ export function AddAssetForm({
     }
     const canonicalAccountName = resolveAccountProfileName(accountName);
     const cash = cashByAccount(lotsBySymbol[CASH_SYMBOL]);
+    const storedCash = usePortfolioStore.getState().cashBalance;
+    // Cash saved without an account split goes to the account being used here.
+    if (!hasCashLots(lotsBySymbol[CASH_SYMBOL]) && storedCash > 0.005) cash[canonicalAccountName] = storedCash;
     const matched = Object.entries(cash).find(
       ([name]) => displayAccount(name).toLowerCase() === canonicalAccountName.toLowerCase()
     );
@@ -390,17 +394,14 @@ export function AddAssetForm({
     nextCash[cashKey] = available + amount;
     setSaving(true);
     const result = applyCashLotsEdit(nextCash);
+    queueCapitalFlow({
+      amount: result.nextCash - result.previousCash,
+      source: "add_cash",
+      balanceBefore: result.previousCash,
+      balanceAfter: result.nextCash,
+    });
     recalc();
     await flushCurrentPortfolioSnapshotNow(true);
-    const delta = result.nextCash - result.previousCash;
-    if (Math.abs(delta) >= 0.005) {
-      await recordExternalCashFlow({
-        amount: delta,
-        source: "web_add_cash",
-        balanceBefore: result.previousCash,
-        balanceAfter: result.nextCash,
-      });
-    }
     setSaving(false);
     setStatus(`Added ${formatCurrency(amount)} cash to ${canonicalAccountName}.`);
     setAmountText("");
@@ -498,6 +499,14 @@ export function AddAssetForm({
                 <Field label="Shares" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" inputMode="decimal" autoComplete="off" />
                 <Field label="Average cost" value={averageCost} onChange={(e) => setAverageCost(e.target.value)} placeholder="0.00" inputMode="decimal" autoComplete="off" />
                 <Field label="Date bought" type="date" value={tradeDate} onChange={(e) => setTradeDate(e.target.value)} />
+                <div className="sm:col-span-3">
+                  <Switch
+                    checked={deductFromCash}
+                    onChange={setDeductFromCash}
+                    label="Pay from cash in this account"
+                    note="Turn off if the money came from somewhere else."
+                  />
+                </div>
               </div>
             ) : null}
           </>

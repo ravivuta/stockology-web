@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { usePortfolioStore } from "@/store/portfolioStore";
 import { cashByAccount, displayAccount, knownCashAccounts, preferredAccountLabel, CASH_SYMBOL } from "@/lib/cash-accounts";
 import { loadSavedProfiles } from "@/lib/account-profiles";
-import { recordExternalCashFlow } from "@/lib/external-cash-flows";
+import { queueCapitalFlow } from "@/lib/pending-capital-flows";
 import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
 import { AccountAmountsEditor } from "@/components/dashboard/AccountAmountsEditor";
 
@@ -32,8 +32,6 @@ export function CashAccountsEditor({ open, onClose }: { open: boolean; onClose: 
   }, [lotsBySymbol, stocks]);
   const startingCash = useMemo(() => cashByAccount(lotsBySymbol[CASH_SYMBOL]), [lotsBySymbol]);
 
-  // Cash before the first try, so a retry after a failed save still logs the whole deposit.
-  const cashBefore = useRef<number | null>(null);
 
   return (
     <AccountAmountsEditor
@@ -49,21 +47,15 @@ export function CashAccountsEditor({ open, onClose }: { open: boolean; onClose: 
       }}
       onSave={async (amounts) => {
         const result = applyCashLotsEdit(amounts);
-        const previousCash = (cashBefore.current ??= result.previousCash);
+        // Queued, so a retry after a failed save still records this deposit once.
+        queueCapitalFlow({
+          amount: result.nextCash - result.previousCash,
+          source: "home_cash_edit",
+          balanceBefore: result.previousCash,
+          balanceAfter: result.nextCash,
+        });
         recalc();
-        const saved = await flushCurrentPortfolioSnapshotNow(true);
-        if (saved.error || saved.skipped) return saved;
-        cashBefore.current = null;
-        const delta = result.nextCash - previousCash;
-        if (Math.abs(delta) >= 0.005) {
-          await recordExternalCashFlow({
-            amount: delta,
-            source: "web_home_cash_edit",
-            balanceBefore: previousCash,
-            balanceAfter: result.nextCash,
-          });
-        }
-        return saved;
+        return flushCurrentPortfolioSnapshotNow(true);
       }}
     />
   );

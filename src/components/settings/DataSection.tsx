@@ -9,6 +9,7 @@ import { Notice, SettingRow } from "@/components/settings/parts";
 import { writeChartHistoryBaselineResetAt } from "@/lib/chart-history-baseline";
 import { parseCloudSnapshotForStore } from "@/lib/cloud-snapshot-hydration";
 import { deleteAllExternalCashFlows } from "@/lib/external-cash-flows";
+import { forgetCsvCashRows } from "@/lib/pending-capital-flows";
 import { formatCurrency } from "@/lib/numberFormat";
 import { globalSettingsFromStore, saveGlobalSettingsForUser, storePatchFromGlobalSettings } from "@/lib/portfolio-cloud-sync";
 import { deleteAllPortfolioSnapshots, deleteOlderPortfolioSnapshots, flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
@@ -173,6 +174,7 @@ export function DataSection({ userId }: { userId: string | undefined }) {
     const preservedKeys = ["stocks-pm-csv-mapping-presets:v1", "stocks-pm-csv-mapping-memory:v1"];
     const preserved = preservedKeys.map((key) => [key, localStorage.getItem(key)] as const);
 
+    forgetCsvCashRows();
     resetAll();
 
     // Clear dashboard chart localStorage caches so the home chart doesn't render

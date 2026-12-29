@@ -1,20 +1,21 @@
 import type { NetWorthPoint } from "@/lib/portfolio-net-worth-series";
-import { interpolateOneDayValueSpikes } from "@/lib/portfolio-net-worth-series";
+import { omitOneDayValueOutliers } from "@/lib/portfolio-net-worth-series";
 
 export type SpyDaily = { date: string; close: number };
-export type ExternalCashFlowPoint = { occurredAtMs: number; amount: number };
+export type ExternalCashFlowPoint = { occurredAtMs: number; amount: number; source?: string | null };
 
-function shouldApplyExternalFlow(
-  flowAmount: number,
-  valueDelta: number,
-  cashDelta: number | null
-): boolean {
-  if (!Number.isFinite(flowAmount) || flowAmount === 0) return false;
-  if (cashDelta != null && Number.isFinite(cashDelta)) {
-    const sameDirection = (flowAmount > 0 && cashDelta > 0) || (flowAmount < 0 && cashDelta < 0);
-    if (!sameDirection) return false;
-    return Math.abs(cashDelta) >= Math.abs(flowAmount) * 0.4;
-  }
+/** Guessed by older app versions, or the starting balance of a new account. */
+const IGNORED_FLOW_SOURCES = new Set(["ios_auto_chart_backfill_v1", "web_onboarding_initial_cash"]);
+
+export function isCapitalFlow(flow: ExternalCashFlowPoint): boolean {
+  return Number.isFinite(flow.amount) && flow.amount !== 0 && Number.isFinite(flow.occurredAtMs) && !IGNORED_FLOW_SOURCES.has(flow.source ?? "");
+}
+
+const isRecordedWithEdit = (flow: ExternalCashFlowPoint) => (flow.source ?? "").endsWith("_v2");
+
+/** Older cash-edit records sometimes describe moves the totals never showed. */
+function legacyFlowMatches(flowAmount: number, valueDelta: number): boolean {
+  if (flowAmount === 0) return false;
   const sameDirection = (flowAmount > 0 && valueDelta > 0) || (flowAmount < 0 && valueDelta < 0);
   return sameDirection && Math.abs(valueDelta) >= Math.abs(flowAmount) * 0.4;
 }
@@ -43,54 +44,46 @@ export function spyCloseOnOrBefore(sortedAsc: SpyDaily[], ymd: string): number |
   return sortedAsc[ans].close;
 }
 
-export function adjustNetWorthPointsForExternalCashFlows(
-  points: NetWorthPoint[],
-  flows: ExternalCashFlowPoint[]
-): NetWorthPoint[] {
-  if (points.length === 0 || flows.length === 0) return [...points];
-
-  const sortedPoints = [...points].sort((a, b) => a.t - b.t);
-  const baselineYmd = etYmdFromMs(sortedPoints[0]!.t);
-
-  const flowTotalsByDay = new Map<string, number>();
+function flowTotalsByDay(flows: ExternalCashFlowPoint[]): Array<[string, number]> {
+  const totals = new Map<string, number>();
   for (const flow of flows) {
-    if (!Number.isFinite(flow.amount) || flow.amount === 0 || !Number.isFinite(flow.occurredAtMs)) continue;
     const ymd = etYmdFromMs(flow.occurredAtMs);
-    flowTotalsByDay.set(ymd, (flowTotalsByDay.get(ymd) ?? 0) + flow.amount);
+    totals.set(ymd, (totals.get(ymd) ?? 0) + flow.amount);
   }
+  return [...totals.entries()].sort(([x], [y]) => x.localeCompare(y));
+}
 
-  if (flowTotalsByDay.size === 0) return sortedPoints;
+/**
+ * A time-weighted return index, starting at 1. Each day's growth leaves out money
+ * added or taken out that day, so deposits never look like gains.
+ */
+export function toReturnIndex(points: NetWorthPoint[], flows: ExternalCashFlowPoint[]): NetWorthPoint[] {
+  const sorted = omitOneDayValueOutliers([...points].sort((x, y) => x.t - y.t));
+  if (sorted.length === 0) return [];
+  const firstSaved = sorted.find((point) => !point.estimated);
+  const startYmd = etYmdFromMs((firstSaved ?? sorted[sorted.length - 1]!).t);
 
-  const sortedFlowDays = [...flowTotalsByDay.entries()].sort(([a], [b]) => a.localeCompare(b));
-  let flowIndex = 0;
-  let cumulativeExternalFlow = 0;
-  let previousValue = sortedPoints[0]!.value;
-  let previousCash = Number.isFinite(sortedPoints[0]!.cashBalance ?? NaN) ? (sortedPoints[0]!.cashBalance as number) : null;
-
-  return sortedPoints.map((point) => {
-    const pointYmd = etYmdFromMs(point.t);
-    const valueDelta = point.value - previousValue;
-    const cashNow = Number.isFinite(point.cashBalance ?? NaN) ? (point.cashBalance as number) : null;
-    const cashDelta = previousCash != null && cashNow != null ? cashNow - previousCash : null;
-    while (flowIndex < sortedFlowDays.length && sortedFlowDays[flowIndex]![0] <= pointYmd) {
-      const [flowDay, flowAmount] = sortedFlowDays[flowIndex]!;
-      if (flowDay > baselineYmd) {
-        // Same-day snapshot must actually jump with the cash edit. Ghost Settings
-        // taps that never changed the stored total are skipped so vs-SPY stays
-        // a market comparison. Portfolio (value) mode uses the unadjusted series.
-        if (shouldApplyExternalFlow(flowAmount, valueDelta, cashDelta)) {
-          cumulativeExternalFlow += flowAmount;
-        }
-      }
-      flowIndex += 1;
-    }
-    previousValue = point.value;
-    previousCash = cashNow;
-    return {
-      ...point,
-      value: point.value - cumulativeExternalFlow,
-    };
-  });
+  const counted = flows.filter(isCapitalFlow);
+  const recorded = flowTotalsByDay(counted.filter(isRecordedWithEdit)).filter(([ymd]) => ymd > startYmd);
+  const legacy = flowTotalsByDay(counted.filter((flow) => !isRecordedWithEdit(flow))).filter(([ymd]) => ymd > startYmd);
+  let r = 0;
+  let l = 0;
+  let index = 1;
+  const out: NetWorthPoint[] = [{ t: sorted[0]!.t, value: index }];
+  for (let i = 1; i < sorted.length; i++) {
+    const point = sorted[i]!;
+    const previous = sorted[i - 1]!;
+    const ymd = etYmdFromMs(point.t);
+    let flow = 0;
+    while (r < recorded.length && recorded[r]![0] <= ymd) flow += recorded[r++]![1];
+    let old = 0;
+    while (l < legacy.length && legacy[l]![0] <= ymd) old += legacy[l++]![1];
+    if (legacyFlowMatches(old, point.value - previous.value - flow)) flow += old;
+    const factor = previous.value > 0 ? (point.value - flow) / previous.value : 1;
+    if (Number.isFinite(factor) && factor > 0) index *= factor;
+    out.push({ t: point.t, value: index });
+  }
+  return out;
 }
 
 export type ComparisonBaseRow = { dateMs: number; portfolioValue: number; spyClose: number };
@@ -214,12 +207,7 @@ export type ComparisonChartRow = {
 /** Cumulative % from the first point in the (already range-filtered) series. */
 export function toCumulativePercentRows(rows: ComparisonBaseRow[]): ComparisonChartRow[] {
   if (rows.length === 0) return [];
-  const keptValues = interpolateOneDayValueSpikes(
-    rows.map((r) => ({ t: r.dateMs, value: r.portfolioValue }))
-  );
-  const keptTimes = new Set(keptValues.map((p) => p.t));
-  const keptRows = rows.filter((r) => keptTimes.has(r.dateMs));
-  if (keptRows.length === 0) return [];
+  const keptRows = rows;
   const v0 = keptRows[0].portfolioValue;
   const s0 = keptRows[0].spyClose;
   return keptRows.map((r) => ({

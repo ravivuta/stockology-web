@@ -235,16 +235,48 @@ export function activeHoldingAccountNames(
   return [...names.values()].sort((a, b) => a.localeCompare(b));
 }
 
+export function hasCashLots(lots: CashLotBundle | undefined): boolean {
+  return (lots?.open ?? []).some((lot) => Math.abs(Number(lot.quantity) || 0) > EPSILON);
+}
+
+/**
+ * Reading keeps cash that was saved without an account split as a bare total.
+ * A change to a named account assigns that total to the account first, so it is not lost.
+ */
 export function migrateCashLots(
   lotsBySymbol: Record<string, CashLotBundle>,
-  fallbackCash: number
+  fallbackCash: number,
+  account?: string | null
 ): Record<string, CashLotBundle> {
   const existing = lotsBySymbol[CASH_SYMBOL];
-  const hasLots = (existing?.open ?? []).some((lot) => Math.abs(Number(lot.quantity) || 0) > EPSILON);
-  if (hasLots) return lotsBySymbol;
-  // Do not invent an account for cash that was saved without lots.
-  void fallbackCash;
-  return lotsBySymbol;
+  if (hasCashLots(existing)) return lotsBySymbol;
+  if (!hasExplicitAccount(account) || !Number.isFinite(fallbackCash) || fallbackCash <= EPSILON) return lotsBySymbol;
+  const bundle: CashLotBundle = { open: [], sold: existing?.sold ?? [] };
+  credit(bundle, displayAccount(account), fallbackCash);
+  return { ...lotsBySymbol, [CASH_SYMBOL]: bundle };
+}
+
+/** The cash total after a change. A bare total with no lots survives when nothing touched it. */
+export function cashBalanceAfter(lots: CashLotBundle | undefined, previousTotal: number, touched: boolean): number {
+  if (!touched && !hasCashLots(lots)) return previousTotal;
+  return cashLotQuantity(lots);
+}
+
+/** Sets one account's balance. */
+export function setAccountCash(
+  lotsBySymbol: Record<string, CashLotBundle>,
+  account: string,
+  balance: number
+): Record<string, CashLotBundle> {
+  if (!hasExplicitAccount(account) || !Number.isFinite(balance)) return lotsBySymbol;
+  const existing = lotsBySymbol[CASH_SYMBOL] ?? { open: [], sold: [] };
+  const key = accountKey(account);
+  const bundle: CashLotBundle = {
+    open: existing.open.filter((lot) => accountKey(lot.account) !== key),
+    sold: existing.sold,
+  };
+  if (balance > EPSILON) credit(bundle, displayAccount(account), balance);
+  return { ...lotsBySymbol, [CASH_SYMBOL]: bundle };
 }
 
 export function replaceCashLots(
@@ -256,7 +288,8 @@ export function replaceCashLots(
   for (const [rawName, rawAmount] of Object.entries(amountsByAccount)) {
     const name = displayAccount(rawName);
     const key = accountKey(name);
-    const amount = Math.max(0, Number(rawAmount) || 0);
+    // Editors pass an untouched older negative balance through unchanged.
+    const amount = Number(rawAmount) || 0;
     const existing = merged.get(key);
     merged.set(key, {
       name: preferredAccountLabel(existing?.name, name),
@@ -264,11 +297,11 @@ export function replaceCashLots(
     });
   }
   const open = [...merged.values()]
-    .filter((entry) => entry.amount > EPSILON)
+    .filter((entry) => Math.abs(entry.amount) > EPSILON)
     .map((entry) => ({
       id: uid(),
       quantity: entry.amount,
-      initialQuantity: entry.amount,
+      initialQuantity: Math.max(0, entry.amount),
       costBasis: CASH_UNIT_PRICE,
       purchaseDate: new Date().toISOString(),
       account: entry.name,
@@ -304,6 +337,7 @@ export function isSplitNeutralHoldingChange(
   return matchesCanonicalSplitQtyRatio(ratio) || matchesCanonicalSplitQtyRatio(1 / ratio);
 }
 
+/** Credits or spends cash. A debit stops at zero; callers record any unpaid rest as a capital flow. */
 export function applyCashDelta(
   lotsBySymbol: Record<string, CashLotBundle>,
   account: string | null | undefined,
@@ -341,25 +375,6 @@ export function applyCashDelta(
         }
       }
     }
-    if (options?.confineToAccount && remaining > EPSILON) {
-      const key = accountKey(preferred);
-      const index = bundle.open.findIndex((lot) => accountKey(lot.account) === key);
-      if (index >= 0) {
-        bundle.open[index].quantity -= remaining;
-      } else {
-        bundle.open.push({
-          id: uid(),
-          quantity: -remaining,
-          initialQuantity: 0,
-          costBasis: CASH_UNIT_PRICE,
-          purchaseDate: new Date().toISOString(),
-          account: preferred,
-          isRetirementAccount: null,
-          status: "open",
-        });
-      }
-      remaining = 0;
-    }
     bundle.open = bundle.open.filter((lot) => Math.abs(lot.quantity) > EPSILON);
   }
   return next;
@@ -394,7 +409,8 @@ function debitPreferred(bundle: CashLotBundle, accountName: string, remaining: n
 function debitAt(bundle: CashLotBundle, index: number, remaining: number): number {
   if (remaining <= EPSILON || index < 0 || index >= bundle.open.length) return remaining;
   const available = bundle.open[index].quantity;
+  if (!(available > EPSILON)) return remaining;
   const take = Math.min(available, remaining);
-  bundle.open[index].quantity = Math.max(0, available - take);
+  bundle.open[index].quantity = available - take;
   return remaining - take;
 }

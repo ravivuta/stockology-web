@@ -1,7 +1,7 @@
 import { computeRiskReturnScore } from "@/lib/ios-recommendation";
 import { parseStockPeg } from "@/lib/stock-metric-parse";
 import type { LotStatus, SoldLot, StockHolding, TradeLot } from "@/store/portfolioStore";
-import { CASH_SYMBOL, canonicalAccount, cashLotQuantity, isCashSymbol, isSettingsSymbol, migrateCashLots } from "@/lib/cash-accounts";
+import { CASH_SYMBOL, canonicalAccount, cashLotQuantity, hasCashLots, isCashSymbol, isSettingsSymbol, migrateCashLots } from "@/lib/cash-accounts";
 import { knownAccountNames } from "@/lib/account-profiles";
 import type { GlobalSettings } from "@/lib/portfolio-cloud-sync";
 import { fixedIncomeAccountNameFromSnapshotSymbol, isFixedIncomeSymbol, sanitizeFixedIncomeByAccount } from "@/lib/fixed-income-accounts";
@@ -291,7 +291,7 @@ function parseRawHolding(raw: unknown): { stock: StockHolding; lots: { open: Tra
       if (lot) open.push(lot);
     }
   }
-  if (quantity <= 1e-6) {
+  if (quantity <= 1e-6 && !isCashSymbol(symbol)) {
     open.length = 0;
   }
   if (lh && typeof lh === "object" && lh.soldLots && Array.isArray(lh.soldLots)) {
@@ -380,8 +380,7 @@ export function parseCloudSnapshotForStore(row: CloudSnapshotHydrationInput): {
 
   lotsBySymbol = migrateCashLots(lotsBySymbol, cashBalance);
   const cashLots = lotsBySymbol[CASH_SYMBOL];
-  const cashFromLots = (cashLots?.open ?? []).reduce((sum, lot) => sum + Math.max(0, Number(lot.quantity) || 0), 0);
-  const resolvedCash = cashFromLots > 0.005 ? cashFromLots : cashBalance;
+  const resolvedCash = hasCashLots(cashLots) ? cashLotQuantity(cashLots) : cashBalance;
 
   stocks.sort((a, b) => a.symbol.localeCompare(b.symbol));
   const knownAccounts = knownAccountNames({

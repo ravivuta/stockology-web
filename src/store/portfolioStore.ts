@@ -4,7 +4,14 @@ import { setLocalStorageItem } from "@/lib/local-storage-quota";
 import { calculateTradingLimits, computeRiskReturnScore, etfConcentrationFactorFromGuidance, etfShareBandsForAllRisks, etfSharePercentWasSet, etfShareRangeForRisk, localCalendarDay, rankedStockSlotsForTopN, rankedTopWatchlistCandidates, recommendedWatchlistSize, selectedAnalystTarget, stockPassesRiskFilter, applyLossRotationTowardShortlist, offloadHoldingOutsideShortlistIfNeeded, preferredSymbolsForShortlistIndicator, applyOutlookCashRaise } from "@/lib/ios-recommendation";
 import { getRecommendationHistoryCloses } from "@/lib/recommendation-history-cache";
 import { buildRecommendation } from "@/lib/recommendation";
-import type { CsvImportRow, CsvImportTrade } from "@/lib/csvPortfolio";
+import type { CsvCashAdjustment, CsvImportRow, CsvImportTrade } from "@/lib/csvPortfolio";
+import {
+  appliedCsvCashRows,
+  forgetCsvCashRows,
+  queueCapitalFlow,
+  queueTradeCapitalFlow,
+  rememberCsvCashRows,
+} from "@/lib/pending-capital-flows";
 import { buildTradeJournalFromLots } from "@/lib/trade-journal-from-lots";
 import { analystTargetUpsidePct } from "@/lib/marketFormat";
 import { loadHistoricalPayloadForSymbol } from "@/lib/historical-price-client";
@@ -13,6 +20,9 @@ import {
   DEFAULT_ACCOUNT,
   hasExplicitAccount,
   applyCashDelta,
+  accountKey,
+  cashBalanceAfter,
+  setAccountCash,
   cashEquivalentShareOfInvestedPct,
   isSplitNeutralHoldingChange,
   cashLotQuantity,
@@ -137,6 +147,64 @@ export type StockHolding = {
   rsiMinRisingDays?: number;
 };
 
+export type CsvCashMode = "snapshot" | "trades";
+
+function valuationPrice(stock: Pick<StockHolding, "lastPrice" | "averageCost"> | undefined): number {
+  if (!stock) return 0;
+  if ((stock.lastPrice ?? 0) > 0) return stock.lastPrice as number;
+  return Math.max(0, stock.averageCost || 0);
+}
+
+function equityValue(stocks: StockHolding[]): number {
+  return stocks.reduce((sum, stock) => {
+    if (stock.symbol.startsWith("$") || stock.quantity <= 0) return sum;
+    return sum + stock.quantity * valuationPrice(stock);
+  }, 0);
+}
+
+type LotBook = Record<string, { open: TradeLot[]; sold: SoldLot[] }>;
+
+/** Turns removed shares into cash in each lot's account. */
+function creditRemovedShares(
+  lots: LotBook,
+  cashBalance: number,
+  stock: StockHolding | undefined,
+  removed: TradeLot[],
+  totalShares: number
+): { lots: LotBook; cash: number } {
+  const fallback = valuationPrice(stock);
+  let next = lots;
+  let touched = false;
+  let covered = 0;
+  for (const lot of removed) {
+    const shares = Math.min(Math.max(0, lot.quantity), Math.max(0, totalShares - covered));
+    if (shares <= 0) continue;
+    covered += shares;
+    const account = displayAccount(lot.account);
+    const price = fallback > 0 ? fallback : lot.costBasis;
+    if (!hasExplicitAccount(account) || !(price > 0)) continue;
+    if (!touched) next = migrateCashLots(next, cashBalance, account) as LotBook;
+    next = applyCashDelta(next, account, shares * price, { confineToAccount: true }) as LotBook;
+    touched = true;
+  }
+  return { lots: next, cash: cashBalanceAfter(next[CASH_SYMBOL], cashBalance, touched) };
+}
+
+/** Records the change in value an import made, once prices for its holdings are loaded. */
+export function recordImportCorrection(
+  changes: Array<{ symbol: string; quantity: number; cost: number }>,
+  cashFlow: number,
+  stocks: StockHolding[]
+): void {
+  const bySymbol = new Map(stocks.map((stock) => [stock.symbol.toUpperCase(), stock]));
+  const equity = changes.reduce((sum, change) => {
+    const stock = bySymbol.get(change.symbol.toUpperCase());
+    const price = (stock?.lastPrice ?? 0) > 0 ? (stock!.lastPrice as number) : change.cost;
+    return sum + change.quantity * price;
+  }, 0);
+  queueCapitalFlow({ amount: equity + cashFlow, source: "csv_import", flowType: "correction" });
+}
+
 type State = {
   cashBalance: number;
   fixedIncomeByAccount: Record<string, number>;
@@ -185,7 +253,7 @@ type State = {
   clearCachesOnReset: () => void;
   setCash: (n: number, account: string) => void;
   applyCashLotsEdit: (amountsByAccount: Record<string, number>) => { previousCash: number; nextCash: number; markedPending: boolean };
-  applyFixedIncomeLotsEdit: (amountsByAccount: Record<string, number>, options?: { adjustCash?: boolean }) => {
+  applyFixedIncomeLotsEdit: (amountsByAccount: Record<string, number>, options?: { adjustCash?: boolean; skipCapitalFlow?: boolean }) => {
     previousFixedIncome: number;
     nextFixedIncome: number;
     previousCash: number;
@@ -222,7 +290,14 @@ type State = {
     qty: number,
     price: number,
     date: string,
-    options?: { account?: string; isRetirementAccount?: boolean | null }
+    options?: {
+      account?: string;
+      isRetirementAccount?: boolean | null;
+      /** False when the shares were paid for with money from elsewhere. */
+      payFromCash?: boolean;
+      /** Setting up a new book, where nothing has moved yet. */
+      skipCapitalFlow?: boolean;
+    }
   ) => void;
   recordSellFromLot: (symbol: string, lotId: string, qty: number, price: number, date: string) => void;
   /** Reverses the last journal entry only. Returns false if nothing to undo. */
@@ -242,8 +317,8 @@ type State = {
     rows: CsvImportRow[],
     mode: "portfolio" | "watchlist",
     trades?: CsvImportTrade[],
-    cashAdjustments?: Array<{ account: string; amount: number }>,
-    options?: { hasStatusColumn?: boolean }
+    cashAdjustments?: CsvCashAdjustment[],
+    options?: { hasStatusColumn?: boolean; cashMode?: CsvCashMode; dryRun?: boolean }
   ) => {
     importType: "holdings" | "watchlist";
     importedSymbols: string[];
@@ -256,6 +331,9 @@ type State = {
     liquidationCashCredited: number;
     cashAdjustedBy: number;
     splitAdjustedSymbols: string[];
+    /** Holding changes a snapshot import made, to record once prices load. */
+    corrections?: Array<{ symbol: string; quantity: number; cost: number }>;
+    cashFlow?: number;
   };
   /** Replace local portfolio from a cloud snapshot (e.g. mobile sync). Recomputes recommendations. */
   replaceFromCloudSync: (payload: {
@@ -788,13 +866,9 @@ function cashDeltasFromDetectedQtyChanges(
       add(name, inferredSoldQty * creditPrice);
     }
     if (boughtQty > 1e-6) {
-      const remainingQty = Math.min(preQty, postQty);
-      const remainingAtOldCost = preQty > 1e-6 ? (preBasis / preQty) * remainingQty : 0;
-      const addedCost = Math.max(0, postBasis - remainingAtOldCost);
-      const lastPrice = options?.lastPriceBySymbol?.get(symbol) ?? 0;
-      const unitCost = addedCost / boughtQty;
-      const debitPrice = lastPrice > 0 ? lastPrice : unitCost;
-      add(name, -(boughtQty * debitPrice));
+      const addedCost = Math.max(0, postBasis - preBasis);
+      const unitCost = addedCost > 1e-6 ? addedCost / boughtQty : postBasis / postQty;
+      add(name, -(boughtQty * unitCost));
     }
   }
   // Do not auto-credit unmatched explicit SELL proceeds.
@@ -1574,20 +1648,36 @@ export const usePortfolioStore = create<State>()(
           // iOS Home treats this as a move between cash and fixed income for the same account.
           // Trading limits stay as they are, and holdings are not marked pending.
           let nextLots = migrateCashLots(st.lotsBySymbol, st.cashBalance);
+          let cashTouched = false;
           const allAccounts = new Set<string>([
             ...Object.keys(previousByAccount),
             ...Object.keys(normalizedFixedIncome),
           ]);
+          const fixedDeltas = new Map<string, { account: string; delta: number }>();
           for (const account of allAccounts) {
-            const oldAmount = previousByAccount[account] ?? 0;
-            const newAmount = normalizedFixedIncome[account] ?? 0;
-            const fixedDelta = newAmount - oldAmount;
+            const key = accountKey(account);
+            const delta = (normalizedFixedIncome[account] ?? 0) - (previousByAccount[account] ?? 0);
+            const current = fixedDeltas.get(key);
+            fixedDeltas.set(key, { account: current?.account ?? account, delta: (current?.delta ?? 0) + delta });
+          }
+          // Release cash from reductions before funding increases.
+          for (const { account, delta: fixedDelta } of [...fixedDeltas.values()].sort((a, b) => a.delta - b.delta)) {
             if (Math.abs(fixedDelta) < 0.005) continue;
             if (options?.adjustCash !== false) {
+              nextLots = migrateCashLots(nextLots, st.cashBalance, account);
               nextLots = applyCashDelta(nextLots, account, -fixedDelta);
+              if (hasExplicitAccount(account)) cashTouched = true;
             }
           }
-          nextCash = cashLotQuantity(nextLots[CASH_SYMBOL]);
+          nextCash = cashBalanceAfter(nextLots[CASH_SYMBOL], st.cashBalance, cashTouched);
+          if (!options?.skipCapitalFlow) {
+            queueCapitalFlow({
+              amount: nextFixedIncome - previousFixedIncome + (nextCash - previousCash),
+              source: "fixed_income_edit",
+              balanceBefore: previousCash,
+              balanceAfter: nextCash,
+            });
+          }
           const recalcCtx: RecalcContext = {
             etfProfitTarget: st.etfProfitTarget,
             stockProfitTarget: st.stockProfitTarget,
@@ -1805,11 +1895,20 @@ export const usePortfolioStore = create<State>()(
             },
           };
           if (Math.abs(cashDelta) >= 0.005) {
-            lots = migrateCashLots(lots, st.cashBalance);
-            lots = applyCashDelta(lots, updates.account, cashDelta, { confineToAccount: true });
+            lots = migrateCashLots(lots, st.cashBalance, nextAccount);
+            lots = applyCashDelta(lots, nextAccount, cashDelta, { confineToAccount: true });
           }
           const nextCash = Math.abs(cashDelta) >= 0.005 ? cashLotQuantity(lots[CASH_SYMBOL]) : st.cashBalance;
           const syncedHolding = summarizeOpenLots(openLots);
+          const valueBefore = existing.quantity * valuationPrice(existing);
+          const valueAfter = syncedHolding.quantity * valuationPrice({ lastPrice: existing.lastPrice, averageCost: syncedHolding.averageCost });
+          queueCapitalFlow({
+            amount: valueAfter - valueBefore + (nextCash - st.cashBalance),
+            source: "lot_edit",
+            flowType: "correction",
+            balanceBefore: st.cashBalance,
+            balanceAfter: nextCash,
+          });
           const mutationAt = new Date().toISOString();
           const ctx: RecalcContext = {
             etfProfitTarget: st.etfProfitTarget,
@@ -1856,15 +1955,33 @@ export const usePortfolioStore = create<State>()(
           const openLots = bundle.open.filter((lot) => lot.id !== lotId);
           if (openLots.length === bundle.open.length) return {};
 
-          const lots = {
-            ...st.lotsBySymbol,
-            [sym]: {
-              open: openLots.sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate)),
-              sold: bundle.sold.map((lot) => ({ ...lot })),
+          const removedLot = bundle.open.find((lot) => lot.id === lotId)!;
+          const credited = creditRemovedShares(
+            {
+              ...st.lotsBySymbol,
+              [sym]: {
+                open: openLots.sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate)),
+                sold: bundle.sold.map((lot) => ({ ...lot })),
+              },
             },
-          };
+            st.cashBalance,
+            existing,
+            [removedLot],
+            Math.max(0, removedLot.quantity)
+          );
+          const lots = credited.lots;
+          const nextCash = credited.cash;
 
           const syncedHolding = summarizeOpenLots(openLots);
+          const valueBefore = existing.quantity * valuationPrice(existing);
+          const valueAfter = syncedHolding.quantity * valuationPrice({ lastPrice: existing.lastPrice, averageCost: syncedHolding.averageCost });
+          queueCapitalFlow({
+            amount: valueAfter - valueBefore + (nextCash - st.cashBalance),
+            source: "lot_remove",
+            flowType: "correction",
+            balanceBefore: st.cashBalance,
+            balanceAfter: nextCash,
+          });
           const mutationAt = new Date().toISOString();
           const ctx: RecalcContext = {
             etfProfitTarget: st.etfProfitTarget,
@@ -1888,10 +2005,11 @@ export const usePortfolioStore = create<State>()(
                 }
               : item
           );
-          const derived = derivePortfolioState(stocks, st.cashBalance, ctx, st);
+          const derived = derivePortfolioState(stocks, nextCash, ctx, st);
           return {
             stocks: derived.stocks,
             lotsBySymbol: lots,
+            cashBalance: nextCash,
             portfolioSize: derived.portfolioSize,
             lastLocalMutationAt: mutationAt,
           };
@@ -1901,10 +2019,24 @@ export const usePortfolioStore = create<State>()(
           const mutationAt = new Date().toISOString();
           const sym = symbol.toUpperCase();
           const stocks = st.stocks.filter((s) => s.symbol.toUpperCase() !== sym);
-          const lots = { ...st.lotsBySymbol };
-          for (const key of Object.keys(lots)) {
-            if (key.toUpperCase() === sym) delete lots[key];
+          const removed = st.stocks.find((s) => s.symbol.toUpperCase() === sym);
+          const kept = { ...st.lotsBySymbol };
+          const removedLots: TradeLot[] = [];
+          for (const key of Object.keys(kept)) {
+            if (key.toUpperCase() === sym) {
+              removedLots.push(...kept[key].open);
+              delete kept[key];
+            }
           }
+          const shares = Math.max(0, removed?.quantity ?? 0);
+          const { lots, cash: nextCash } = creditRemovedShares(kept, st.cashBalance, removed, removedLots, shares);
+          queueCapitalFlow({
+            amount: -shares * valuationPrice(removed) + (nextCash - st.cashBalance),
+            source: "holding_remove",
+            flowType: "correction",
+            balanceBefore: st.cashBalance,
+            balanceAfter: nextCash,
+          });
           const ctx: RecalcContext = {
             etfProfitTarget: st.etfProfitTarget,
             stockProfitTarget: st.stockProfitTarget,
@@ -1918,10 +2050,11 @@ export const usePortfolioStore = create<State>()(
             sellOnlyLongTermQualified: st.sellOnlyLongTermQualified,
             lotsBySymbol: lots,
           };
-          const derived = derivePortfolioState(stocks, st.cashBalance, ctx, st);
+          const derived = derivePortfolioState(stocks, nextCash, ctx, st);
           return {
             stocks: derived.stocks,
             lotsBySymbol: lots,
+            cashBalance: nextCash,
             portfolioSize: derived.portfolioSize,
             lastLocalMutationAt: mutationAt,
           };
@@ -1951,9 +2084,25 @@ export const usePortfolioStore = create<State>()(
             const cost = qty * price;
             const knownAccounts = knownPortfolioAccountNames(st.lotsBySymbol, st.fixedIncomeByAccount);
             const accountName = canonicalAccount(options?.account, knownAccounts);
-            let lots = migrateCashLots({ ...st.lotsBySymbol }, st.cashBalance);
-            lots = applyCashDelta(lots, accountName, -cost);
-            const newCash = cashLotQuantity(lots[CASH_SYMBOL]);
+            let lots = { ...st.lotsBySymbol };
+            let newCash = st.cashBalance;
+            if (options?.payFromCash === false) {
+              if (!options.skipCapitalFlow) {
+                const known = existing?.lastPrice ?? 0;
+                queueTradeCapitalFlow({ amount: qty * (known > 0 ? known : price), source: "add_holding" });
+              }
+            } else {
+              lots = applyCashDelta(migrateCashLots(lots, st.cashBalance, accountName), accountName, -cost) as LotBook;
+              newCash = cashLotQuantity(lots[CASH_SYMBOL]);
+              if (!options?.skipCapitalFlow) {
+                queueTradeCapitalFlow({
+                  amount: newCash - st.cashBalance + cost,
+                  source: "trade_shortfall",
+                  balanceBefore: st.cashBalance,
+                  balanceAfter: newCash,
+                });
+              }
+            }
             const lotId = uid();
             const cur = { ...(lots[sym] || { open: [], sold: [] }) };
             cur.open = [
@@ -2035,8 +2184,11 @@ export const usePortfolioStore = create<State>()(
           const sellQty = reduced.sold.reduce((sum, lot) => sum + lot.quantity, 0);
           if (sellQty <= 0) return {};
           const proceeds = sellQty * price;
-          lots = applyCashDelta(lots, creditAccount, proceeds);
+          lots = applyCashDelta(migrateCashLots(lots, st.cashBalance, creditAccount), creditAccount, proceeds);
           const newCash = cashLotQuantity(lots[CASH_SYMBOL]);
+          if (!options?.skipCapitalFlow) {
+            queueTradeCapitalFlow({ amount: newCash - st.cashBalance - proceeds, source: "trade_shortfall" });
+          }
           cur.open = reduced.openLots;
           cur.sold = [
             ...reduced.sold.map((lot) => ({
@@ -2106,8 +2258,9 @@ export const usePortfolioStore = create<State>()(
 
           const proceeds = sellQty * price;
           const accountName = displayAccount(targetLot.account);
-          const nextLots = applyCashDelta(lots, accountName, proceeds);
+          const nextLots = applyCashDelta(migrateCashLots(lots, st.cashBalance, accountName), accountName, proceeds);
           const newCash = cashLotQuantity(nextLots[CASH_SYMBOL]);
+          queueTradeCapitalFlow({ amount: newCash - st.cashBalance - proceeds, source: "trade_shortfall" });
           const realizedGainLoss = (price - targetLot.costBasis) * sellQty;
 
           const updated = { ...(nextLots[sym] || { open: [], sold: [] }) };
@@ -2325,58 +2478,17 @@ export const usePortfolioStore = create<State>()(
             cleared.add(symbol.trim().toUpperCase());
           }
 
-          const creditedSymbols = new Set<string>();
-          const creditOpenLots = (
-            symbol: string,
-            open: TradeLot[],
-            holdingQty: number,
-            lastPrice: number,
-            averageCost: number
-          ) => {
-            const lotQty = open.reduce((sum, lot) => sum + Math.max(0, lot.quantity), 0);
-            const fallbackPrice = lastPrice > 0 ? lastPrice : Math.max(0, averageCost);
-            const sharesByAccount = new Map<string, number>();
-            const proceedsByAccount = new Map<string, number>();
-            for (const lot of open) {
-              const shares = Math.max(0, lot.quantity);
-              if (shares <= 0) continue;
-              const price = fallbackPrice > 0 ? fallbackPrice : Math.max(0, lot.costBasis);
-              if (!(price > 0)) continue;
-              const account = displayAccount(lot.account);
-              sharesByAccount.set(account, (sharesByAccount.get(account) ?? 0) + shares);
-              proceedsByAccount.set(account, (proceedsByAccount.get(account) ?? 0) + shares * price);
-            }
-            const unaccounted = holdingQty - lotQty;
-            if (unaccounted > 0.0001 && fallbackPrice > 0) {
-              const lotAccounts = [...sharesByAccount.keys()];
-              const account = lotAccounts.length === 1 ? lotAccounts[0] : "";
-              if (hasExplicitAccount(account)) {
-                proceedsByAccount.set(account, (proceedsByAccount.get(account) ?? 0) + unaccounted * fallbackPrice);
-              }
-            }
-            for (const [account, proceeds] of proceedsByAccount) {
-              lots = applyCashDelta(lots, account, proceeds, { confineToAccount: true });
-            }
-            creditedSymbols.add(symbol);
-          };
-
+          let nextCash = st.cashBalance;
           for (const stock of st.stocks) {
             if (isCashSymbol(stock.symbol) || isFixedIncomeSymbol(stock.symbol)) continue;
             const symbol = stock.symbol.trim().toUpperCase();
             const open = lots[symbol]?.open ?? lots[stock.symbol]?.open ?? [];
-            const lotQty = open.reduce((sum, lot) => sum + Math.max(0, lot.quantity), 0);
             const holdingQty = Math.max(0, stock.quantity);
-            if (lotQty <= 0 && holdingQty <= 0 && !cleared.has(symbol)) continue;
-            creditOpenLots(symbol, open, holdingQty, stock.lastPrice ?? 0, stock.averageCost);
+            if (holdingQty <= 0 && !cleared.has(symbol)) continue;
+            const credited = creditRemovedShares(lots, nextCash, stock, open, holdingQty);
+            lots = credited.lots;
+            nextCash = credited.cash;
             cleared.add(symbol);
-          }
-
-          for (const symbol of cleared) {
-            if (creditedSymbols.has(symbol)) continue;
-            const open = lots[symbol]?.open ?? [];
-            if (open.length === 0) continue;
-            const stock = st.stocks.find((item) => item.symbol.trim().toUpperCase() === symbol);
-            creditOpenLots(symbol, open, 0, stock?.lastPrice ?? 0, stock?.averageCost ?? 0);
           }
 
           for (const symbol of Object.keys(lots)) {
@@ -2384,7 +2496,6 @@ export const usePortfolioStore = create<State>()(
             delete lots[symbol];
           }
 
-          const nextCash = cashLotQuantity(lots[CASH_SYMBOL]);
           const stocks = st.stocks.map((stock) => {
             const symbol = stock.symbol.trim().toUpperCase();
             if (!cleared.has(symbol)) return stock;
@@ -2403,6 +2514,14 @@ export const usePortfolioStore = create<State>()(
             sellOnlyLongTermQualified: st.sellOnlyLongTermQualified,
             lotsBySymbol: lots,
           };
+          queueCapitalFlow({
+            amount: equityValue(stocks) - equityValue(st.stocks) + (nextCash - st.cashBalance),
+            source: "clear_holdings",
+            flowType: "correction",
+            balanceBefore: st.cashBalance,
+            balanceAfter: nextCash,
+          });
+          forgetCsvCashRows();
           const derived = derivePortfolioState(stocks, nextCash, ctx, st, { shouldRecalculateLimits: false });
           return {
             stocks: derived.stocks,
@@ -2646,8 +2765,13 @@ export const usePortfolioStore = create<State>()(
       },
       importCsvRows: (rows, mode, trades = [], cashAdjustments = [], options) => {
         const hasStatusColumn = options?.hasStatusColumn === true;
+        const dryRun = options?.dryRun === true;
+        const cashMode: CsvCashMode = options?.cashMode ?? "trades";
         // Cancel any in-flight optimizePendingStocks loop from a previous import.
-        optimizationGeneration += 1;
+        if (!dryRun) optimizationGeneration += 1;
+        const corrections: Array<{ symbol: string; quantity: number; cost: number }> = [];
+        let cashFlow = 0;
+        const newCashRowKeys: string[] = [];
         if (mode === "portfolio") {
           const missingAccount =
             rows.some((row) => Math.max(0, row.qty) > 0 && !hasExplicitAccount(row.account)) ||
@@ -2748,7 +2872,7 @@ export const usePortfolioStore = create<State>()(
           }
         }
 
-        set((st) => {
+        const runImport = (st: State) => {
           const mutationAt = new Date().toISOString();
           const preImportQtyBySymbol = new Map<string, number>();
           const preImportStockMap = new Map(st.stocks.map((stock) => [stock.symbol, stock] as const));
@@ -3361,41 +3485,81 @@ export const usePortfolioStore = create<State>()(
             }
           }
 
-          // Incremental CSV snapshots move cash from detected SOLD/BUY quantity
-          // changes per account. First-time seed leaves independently set cash alone.
           const postPositionsByAccountSymbol = positionsByAccountSymbol(stockMap, lotsBySymbol);
           let nextLots = migrateCashLots(lotsBySymbol, st.cashBalance);
-          let cashDeltaFromHoldings = 0;
-          {
-            const lastPriceBySymbol = new Map(
-              [...preImportStockMap.values(), ...stockMap.values()]
-                .filter((stock) => !isCashSymbol(stock.symbol))
-                .map((stock) => [stock.symbol.toUpperCase(), stock.lastPrice ?? 0] as const)
-            );
-            const cashByAccount = cashDeltasFromDetectedQtyChanges(
-              prePositionsByAccountSymbol,
-              postPositionsByAccountSymbol,
-              {
-                explicitSoldQtyByAccountSymbol,
-                explicitSoldProceedsByAccountSymbol: explicitSellProceedsByAccountSymbol,
-                lastPriceBySymbol,
-                splitAdjustedSymbols,
-              }
-            );
+          let runningCash = st.cashBalance;
+          const moveCash = (name: string, delta: number): number => {
+            if (Math.abs(delta) <= 1e-6 || !hasExplicitAccount(name)) return 0;
+            nextLots = applyCashDelta(migrateCashLots(nextLots, runningCash, name), name, delta, { confineToAccount: true });
+            const after = cashLotQuantity(nextLots[CASH_SYMBOL]);
+            const moved = after - runningCash;
+            runningCash = after;
+            return moved;
+          };
+          const lastPriceBySymbol = new Map(
+            [...stockMap.values(), ...preImportStockMap.values()]
+              .filter((stock) => !isCashSymbol(stock.symbol))
+              .map((stock) => [stock.symbol.toUpperCase(), stock.lastPrice ?? 0] as const)
+          );
+          const cashByAccount = cashDeltasFromDetectedQtyChanges(
+            prePositionsByAccountSymbol,
+            postPositionsByAccountSymbol,
+            {
+              explicitSoldQtyByAccountSymbol,
+              explicitSoldProceedsByAccountSymbol: explicitSellProceedsByAccountSymbol,
+              lastPriceBySymbol,
+              splitAdjustedSymbols,
+            }
+          );
+          if (mode === "portfolio" && cashMode === "trades") {
             for (const { name, delta } of cashByAccount.values()) {
               if (Math.abs(delta) <= 1e-6) continue;
-              cashDeltaFromHoldings += delta;
-              nextLots = applyCashDelta(nextLots, name, delta, { confineToAccount: true });
+              cashFlow += moveCash(name, delta) - delta;
+            }
+          } else if (mode === "portfolio") {
+            for (const key of new Set([...prePositionsByAccountSymbol.keys(), ...postPositionsByAccountSymbol.keys()])) {
+              const before = prePositionsByAccountSymbol.get(key);
+              const after = postPositionsByAccountSymbol.get(key);
+              const symbol = (key.split("|")[1] ?? "").toUpperCase();
+              const quantity = (after?.qty ?? 0) - (before?.qty ?? 0);
+              if (Math.abs(quantity) <= 1e-6 || symbol.startsWith("$")) continue;
+              if (isSplitNeutralHoldingChange(before?.qty ?? 0, after?.qty ?? 0, before?.basis ?? 0, after?.basis ?? 0)) continue;
+              const basisRef = after ?? before!;
+              corrections.push({ symbol, quantity, cost: basisRef.basis / basisRef.qty });
             }
           }
-          for (const adj of cashAdjustments) {
+
+          const seenRows = appliedCsvCashRows();
+          const occurrences = new Map<string, number>();
+          const balances: CsvCashAdjustment[] = [];
+          const cashRows = [...cashAdjustments].sort((a, b) => (b.amount > 0 ? 1 : 0) - (a.amount > 0 ? 1 : 0));
+          for (const adj of cashRows) {
             if (Math.abs(adj.amount) <= 1e-6) continue;
-            const name = displayAccount(adj.account);
-            cashDeltaFromHoldings += adj.amount;
-            nextLots = applyCashDelta(nextLots, name, adj.amount, { confineToAccount: true });
+            const name = canonicalAccount(adj.account, knownAccounts);
+            if (adj.kind === "balance") {
+              balances.push({ ...adj, account: name });
+              continue;
+            }
+            if (adj.key) {
+              const base = `${accountKey(name)}|${adj.key}`;
+              const n = occurrences.get(base) ?? 0;
+              occurrences.set(base, n + 1);
+              const rowKey = `${base}|${n}`;
+              if (seenRows.has(rowKey)) continue;
+              newCashRowKeys.push(rowKey);
+            }
+            const moved = moveCash(name, adj.amount);
+            if (adj.kind !== "income") cashFlow += moved;
+          }
+          // A stated balance is the final word for that account.
+          for (const adj of balances) {
+            nextLots = setAccountCash(migrateCashLots(nextLots, runningCash, adj.account), adj.account, Math.max(0, adj.amount));
+            const after = cashLotQuantity(nextLots[CASH_SYMBOL]);
+            cashFlow += after - runningCash;
+            runningCash = after;
           }
 
-          cashAdjustedBy = cashDeltaFromHoldings;
+          cashAdjustedBy = runningCash - st.cashBalance;
           for (const [symbol, bundle] of Object.entries(nextLots)) {
             if (isCashSymbol(symbol)) continue;
             const open = bundle.open ?? [];
@@ -3413,7 +3577,8 @@ export const usePortfolioStore = create<State>()(
             .filter((stock) => !isCashSymbol(stock.symbol))
             .sort((a, b) => a.symbol.localeCompare(b.symbol));
           const tradeJournal = buildTradeJournalFromLots(nextLots);
-          const nextCashBalance = cashLotQuantity(nextLots[CASH_SYMBOL]);
+          const nextCashBalance = runningCash;
+          if (dryRun) return {};
           const derived = derivePortfolioState(sortedStocks, nextCashBalance, { ...ctx, lotsBySymbol: nextLots }, st);
 
           return {
@@ -3424,7 +3589,16 @@ export const usePortfolioStore = create<State>()(
             cashBalance: nextCashBalance,
             lastLocalMutationAt: mutationAt,
           };
-        });
+        };
+        if (dryRun) runImport(get());
+        else {
+          set((st) => {
+            const next = runImport(st);
+            if (corrections.length === 0) recordImportCorrection([], cashFlow, st.stocks);
+            return next;
+          });
+          rememberCsvCashRows(newCashRowKeys);
+        }
 
         const netUpdates = [...netUpdatesMap.entries()]
           .filter(([, delta]) => Math.abs(delta) > 1e-6)
@@ -3457,6 +3631,8 @@ export const usePortfolioStore = create<State>()(
           liquidationCashCredited,
           cashAdjustedBy,
           splitAdjustedSymbols: [...splitAdjustedSymbols].sort(),
+          corrections,
+          cashFlow: corrections.length > 0 ? cashFlow : 0,
         };
       },
       replaceFromCloudSync: (payload) =>

@@ -1,5 +1,6 @@
 "use client";
 
+import { clearPendingCapitalFlows, type CapitalFlow } from "@/lib/pending-capital-flows";
 import { ACTIVE_DATA_USER_KEY } from "@/lib/clear-portfolio-client-state";
 import { resolveStocksPmDataUserId } from "@/lib/resolve-stocks-pm-data-user-id";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
@@ -123,6 +124,25 @@ export async function deleteAllExternalCashFlows(): Promise<{ error: Error | nul
     console.error("[deleteAllExternalCashFlows] RPC error:", error.message);
     return { error: new Error(error.message) };
   }
+  clearPendingCapitalFlows(dataUserId);
   console.log("[deleteAllExternalCashFlows] ✅ Deleted all cash flow records");
   return { error: null };
+}
+
+export async function writeQueuedCapitalFlow(supabase: ReturnType<typeof createClient>, dataUserId: string, flow: CapitalFlow): Promise<boolean> {
+  const { error } = await supabase.rpc("log_external_cash_flow", {
+    p_user_id: dataUserId,
+    p_amount: flow.amount,
+    p_flow_type: flow.flowType,
+    p_source: flow.source,
+    p_note: flow.note,
+    p_balance_before: flow.balanceBefore,
+    p_balance_after: flow.balanceAfter,
+    p_occurred_at: flow.occurredAt,
+  });
+  if (error) {
+    console.error("[writeQueuedCapitalFlow]", error.message);
+    return false;
+  }
+  return true;
 }

@@ -9,6 +9,8 @@ export type NetWorthPoint = {
   cashBalance?: number | null;
   costBasis?: number | null;
   unrealizedGain?: number | null;
+  /** Rebuilt from today's holdings before the first saved snapshot. */
+  estimated?: boolean;
 };
 
 export type NetWorthSeriesMeta = {
@@ -37,17 +39,46 @@ function parseYmdUtcNoon(ymd: string): number {
   return Date.UTC(p[0], p[1] - 1, p[2], 12, 0, 0);
 }
 
-export function mergeNetWorthOverlay(base: NetWorthPoint[], overlay: NetWorthPoint[]): NetWorthPoint[] {
-  const byDay = new Map<string, NetWorthPoint>();
+const validPoints = (points: NetWorthPoint[]) =>
+  points.filter((point) => Number.isFinite(point.value) && point.value > 0).sort((a, b) => a.t - b.t);
+
+/**
+ * Saved snapshots are the history. Gaps between them repeat the last saved day.
+ * Reconstructed days appear only before the first snapshot, scaled to meet it.
+ */
+export function mergeNetWorthOverlay(reconstructed: NetWorthPoint[], snapshots: NetWorthPoint[]): NetWorthPoint[] {
+  const base = validPoints(reconstructed);
+  const saved = omitOneDayValueOutliers(validPoints(snapshots));
+  if (saved.length === 0) return base.map((point) => ({ ...point, estimated: true }));
+
+  const day = (point: NetWorthPoint) => etCalendarDateString(new Date(point.t));
+  const first = saved[0]!;
+  const firstDay = day(first);
+  const lastDay = day(saved[saved.length - 1]!);
+  const byDay = new Map(saved.map((point) => [day(point), point] as const));
+
+  const anchor = [...base].reverse().find((point) => day(point) <= firstDay) ?? base[0];
+  const scale = anchor ? first.value / anchor.value : 1;
+  const scaled = (value: number | null | undefined) => (value == null ? value : value * scale);
+
+  const out: NetWorthPoint[] = [...byDay.values()];
   for (const point of base) {
-    if (!Number.isFinite(point.value) || point.value <= 0) continue;
-    byDay.set(etCalendarDateString(new Date(point.t)), point);
+    const ymd = day(point);
+    if (ymd < firstDay) {
+      out.push({
+        t: point.t,
+        value: point.value * scale,
+        cashBalance: scaled(point.cashBalance),
+        costBasis: scaled(point.costBasis),
+        unrealizedGain: scaled(point.unrealizedGain),
+        estimated: true,
+      });
+    } else if (ymd > firstDay && ymd < lastDay && !byDay.has(ymd)) {
+      const previous = [...saved].reverse().find((candidate) => day(candidate) < ymd)!;
+      out.push({ ...previous, t: point.t });
+    }
   }
-  for (const point of overlay) {
-    if (!Number.isFinite(point.value) || point.value <= 0) continue;
-    byDay.set(etCalendarDateString(new Date(point.t)), point);
-  }
-  return [...byDay.values()].sort((a, b) => a.t - b.t);
+  return out.sort((a, b) => a.t - b.t);
 }
 
 function isChartEquityHolding(symbol: string | undefined, quantity: number): boolean {

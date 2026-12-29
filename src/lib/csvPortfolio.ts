@@ -107,7 +107,14 @@ export type CsvImportTrade = {
   closedStatus?: boolean;
 };
 
-export type CsvCashAdjustment = { account: string; amount: number };
+export type CsvCashKind = "balance" | "transfer" | "income";
+export type CsvCashAdjustment = {
+  account: string;
+  amount: number;
+  kind?: CsvCashKind;
+  /** Identifies a dated cash row so importing the same file again skips it. */
+  key?: string;
+};
 
 function parseSymbolOnlyText(text: string): { ok: true; rows: CsvImportRow[]; skipped: string[] } | null {
   const lines = text
@@ -1046,22 +1053,30 @@ export async function parsePortfolioCsv(
   const cashByAccount = new Map<string, { name: string; amount: number }>();
   let tradeSourceOrder = 0;
 
-  const addCashAdjustment = (account: string | undefined, signed: number) => {
+  const cashRows: CsvCashAdjustment[] = [];
+  const addCashAdjustment = (account: string | undefined, signed: number, txn = "", day = "") => {
     if (Math.abs(signed) <= 1e-9) return;
     const name = displayAccount(account);
     const key = name.toLowerCase();
-    const existing = cashByAccount.get(key);
-    if (existing) {
-      existing.name = preferredAccountLabel(existing.name, name);
-      existing.amount += signed;
-    } else {
-      cashByAccount.set(key, { name, amount: signed });
+    cashByAccount.set(key, { name, amount: (cashByAccount.get(key)?.amount ?? 0) + signed });
+    const label = txn.trim().toUpperCase();
+    if (!label) {
+      const existing = cashRows.find((row) => row.kind === "balance" && row.account.toLowerCase() === key);
+      if (existing) {
+        existing.account = preferredAccountLabel(existing.account, name);
+        existing.amount += signed;
+      } else cashRows.push({ account: name, amount: signed, kind: "balance" });
+      return;
     }
+    const income = ["DIVIDEND", "INTEREST", "FEE"].some((hint) => label.includes(hint));
+    cashRows.push({
+      account: name,
+      amount: signed,
+      kind: income ? "income" : "transfer",
+      key: `${day || "none"}|${label}|${signed.toFixed(2)}`,
+    });
   };
-  const cashAdjustments = () =>
-    [...cashByAccount.values()]
-      .filter((entry) => Math.abs(entry.amount) > 1e-9)
-      .map((entry) => ({ account: entry.name, amount: entry.amount }));
+  const cashAdjustments = () => cashRows;
 
   const isExtended =
     keySet.has("symbol") &&
@@ -1197,7 +1212,7 @@ export async function parsePortfolioCsv(
           validationErrors.push(`Cash ${kind === "cashCredit" ? "CREDIT" : "DEBIT"} row needs an amount (or qty × price).`);
           continue;
         }
-        addCashAdjustment(account, kind === "cashCredit" ? dollars : -dollars);
+        addCashAdjustment(account, kind === "cashCredit" ? dollars : -dollars, txn, normalizeImportedDate(getCell(row, kDate ?? "")) ?? "");
         continue;
       }
       if (sym === "CASH" || sym === "$CASH") {
@@ -1314,7 +1329,7 @@ export async function parsePortfolioCsv(
         validationErrors.push(`Cash ${kind === "cashCredit" ? "CREDIT" : "DEBIT"} row needs an amount (or qty × price).`);
         continue;
       }
-      addCashAdjustment(account, kind === "cashCredit" ? dollars : -dollars);
+      addCashAdjustment(account, kind === "cashCredit" ? dollars : -dollars, txn, normalizeImportedDate(getCell(row, kDate ?? "")) ?? "");
       continue;
     }
     if (sym === "CASH" || sym === "$CASH") {

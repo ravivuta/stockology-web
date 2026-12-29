@@ -25,7 +25,7 @@ export function sellableAccounts(open: TradeLot[]): { name: string; quantity: nu
 }
 
 function cashAfter(book: Book, account: string, delta: number) {
-  const before = migrateCashLots({ ...book.lotsBySymbol }, book.cashBalance);
+  const before = migrateCashLots({ ...book.lotsBySymbol }, book.cashBalance, account);
   const inAccount = Object.entries(cashByAccount(before[CASH_SYMBOL])).find(([name]) => accountKey(name) === accountKey(account))?.[1] ?? 0;
   return {
     cashBefore: cashLotQuantity(before[CASH_SYMBOL]),

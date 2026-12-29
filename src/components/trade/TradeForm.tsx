@@ -13,6 +13,7 @@ import { deduplicatedProfiles, loadSavedProfiles, upsertProfile } from "@/lib/ac
 import { accountKey, activeHoldingAccountNames, isCashSymbol } from "@/lib/cash-accounts";
 import { isValidTicker } from "@/lib/csvPortfolio";
 import { isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
+import { reverseCapitalFlow, takeTradeCapitalFlow, type CapitalFlow } from "@/lib/pending-capital-flows";
 import { localCalendarDay, shortlistCapacityDiagnostics } from "@/lib/ios-recommendation";
 import { formatNumberMax2 } from "@/lib/numberFormat";
 import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
@@ -151,6 +152,7 @@ function TradeDetails({
     const store = usePortfolioStore.getState();
     const before = store;
     let account: string;
+    takeTradeCapitalFlow();
 
     if (buying) {
       if (!stock && !isValidTicker(symbol)) return setError("Enter a valid symbol.");
@@ -191,10 +193,11 @@ function TradeDetails({
     const after = usePortfolioStore.getState();
     if (after.lotsBySymbol === before.lotsBySymbol) return setError("The trade could not be saved. Check the numbers and try again.");
     recorded.current = true;
+    const flow = takeTradeCapitalFlow();
     void flushCurrentPortfolioSnapshotNow(true);
     onSaved({
       text: `${buying ? "Bought" : "Sold"} ${shares(enteredQty)} of ${symbol} at ${money(enteredPrice)}`,
-      undo: () => undoTo(before, after, symbol),
+      undo: () => undoTo(before, after, symbol, flow),
     });
     closeTrade();
   }
@@ -485,7 +488,7 @@ function BuyEffects({ effect: e, account, note }: { effect: ReturnType<typeof pr
       ) : null}
       {e && short > 0.005 ? (
         <p>
-          This costs {money(short)} more than the {money(e.cashBefore)} in cash you have recorded. Your cash will go to 0.
+          This costs {money(short)} more than the {money(e.cashBefore)} in cash you have recorded. Your cash will go to 0, and the rest is counted as money you added.
         </p>
       ) : e && account && e.total - e.cashInAccount > 0.005 ? (
         <p>
@@ -580,10 +583,11 @@ type Snapshot = ReturnType<typeof usePortfolioStore.getState>;
  * Puts lots, cash and position back exactly as they were. The store's own `undoLastTrade` does not return
  * sold shares to their lots, and refunds cash to the default account. Refuses once anything else changed.
  */
-function undoTo(before: Snapshot, after: Snapshot, symbol: string): boolean {
+function undoTo(before: Snapshot, after: Snapshot, symbol: string, flow: CapitalFlow | null): boolean {
   const now = usePortfolioStore.getState();
   if (holdingsKey(now) !== holdingsKey(after)) return false;
   const was = before.stocks.find((s) => s.symbol === symbol);
+  if (flow) reverseCapitalFlow(flow);
   usePortfolioStore.setState({
     lotsBySymbol: before.lotsBySymbol,
     cashBalance: before.cashBalance,

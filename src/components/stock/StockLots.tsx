@@ -238,7 +238,7 @@ function LotForm({ symbol, lot, onDone }: { symbol: string; lot: TradeLot; onDon
           onDone();
         }}
         title="Remove this lot?"
-        description={`This removes ${shares(lot.quantity)} of ${symbol} bought ${dayLabel(lot.purchaseDate)}. Your cash does not change. To record a sale, sell the shares instead. You can’t undo this.`}
+        description={`This removes ${shares(lot.quantity)} of ${symbol} bought ${dayLabel(lot.purchaseDate)}. Its current value goes back to cash in that account. To record the price you got, sell the shares instead. You can’t undo this.`}
         confirmLabel="Remove lot"
         variant="danger"
       />

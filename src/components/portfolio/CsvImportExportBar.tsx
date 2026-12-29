@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Check, CircleHelp, Download, Ellipsis, Trash2 } from "lucide-react";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
@@ -14,7 +14,7 @@ import { fetchTickerHydrationFromTables, supplementalFetchEtDay, type TickerHydr
 import { reimportDetectedSplitHistory } from "@/lib/supabase-stock-history";
 import { recordLiveHistoricalPrice } from "@/lib/historical-price-cache";
 import { getSupabaseEnv } from "@/lib/supabase/config";
-import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
+import { recordImportCorrection, usePortfolioStore, type CsvCashMode, type StockHolding } from "@/store/portfolioStore";
 import { useSubscriptionGate } from "@/hooks/useSubscriptionGate";
 import { trackedStockLimit, trackedStockLimitMessage } from "@/lib/subscription-limits";
 import {
@@ -178,6 +178,7 @@ export function CsvImportExportBar({
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [parsed, setParsed] = useState<ParsedImport | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [cashMode, setCashMode] = useState<CsvCashMode>("snapshot");
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState({ label: "", value: 0 });
   const [savedPresets, setSavedPresets] = useState<SavedCsvMappingPreset[]>([]);
@@ -464,7 +465,7 @@ export function CsvImportExportBar({
       importMode,
       tradesWithDefaults,
       cashWithDefaults,
-      { hasStatusColumn }
+      { hasStatusColumn, cashMode }
     );
 
     let snapshotWarning: string | null = null;
@@ -487,9 +488,15 @@ export function CsvImportExportBar({
       Math.abs(outcome.cashAdjustedBy) > 1e-6 ||
       Math.abs(outcome.liquidationCashCredited) > 1e-6;
 
-    if (outcome.importedSymbols.length > 0) {
-      setProgress({ label: "Loading market data", value: 76 });
-      await hydrateImportedSymbols(outcome.importedSymbols);
+    try {
+      if (outcome.importedSymbols.length > 0) {
+        setProgress({ label: "Loading market data", value: 76 });
+        await hydrateImportedSymbols(outcome.importedSymbols);
+      }
+    } finally {
+      if (importMode === "portfolio") {
+        recordImportCorrection(outcome.corrections ?? [], outcome.cashFlow ?? 0, usePortfolioStore.getState().stocks);
+      }
     }
 
     if (importMutatedPortfolio) {
@@ -554,8 +561,8 @@ export function CsvImportExportBar({
         leftOut.length > 0 ? `Marked as sold where the file leaves them out: ${leftOut.join(", ")}.` : "",
         groups.length === 0 && !lotsOnly && leftOut.length === 0 ? "Everything in this file was already in your portfolio." : "",
         lotsOnly ? `Updated lots: ${outcome.lotDetailUpdates.join(", ")}.` : "",
-        (groups.length > 0 || leftOut.length > 0) && Math.abs(outcome.cashAdjustedBy) > 1e-6
-          ? `Cash ${outcome.cashAdjustedBy > 0 ? "went up" : "went down"} by ${formatCurrency(Math.abs(outcome.cashAdjustedBy))} to match.`
+        Math.abs(outcome.cashAdjustedBy) > 1e-6
+          ? `Cash ${outcome.cashAdjustedBy > 0 ? "went up" : "went down"} by ${formatCurrency(Math.abs(outcome.cashAdjustedBy))}.`
           : "",
         outcome.prunedWatchlistCount > 0 ? `Removed ${plural(outcome.prunedWatchlistCount, "old watchlist symbol")}.` : "",
       ].filter(Boolean),
@@ -633,6 +640,8 @@ export function CsvImportExportBar({
     }
     setPending(next);
     setParsed({ trades: [], rowErrors: [], cashAdjustments: [], ...res });
+    const ownsHoldings = usePortfolioStore.getState().stocks.some((stock) => !stock.symbol.startsWith("$") && stock.quantity > 0);
+    setCashMode(ownsHoldings ? "trades" : "snapshot");
     setStep("check");
   }
 
@@ -744,6 +753,23 @@ export function CsvImportExportBar({
     });
   }
 
+  const expectedCashChange = useMemo(() => {
+    if (importMode !== "portfolio" || step !== "check" || !pending || !parsed) return null;
+    const holdsAnything =
+      parsed.rows.some((r) => r.qty > 0) || parsed.trades.length > 0 || parsed.cashAdjustments.length > 0;
+    if (!holdsAnything) return null;
+    const fallback = pending.needsMapping ? pending.defaultAccountName.trim() : "";
+    const withAccount = <T extends { account?: string }>(list: T[]): T[] =>
+      fallback ? list.map((item) => ({ ...item, account: fallback })) : list;
+    return importCsvRows(
+      fallback ? parsed.rows.map((r) => (r.qty > 0 ? { ...r, account: fallback } : r)) : parsed.rows,
+      "portfolio",
+      withAccount(parsed.trades),
+      withAccount(parsed.cashAdjustments),
+      { hasStatusColumn: csvHasStatusColumn(pending.text), cashMode, dryRun: true }
+    ).cashAdjustedBy;
+  }, [importMode, step, pending, parsed, cashMode, importCsvRows]);
+
   const exportLabel = exported ? "Downloaded" : "Export CSV";
   const exportAction = importMode === "portfolio" ? onExport : onExportWatchlist;
   const isPortfolio = importMode === "portfolio";
@@ -808,6 +834,7 @@ export function CsvImportExportBar({
           if (pending) void check(pending).catch((cause) => setError(cause instanceof Error ? cause.message : "CSV import failed."));
         }}
         onConfirm={() => void confirmImport()}
+        cashChoice={expectedCashChange == null ? null : { mode: cashMode, change: expectedCashChange, onMode: setCashMode }}
         onRestart={startImport}
       />
 

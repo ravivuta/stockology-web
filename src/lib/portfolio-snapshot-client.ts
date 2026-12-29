@@ -12,6 +12,13 @@ import {
   type PortfolioSlice,
 } from "@/lib/portfolio-cloud-sync";
 import { usePortfolioStore } from "@/store/portfolioStore";
+import { writeQueuedCapitalFlow } from "@/lib/external-cash-flows";
+import {
+  CAPITAL_FLOWS_SAVED_EVENT,
+  clearPendingCapitalFlows,
+  dropPendingCapitalFlow,
+  pendingCapitalFlows,
+} from "@/lib/pending-capital-flows";
 
 async function resolveActiveDataUserId(): Promise<string | null> {
   if (typeof window === "undefined" || !hasSupabaseConfig()) return null;
@@ -45,7 +52,23 @@ type SnapshotPushOptions = {
   /** Client `lastLocalMutationAt` captured with this slice. */
   localMutationAt?: string;
   supabase?: ReturnType<typeof createClient>;
+  /** Ids of capital flows whose edits are in this slice. */
+  flowIds?: string[];
 };
+
+async function flushCapitalFlows(dataUserId: string, options?: SnapshotPushOptions): Promise<void> {
+  const ids = new Set(options?.flowIds ?? []);
+  const flows = pendingCapitalFlows(dataUserId).filter((flow) => ids.has(flow.id));
+  if (flows.length === 0 || accountDeletionBlocksSnapshotPush) return;
+  const supabase = options?.supabase ?? createClient();
+  let wrote = false;
+  for (const flow of flows) {
+    if (!(await writeQueuedCapitalFlow(supabase, dataUserId, flow))) break;
+    dropPendingCapitalFlow(dataUserId, flow.id);
+    wrote = true;
+  }
+  if (wrote && typeof window !== "undefined") window.dispatchEvent(new Event(CAPITAL_FLOWS_SAVED_EVENT));
+}
 
 type SnapshotPushResult = { error: Error | null; skipped: boolean; fingerprint: string };
 
@@ -66,6 +89,7 @@ const snapshotPushQueueByUser = new Map<string, SnapshotPushQueueState>();
 export function setAccountDeletionBlocksSnapshotPush(blocked: boolean) {
   accountDeletionBlocksSnapshotPush = blocked;
   if (!blocked) return;
+  clearPendingCapitalFlows();
   snapshotPushQueueByUser.clear();
   pendingLocalMutationAtByUser.clear();
   for (const timer of durableRetryTimersByUser.values()) {
@@ -337,6 +361,7 @@ async function executePortfolioSnapshotSlice(
   const fingerprint = portfolioSyncFingerprint(slice);
   if (!options?.force && getLastPushedPortfolioFingerprint(dataUserId) === fingerprint) {
     markSnapshotSavedLocalMutation(dataUserId, options?.localMutationAt);
+    await flushCapitalFlows(dataUserId, options);
     return { error: null, skipped: true, fingerprint };
   }
 
@@ -371,6 +396,7 @@ async function executePortfolioSnapshotSlice(
     markLastPushedPortfolioFingerprint(dataUserId, fingerprint);
     markSnapshotSavedLocalMutation(dataUserId, options?.localMutationAt);
     clearDurablePendingSnapshot(dataUserId);
+    await flushCapitalFlows(dataUserId, options);
   } else {
     const pending = readDurablePendingSnapshots()[dataUserId];
     const previousRetryCount = pending?.fingerprint === fingerprint ? pending.retryCount ?? 0 : 0;
@@ -407,6 +433,7 @@ function mergeSnapshotPushOptions(
     allowEmptyHoldings: !!existing?.allowEmptyHoldings || !!incoming?.allowEmptyHoldings,
     localMutationAt: newerLocalMutationAt(existing?.localMutationAt, incoming?.localMutationAt),
     supabase: incoming?.supabase ?? existing?.supabase,
+    flowIds: [...new Set([...(existing?.flowIds ?? []), ...(incoming?.flowIds ?? [])])],
   };
 }
 
@@ -429,11 +456,15 @@ async function drainSnapshotPushQueue(dataUserId: string, queue: SnapshotPushQue
 export async function pushPortfolioSnapshotSlice(
   dataUserId: string,
   slice: PortfolioSlice,
-  options?: SnapshotPushOptions
+  pushOptions?: SnapshotPushOptions
 ): Promise<SnapshotPushResult> {
   if (accountDeletionBlocksSnapshotPush) {
     return { error: null, skipped: true, fingerprint: "" };
   }
+  const options: SnapshotPushOptions = {
+    ...pushOptions,
+    flowIds: pendingCapitalFlows(dataUserId).map((flow) => flow.id),
+  };
   return await new Promise<SnapshotPushResult>((resolve) => {
     let queue = snapshotPushQueueByUser.get(dataUserId);
     if (!queue) {
@@ -535,9 +566,11 @@ export async function patchCurrentPortfolioSnapshotHoldings(
   const state = usePortfolioStore.getState();
   const slice = portfolioSliceFromStore(state);
   const supabase = createClient();
+  const flowIds = pendingCapitalFlows(dataUserId).map((flow) => flow.id);
   const result = await patchPortfolioSnapshotHoldingsForCloudUser(supabase, dataUserId, slice, removedSymbols);
   if (!result.error && result.patched) {
     markLastPushedPortfolioFingerprint(dataUserId, portfolioSyncFingerprint(slice));
+    await flushCapitalFlows(dataUserId, { supabase, flowIds });
   }
   return result;
 }

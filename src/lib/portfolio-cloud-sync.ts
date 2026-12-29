@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SoldLot, StockHolding, TradeLot } from "@/store/portfolioStore";
-import { CASH_SYMBOL, CASH_UNIT_PRICE, SETTINGS_SYMBOL, cashLotQuantity, isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
+import { CASH_SYMBOL, CASH_UNIT_PRICE, SETTINGS_SYMBOL, cashLotQuantity, hasCashLots, isCashSymbol, isSettingsSymbol } from "@/lib/cash-accounts";
 import {
   etfShareBandsForAllRisks,
   etfShareMinPctForRisk,
@@ -55,7 +55,8 @@ function encodeOpenLot(symbol: string, lot: TradeLot): Record<string, unknown> |
   const quantity = finiteOrNull(lot.quantity);
   const costBasis = finiteOrNull(lot.costBasis);
   const purchaseDate = iosIso8601(lot.purchaseDate);
-  if (quantity == null || quantity <= 0 || costBasis == null || costBasis <= 0 || purchaseDate == null) {
+  const keepsNegative = isCashSymbol(symbol) && quantity != null && quantity < 0;
+  if (quantity == null || (quantity <= 0 && !keepsNegative) || costBasis == null || costBasis <= 0 || purchaseDate == null) {
     return null;
   }
   const initialQuantity = finiteOrNull(lot.initialQuantity);
@@ -65,7 +66,7 @@ function encodeOpenLot(symbol: string, lot: TradeLot): Record<string, unknown> |
     purchaseDate,
     costBasis,
     quantity,
-    initialQuantity: initialQuantity != null && initialQuantity > 0 ? initialQuantity : quantity,
+    initialQuantity: initialQuantity != null && initialQuantity > 0 ? initialQuantity : Math.max(0, quantity),
     status: lot.status || "open",
   };
   const account = lot.account?.trim();
@@ -175,10 +176,11 @@ function settingsSnapshotHolding(settings: GlobalSettings): Record<string, unkno
   };
 }
 
-function cashSnapshotHolding(lots: { open: TradeLot[]; sold: SoldLot[] } | undefined): Record<string, unknown> {
+function cashSnapshotHolding(lots: { open: TradeLot[]; sold: SoldLot[] } | undefined, cashBalance: number): Record<string, unknown> {
+  const hasLots = hasCashLots(lots);
   const payload: Record<string, unknown> = {
     symbol: CASH_SYMBOL,
-    quantity: cashLotQuantity(lots),
+    quantity: hasLots ? cashLotQuantity(lots) : Math.max(0, cashBalance || 0),
     averageCost: CASH_UNIT_PRICE,
     lastPrice: CASH_UNIT_PRICE,
     pendingOptimization: false,
@@ -188,6 +190,7 @@ function cashSnapshotHolding(lots: { open: TradeLot[]; sold: SoldLot[] } | undef
   };
   const lotHistory = encodeLotHistory(CASH_SYMBOL, lots);
   if (lotHistory) payload.lotHistory = lotHistory;
+  else if (!(cashBalance > 0.005)) payload.lotHistory = { symbol: CASH_SYMBOL, openLots: [], soldLots: [] };
   return payload;
 }
 
@@ -195,7 +198,7 @@ function iosSnapshotHoldings(state: PortfolioSlice): Record<string, unknown>[] {
   const holdings = state.stocks
     .filter((stock) => !isCashSymbol(stock.symbol) && !isFixedIncomeSymbol(stock.symbol) && !isSettingsSymbol(stock.symbol))
     .map((stock) => holdingPayload(stock, state.lotsBySymbol[stock.symbol]));
-  holdings.push(cashSnapshotHolding(state.lotsBySymbol[CASH_SYMBOL]));
+  holdings.push(cashSnapshotHolding(state.lotsBySymbol[CASH_SYMBOL], state.cashBalance));
   holdings.push(...fixedIncomeSnapshotHoldings(state.fixedIncomeByAccount));
   if (state.globalSettings) {
     holdings.push(settingsSnapshotHolding(state.globalSettings));
