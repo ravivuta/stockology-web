@@ -52,9 +52,9 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
     return [
       line("Current value", rows.map((r) => r.valueGain ?? null), "you"),
       ...(rows.some((r) => r.valueLoss != null) ? [line("Below what you paid", rows.map((r) => r.valueLoss ?? null), "loss")] : []),
-      ...(has("equityCostBasis") ? [line("Paid", carry(rows.map((r) => r.equityCostBasis)), "quiet", { dashed: true })] : []),
+      ...(has("equityCostBasis") ? [line("Paid", carry(rows.map((r) => r.equityCostBasis)), "price")] : []),
       ...(has("cashValue") ? [line("Cash", carry(rows.map((r) => r.cashValue)), "market")] : []),
-      ...(has("fixedAssetsValue") ? [line("Bonds and CDs", carry(rows.map((r) => r.fixedAssetsValue)), "fixed", { dashed: true })] : []),
+      ...(has("fixedAssetsValue") ? [line("Bonds and CDs", carry(rows.map((r) => r.fixedAssetsValue)), "fixed")] : []),
     ];
   }, [mode, rows, showSpyLine]);
 

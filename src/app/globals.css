@@ -35,7 +35,7 @@
   --home-chart-loss-line: var(--chart-loss);
   --home-chart-cost-line: #3370c2;
   --home-chart-cash-line: #da8800;
-  --home-chart-fixed-line: #8f62cc;
+  --home-chart-fixed-line: #9e80d6;
   /* Signal colors people already know from the app: buy green, sell red, wait yellow. */
   --rec-buy: #009900;
   --rec-sell: var(--chart-loss);
