@@ -137,8 +137,19 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
       const symbols = currentSymbols();
       if (symbols.length === 0) return;
 
+      if (!hydration.opened) {
+        hydration.opened = true;
+        if (refreshAgeMs() >= AUTO_REFRESH_INTERVAL_MS || hasMissingData("full")) {
+          hydration.fullPending = true;
+        } else if (!hydration.fullPending) {
+          symbols.forEach((symbol) => hydration.knownSymbols.add(symbol));
+          void hydrateHistory();
+          return;
+        }
+      }
+
       let mode: RefreshMode;
-      if (hydration.fullPending || !hydration.opened) {
+      if (hydration.fullPending) {
         reason = "full";
         mode = "full";
       } else if (reason === "retry") {
@@ -217,7 +228,8 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
     };
 
     const timer = window.setTimeout(() => {
-      if (!hydration.opened || hydration.fullPending) void refresh("full");
+      if (!hydration.opened) void refresh("visible");
+      else if (hydration.fullPending) void refresh("full");
       else armRetryTimer();
     }, INITIAL_REFRESH_DELAY_MS);
 
@@ -229,7 +241,8 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
 
     const onVisibilityChange = () => {
       if (isTabHidden()) return;
-      if (!hydration.opened || hydration.fullPending) void refresh("full");
+      if (!hydration.opened) void refresh("visible");
+      else if (hydration.fullPending) void refresh("full");
       else if (hydration.retryDueAt > 0 && refreshAgeMs() < FOCUS_REFRESH_MIN_STALE_MS) armRetryTimer();
       else void refresh("visible");
     };
