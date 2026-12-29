@@ -4,35 +4,41 @@ import { useEffect, useRef } from "react";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { isIosAlignedAutoRefreshWindowOpen } from "@/lib/market-hours";
 import { hasFreshRecommendationHistory } from "@/lib/recommendation-history-cache";
-import { runRefreshPipeline } from "@/lib/refresh";
+import { runLivePriceRefresh, runRefreshPipeline } from "@/lib/refresh";
+import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
 import { supplementalFetchEtDay } from "@/lib/ticker-direct-hydration";
 import { subscribeHistoricalPriceUpdates } from "@/lib/historical-price-cache";
+import { isTabHidden, whenTabVisible } from "@/lib/tab-visibility";
 import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
 
 const INITIAL_REFRESH_DELAY_MS = 800;
 const AUTO_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 const AUTO_REFRESH_CHECK_MS = 60 * 1000;
 const FOCUS_REFRESH_MIN_STALE_MS = 3 * 60 * 1000;
-const AUTO_OPTIMIZE_COOLDOWN_MS = 30 * 60 * 1000;
+const OPTIMIZE_DELAY_MS = 3 * 1000;
 /** Delays for the bounded retries after an incomplete or failed hydration. */
 const HYDRATION_RETRY_DELAYS_MS = [20 * 1000, 90 * 1000];
 /** Holdings + watchlist prefetch: ~1 trading year, enough for SMA(200). */
 const HISTORY_DAYS = 260;
 const HISTORY_FETCH_BATCH = 6;
 
-type RefreshReason = "init" | "visible" | "interval" | "retry";
+type RefreshReason = "full" | "visible" | "interval" | "retry";
+type RefreshMode = "full" | "prices";
 
-// Module-level so remounting the app shell does not hand out a fresh retry budget.
+// Module-level so remounting the app shell does not repeat the opening load or reset retries.
 const hydration = {
   inFlight: false,
-  initialized: false,
+  opened: false,
+  fullPending: false,
   lastAttemptAt: 0,
-  lastAttemptFailed: false,
   retriesUsed: 0,
   retryDueAt: 0,
-  attemptedSymbols: new Set<string>(),
-  lastHistoryAt: 0,
+  retryMode: "full" as RefreshMode,
+  knownSymbols: new Set<string>(),
+  optimizeAttempted: new Set<string>(),
+  mode: "full" as RefreshMode,
+  optimizing: false,
 };
 
 function isRefreshableSymbol(symbol: string): boolean {
@@ -53,20 +59,16 @@ function currentSymbols(): string[] {
   return [...new Set(usePortfolioStore.getState().stocks.map((stock) => normalizeSymbol(stock.symbol)).filter(isRefreshableSymbol))].sort();
 }
 
-function incompleteSymbols(): string[] {
-  const todayEt = supplementalFetchEtDay();
-  const symbols = new Set<string>();
-  for (const stock of usePortfolioStore.getState().stocks) {
-    const symbol = normalizeSymbol(stock.symbol);
-    if (!isRefreshableSymbol(symbol)) continue;
-    const price = stock.lastPrice ?? Number.NaN;
-    if (!Number.isFinite(price) || price <= 0 || stock.supplementalDataFetchedOn !== todayEt) symbols.add(symbol);
-  }
-  return [...symbols];
+function lacksPrice(stock: StockHolding): boolean {
+  const price = stock.lastPrice ?? Number.NaN;
+  return !Number.isFinite(price) || price <= 0;
 }
 
-function hasUnattemptedIncompleteSymbol(): boolean {
-  return incompleteSymbols().some((symbol) => !hydration.attemptedSymbols.has(symbol));
+function hasMissingData(mode: RefreshMode): boolean {
+  const todayEt = supplementalFetchEtDay();
+  return usePortfolioStore.getState().stocks.some((stock) =>
+    isRefreshableSymbol(stock.symbol) && (lacksPrice(stock) || (mode === "full" && stock.supplementalDataFetchedOn !== todayEt))
+  );
 }
 
 /** Time since the newest successful refresh or local attempt. */
@@ -76,46 +78,25 @@ function refreshAgeMs(): number {
   return latest > 0 ? Math.max(0, Date.now() - latest) : Number.POSITIVE_INFINITY;
 }
 
-function isHidden(): boolean {
-  return typeof document !== "undefined" && document.visibilityState === "hidden";
+function pendingOptimizationKey(stocks: StockHolding[]): string {
+  return stocks.filter((stock) => stock.pendingOptimization).map((stock) => normalizeSymbol(stock.symbol)).sort().join(",");
 }
 
 export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
   const enabled = options?.enabled ?? true;
   const symbolsKey = usePortfolioStore((s) => refreshableSymbolKey(s.stocks));
+  const pendingKey = usePortfolioStore((s) => pendingOptimizationKey(s.stocks));
   const resetStamp = usePortfolioStore((s) => (s.lastRefreshAt ? "" : s.lastLocalMutationAt ?? ""));
   const hasSymbols = symbolsKey.length > 0;
 
   const historyInFlightRef = useRef(false);
-  const lastAutoOptimizeAtRef = useRef(0);
-  const controlsRef = useRef<{ hydrateNewSymbols: () => void; afterReset: () => void } | null>(null);
+  const requestFullRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!enabled || !hasSupabaseConfig() || !hasSymbols) return;
 
     let disposed = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
-
-    function shouldRun(reason: RefreshReason): boolean {
-      const ageMs = refreshAgeMs();
-      switch (reason) {
-        case "init":
-          return ageMs >= AUTO_REFRESH_INTERVAL_MS || hasUnattemptedIncompleteSymbol();
-        case "visible":
-          return ageMs >= FOCUS_REFRESH_MIN_STALE_MS || hasUnattemptedIncompleteSymbol();
-        case "interval":
-          return ageMs >= AUTO_REFRESH_INTERVAL_MS && isIosAlignedAutoRefreshWindowOpen();
-        case "retry":
-          return hydration.retryDueAt > 0;
-      }
-    }
-
-    function shouldOptimize(reason: RefreshReason): boolean {
-      const hasPending = usePortfolioStore.getState().stocks.some((stock) => isRefreshableSymbol(stock.symbol) && stock.pendingOptimization);
-      if (!hasPending) return false;
-      if (reason === "init" || reason === "visible") return true;
-      return Date.now() - lastAutoOptimizeAtRef.current >= AUTO_OPTIMIZE_COOLDOWN_MS;
-    }
 
     function armRetryTimer() {
       clearTimeout(retryTimer);
@@ -125,75 +106,8 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
       }, Math.max(0, hydration.retryDueAt - Date.now()));
     }
 
-    function scheduleRetryIfNeeded() {
-      const needsRetry = hydration.lastAttemptFailed || incompleteSymbols().length > 0;
-      const delay = HYDRATION_RETRY_DELAYS_MS[hydration.retriesUsed];
-      if (!needsRetry || delay === undefined) {
-        hydration.retryDueAt = 0;
-        return;
-      }
-      hydration.retryDueAt = Date.now() + delay;
-      armRetryTimer();
-    }
-
-    async function refresh(reason: RefreshReason, force = false) {
-      if (disposed || hydration.inFlight || isHidden()) return;
-      const symbols = currentSymbols();
-      if (symbols.length === 0) return;
-      if (!force && !shouldRun(reason)) return;
-
-      if (reason === "retry") {
-        hydration.retriesUsed += 1;
-      } else if (force || hydration.lastAttemptAt === 0 || hasUnattemptedIncompleteSymbol()) {
-        hydration.retriesUsed = 0;
-      } else {
-        // Routine refreshes do not restart the hydration retry sequence.
-        hydration.retriesUsed = HYDRATION_RETRY_DELAYS_MS.length;
-      }
-      hydration.retryDueAt = 0;
-      clearTimeout(retryTimer);
-
-      hydration.inFlight = true;
-      hydration.lastAttemptAt = Date.now();
-      hydration.lastAttemptFailed = true;
-      symbols.forEach((symbol) => hydration.attemptedSymbols.add(symbol));
-      const optimizePending = shouldOptimize(reason);
-      const todayEt = supplementalFetchEtDay();
-      const supplementalSymbols = usePortfolioStore.getState().stocks
-        .filter((stock) => isRefreshableSymbol(stock.symbol) && stock.supplementalDataFetchedOn !== todayEt)
-        .map((stock) => normalizeSymbol(stock.symbol));
-      try {
-        const result = await runRefreshPipeline(symbols, {
-          optimizePending,
-          // Always include snapshot so cross-device optimization changes (e.g. SMA 200 set on iOS)
-          // are picked up during periodic web refreshes without requiring a full reload.
-          includeSnapshot: true,
-          supplementalSymbols,
-        });
-        hydration.lastAttemptFailed = !result.ok;
-        if (result.ok && optimizePending) {
-          lastAutoOptimizeAtRef.current = Date.now();
-        }
-      } catch (error) {
-        console.warn("[hydration refresh]", error);
-      } finally {
-        hydration.inFlight = false;
-        hydration.lastAttemptAt = Date.now();
-        // Symbols that arrived with the snapshot during this run count as attempted,
-        // so churn in the symbol list cannot chain immediate refreshes.
-        const arrivedSymbols = currentSymbols().filter((symbol) => !hydration.attemptedSymbols.has(symbol));
-        arrivedSymbols.forEach((symbol) => hydration.attemptedSymbols.add(symbol));
-        if (arrivedSymbols.length > 0 && hydration.retriesUsed >= HYDRATION_RETRY_DELAYS_MS.length && reason !== "retry") {
-          hydration.retriesUsed = HYDRATION_RETRY_DELAYS_MS.length - 1;
-        }
-        scheduleRetryIfNeeded();
-      }
-    }
-
     async function hydrateHistory() {
-      if (disposed || historyInFlightRef.current || isHidden()) return;
-      hydration.lastHistoryAt = Date.now();
-
+      if (disposed || historyInFlightRef.current || isTabHidden()) return;
       const missingSymbols = currentSymbols().filter((symbol) => !hasFreshRecommendationHistory(symbol, HISTORY_DAYS));
       if (missingSymbols.length === 0) return;
 
@@ -202,18 +116,12 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
         const supabase = createClient();
         let appliedAny = false;
         for (let index = 0; index < missingSymbols.length; index += HISTORY_FETCH_BATCH) {
-          if (disposed) break;
+          if (disposed || isTabHidden()) break;
           const batch = missingSymbols.slice(index, index + HISTORY_FETCH_BATCH);
           const results = await Promise.all(
-            batch.map(async (symbol) => {
-              const { points, error } = await fetchHistoricalPricePoints(supabase, symbol, HISTORY_DAYS);
-              return { symbol, points, error };
-            })
+            batch.map((symbol) => fetchHistoricalPricePoints(supabase, symbol, HISTORY_DAYS))
           );
-          for (const result of results) {
-            if (result.error || result.points.length === 0) continue;
-            appliedAny = true;
-          }
+          if (results.some((result) => !result.error && result.points.length > 0)) appliedAny = true;
         }
         if (appliedAny) {
           usePortfolioStore.getState().recalcMetrics();
@@ -223,50 +131,114 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
       }
     }
 
-    controlsRef.current = {
-      hydrateNewSymbols: () => {
-        if (!hydration.initialized || hydration.inFlight || isHidden()) return;
-        const added = currentSymbols().filter((symbol) => !hydration.attemptedSymbols.has(symbol));
-        if (added.length === 0) return;
-        if (hasUnattemptedIncompleteSymbol()) void refresh("init");
-        else added.forEach((symbol) => hydration.attemptedSymbols.add(symbol));
-        void hydrateHistory();
-      },
-      afterReset: () => {
-        if (hydration.initialized) void refresh("init", true);
-      },
+    async function refresh(reason: RefreshReason) {
+      if (reason === "full") hydration.fullPending = true;
+      if (disposed || hydration.inFlight || isTabHidden()) return;
+      const symbols = currentSymbols();
+      if (symbols.length === 0) return;
+
+      let mode: RefreshMode;
+      if (hydration.fullPending || !hydration.opened) {
+        reason = "full";
+        mode = "full";
+      } else if (reason === "retry") {
+        if (hydration.retryDueAt <= 0) return;
+        mode = hydration.retryMode;
+      } else if (reason === "interval") {
+        if (refreshAgeMs() < AUTO_REFRESH_INTERVAL_MS || !isIosAlignedAutoRefreshWindowOpen()) return;
+        mode = "prices";
+      } else {
+        if (refreshAgeMs() < FOCUS_REFRESH_MIN_STALE_MS) return;
+        mode = "prices";
+      }
+
+      hydration.opened = true;
+      hydration.fullPending = false;
+      hydration.retriesUsed = reason === "retry" ? hydration.retriesUsed + 1 : 0;
+      hydration.retryDueAt = 0;
+      clearTimeout(retryTimer);
+
+      if (reason === "full") void hydrateHistory();
+
+      hydration.inFlight = true;
+      hydration.mode = mode;
+      hydration.lastAttemptAt = Date.now();
+      symbols.forEach((symbol) => hydration.knownSymbols.add(symbol));
+      let ok = false;
+      try {
+        if (mode === "full") {
+          const store = usePortfolioStore.getState();
+          const todayEt = supplementalFetchEtDay();
+          const hasPending = store.stocks.some((stock) => isRefreshableSymbol(stock.symbol) && stock.pendingOptimization);
+          const result = await runRefreshPipeline(symbols, {
+            optimizePending: hasPending,
+            // Include snapshot so cross-device optimization changes (e.g. SMA 200 set on iOS) are picked up.
+            includeSnapshot: true,
+            supplementalSymbols: store.stocks
+              .filter((stock) => isRefreshableSymbol(stock.symbol) && stock.supplementalDataFetchedOn !== todayEt)
+              .map((stock) => normalizeSymbol(stock.symbol)),
+          });
+          ok = result.ok;
+        } else {
+          ok = (await runLivePriceRefresh(symbols)).ok;
+        }
+      } catch (error) {
+        console.warn("[hydration refresh]", error);
+      } finally {
+        hydration.inFlight = false;
+        hydration.lastAttemptAt = Date.now();
+        const arrived = currentSymbols().filter((symbol) => !hydration.knownSymbols.has(symbol));
+        if (mode === "full") {
+          // Symbols that arrived during this load are covered by a bounded retry, never an immediate rerun.
+          arrived.forEach((symbol) => hydration.knownSymbols.add(symbol));
+          const delay = HYDRATION_RETRY_DELAYS_MS[hydration.retriesUsed];
+          if (delay !== undefined && (!ok || arrived.length > 0 || hasMissingData("full"))) {
+            hydration.retryMode = "full";
+            hydration.retryDueAt = Date.now() + delay;
+          }
+        } else if (arrived.length > 0) {
+          // A holding added while prices were loading still gets its full load.
+          hydration.fullPending = true;
+        } else if (!ok && HYDRATION_RETRY_DELAYS_MS[hydration.retriesUsed] !== undefined) {
+          hydration.retryMode = "prices";
+          hydration.retryDueAt = Date.now() + HYDRATION_RETRY_DELAYS_MS[hydration.retriesUsed]!;
+        }
+        if (!disposed) {
+          if (hydration.fullPending) void refresh("full");
+          else armRetryTimer();
+        }
+      }
+    }
+
+    requestFullRef.current = () => {
+      // Symbols that arrive during a full load are picked up by its bounded retry.
+      if (hydration.inFlight && hydration.mode === "full") return;
+      void refresh("full");
     };
 
     const timer = window.setTimeout(() => {
-      hydration.initialized = true;
-      void refresh("init");
-      void hydrateHistory();
-      if (!hydration.inFlight && !isHidden()) {
-        currentSymbols().forEach((symbol) => hydration.attemptedSymbols.add(symbol));
-        armRetryTimer();
-      }
+      if (!hydration.opened || hydration.fullPending) void refresh("full");
+      else armRetryTimer();
     }, INITIAL_REFRESH_DELAY_MS);
 
     const interval = window.setInterval(() => {
-      if (isHidden()) return;
+      if (isTabHidden()) return;
       if (hydration.retryDueAt > 0 && Date.now() >= hydration.retryDueAt) void refresh("retry");
       else void refresh("interval");
-      if (Date.now() - hydration.lastHistoryAt >= AUTO_REFRESH_INTERVAL_MS) void hydrateHistory();
     }, AUTO_REFRESH_CHECK_MS);
 
     const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        if (hydration.retryDueAt > 0 && !shouldRun("visible")) armRetryTimer();
-        else void refresh("visible");
-        void hydrateHistory();
-      }
+      if (isTabHidden()) return;
+      if (!hydration.opened || hydration.fullPending) void refresh("full");
+      else if (hydration.retryDueAt > 0 && refreshAgeMs() < FOCUS_REFRESH_MIN_STALE_MS) armRetryTimer();
+      else void refresh("visible");
     };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       disposed = true;
-      controlsRef.current = null;
+      requestFullRef.current = null;
       clearTimeout(timer);
       clearTimeout(retryTimer);
       clearInterval(interval);
@@ -277,10 +249,14 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
   useEffect(() => {
     if (!enabled || !hasSupabaseConfig() || !symbolsKey) return;
 
-    const timer = window.setTimeout(() => controlsRef.current?.hydrateNewSymbols(), INITIAL_REFRESH_DELAY_MS);
+    const symbols = symbolsKey.split(",");
+    const timer = window.setTimeout(() => {
+      if (!hydration.opened) return;
+      if (symbols.some((symbol) => !hydration.knownSymbols.has(symbol))) requestFullRef.current?.();
+    }, INITIAL_REFRESH_DELAY_MS);
 
     let historyUpdateTimer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribeHistory = symbolsKey.split(",").map((symbol) => subscribeHistoricalPriceUpdates(symbol, () => {
+    const unsubscribeHistory = symbols.map((symbol) => subscribeHistoricalPriceUpdates(symbol, () => {
       clearTimeout(historyUpdateTimer);
       historyUpdateTimer = setTimeout(() => usePortfolioStore.getState().recalcMetrics(), 100);
     }));
@@ -296,6 +272,44 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
   useEffect(() => {
     if (previousResetStampRef.current === resetStamp) return;
     previousResetStampRef.current = resetStamp;
-    if (resetStamp) controlsRef.current?.afterReset();
+    if (!resetStamp || !hydration.opened) return;
+    hydration.fullPending = true;
+    requestFullRef.current?.();
   }, [resetStamp]);
+
+  // Optimization requested by a trade, import, or Settings runs once when a stock is newly marked pending.
+  useEffect(() => {
+    if (!enabled || !hasSupabaseConfig()) return;
+    const pending = new Set(pendingKey ? pendingKey.split(",") : []);
+    for (const symbol of hydration.optimizeAttempted) {
+      if (!pending.has(symbol)) hydration.optimizeAttempted.delete(symbol);
+    }
+    if (![...pending].some((symbol) => !hydration.optimizeAttempted.has(symbol))) return;
+
+    let cancelVisible = () => {};
+    let timer: ReturnType<typeof setTimeout>;
+    const run = () => {
+      if (hydration.inFlight || hydration.optimizing || usePortfolioStore.getState().optimizing || !hydration.opened) {
+        timer = setTimeout(() => { cancelVisible = whenTabVisible(run); }, OPTIMIZE_DELAY_MS);
+        return;
+      }
+      const store = usePortfolioStore.getState();
+      const current = store.stocks.filter((stock) => stock.pendingOptimization).map((stock) => normalizeSymbol(stock.symbol));
+      if (!current.some((symbol) => !hydration.optimizeAttempted.has(symbol))) return;
+      current.forEach((symbol) => hydration.optimizeAttempted.add(symbol));
+      hydration.optimizing = true;
+      void store.optimizePendingStocks()
+        .then(async (count) => {
+          if (count > 0) await flushCurrentPortfolioSnapshotNow(true);
+        })
+        .finally(() => {
+          hydration.optimizing = false;
+        });
+    };
+    timer = setTimeout(() => { cancelVisible = whenTabVisible(run); }, OPTIMIZE_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      cancelVisible();
+    };
+  }, [enabled, pendingKey]);
 }

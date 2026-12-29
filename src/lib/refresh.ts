@@ -396,3 +396,46 @@ export async function runRefreshPipeline(
     };
   }
 }
+
+/** Periodic update: fetches live prices only and leaves settings, holdings and fundamentals as they are. */
+export async function runLivePriceRefresh(symbols: string[]): Promise<RefreshPipelineResult> {
+  const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  const clean = sanitizeSymbols(symbols);
+  const prices: Record<string, TickerHydrationPriceRow> = {};
+  let refreshedAt = new Date().toISOString();
+
+  for (let index = 0; index < clean.length; index += MAX_REFRESH_SYMBOLS) {
+    const res = await fetch(`${basePath}/api/python/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbols: clean.slice(index, index + MAX_REFRESH_SYMBOLS), price_only: true }),
+    });
+    const result = (await res.json().catch(() => null)) as RefreshPipelineResponse | null;
+    if (!res.ok || !result?.ok) {
+      return { ok: false, message: result?.message ?? "Live price refresh failed", hydratedSymbols: [], supplementalFetchedSymbols: [], freshSymbols: [], staleSymbols: [] };
+    }
+    Object.assign(prices, result.prices);
+    refreshedAt = result.refreshed_at ?? refreshedAt;
+  }
+
+  const patches: Array<{ symbol: string; patch: Partial<StockHolding> }> = [];
+  for (const [symbol, row] of Object.entries(prices)) {
+    const price = Number(row.last_price);
+    if (!Number.isFinite(price) || price <= 0) continue;
+    recordLiveHistoricalPrice(symbol, price, row.last_updated);
+    const change = row.daily_pct_change == null ? Number.NaN : Number(row.daily_pct_change);
+    patches.push({ symbol, patch: { lastPrice: price, dailyChangePercent: Number.isFinite(change) ? change : 0 } });
+  }
+  if (patches.length > 0) {
+    usePortfolioStore.getState().bulkUpdateStocks(patches, { shouldRecalculateLimits: false });
+  }
+  usePortfolioStore.setState({ lastRefreshAt: refreshedAt });
+  return {
+    ok: true,
+    refreshedAt,
+    hydratedSymbols: patches.map((item) => item.symbol),
+    supplementalFetchedSymbols: [],
+    freshSymbols: [],
+    staleSymbols: [],
+  };
+}

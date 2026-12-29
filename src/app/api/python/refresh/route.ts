@@ -78,7 +78,7 @@ function getEdgeFunctionUrl() {
   return `${baseUrl}/functions/v1/fetch-ticker-data`;
 }
 
-async function fetchFreshTickerHydration(symbols: string[], supplementalSymbols?: string[]) {
+async function fetchFreshTickerHydration(symbols: string[], supplementalSymbols?: string[], priceOnly = false) {
   if (symbols.length === 0) {
     return {
       prices: {} as Record<string, TickerHydrationPriceRow>,
@@ -108,7 +108,7 @@ async function fetchFreshTickerHydration(symbols: string[], supplementalSymbols?
     cache: "no-store",
     body: JSON.stringify({
       symbols,
-      types: ["price", "analyst", "fundamentals", "ai_sentiment"],
+      types: priceOnly ? ["price"] : ["price", "analyst", "fundamentals", "ai_sentiment"],
       ...(supplementalSymbols !== undefined ? { supplemental_symbols: supplementalSymbols } : {}),
       context: "refresh",
     }),
@@ -176,6 +176,32 @@ export async function POST(request: NextRequest) {
 
   try {
     const supabase = await createClient();
+    if (payload.price_only === true) {
+      const { data: claimsData } = await supabase.auth.getClaims();
+      if (!claimsData?.claims?.sub) {
+        return NextResponse.json({ ok: false, message: "Unauthorized" }, { status: 401 });
+      }
+      const { prices: rows } = await fetchFreshTickerHydration(symbols, [], true).catch(
+        () => fetchTickerHydrationFromTables(supabase, symbols, [])
+      );
+      const prices: Record<string, TickerHydrationPriceRow> = {};
+      for (const [symbol, row] of Object.entries(rows)) {
+        prices[symbol] = {
+          last_price: row.last_price,
+          daily_pct_change: row.daily_pct_change,
+          last_updated: row.last_updated,
+        };
+      }
+      const { freshSymbols, staleSymbols } = summarizeFreshness(prices);
+      return NextResponse.json({
+        ok: true,
+        refreshed_at: new Date().toISOString(),
+        symbols,
+        prices,
+        fresh_symbols: freshSymbols,
+        stale_symbols: staleSymbols,
+      });
+    }
     const {
       data: { user },
     } = await supabase.auth.getUser();

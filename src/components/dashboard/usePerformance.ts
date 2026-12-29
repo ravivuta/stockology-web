@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { setLocalStorageItem, shouldPersistRegenerableCache } from "@/lib/local-storage-quota";
-import { usePortfolioStore } from "@/store/portfolioStore";
+import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
 import { hasSupabaseConfig, createClient } from "@/lib/supabase/client";
 import { resolveStocksPmDataUserId } from "@/lib/resolve-stocks-pm-data-user-id";
-import { fetchTickerHydrationFromTables } from "@/lib/ticker-direct-hydration";
+import { isTabHidden, whenTabVisible } from "@/lib/tab-visibility";
+import { isIosAlignedAutoRefreshWindowOpen } from "@/lib/market-hours";
 import {
   coerceRpcArray,
   computeLivePortfolioTotal,
@@ -140,6 +141,21 @@ function lsSet(key: string, value: unknown) {
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
+const HISTORY_RELOAD_DELAY_MS = 400;
+const SPY_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+const SPY_REFRESH_CHECK_MS = 60 * 1000;
+const SPY_VISIBLE_MIN_STALE_MS = 3 * 60 * 1000;
+
+function heldStocks(stocks: StockHolding[]): StockHolding[] {
+  return stocks.filter(
+    (s) =>
+      s.quantity > 0 &&
+      !isCashSymbol(s.symbol) &&
+      !isFixedIncomeSymbol(s.symbol) &&
+      !isSettingsSymbol(s.symbol)
+  );
+}
+
 /** History, benchmark and live quote behind the Today chart. */
 export function usePerformance() {
   const stocks = usePortfolioStore((s) => s.stocks);
@@ -209,25 +225,27 @@ export function usePerformance() {
       }, 0),
     [stocks]
   );
-  const heldPositions = useMemo(
-    () =>
-      stocks
-        .filter(
-          (s) =>
-            s.quantity > 0 &&
-            !isCashSymbol(s.symbol) &&
-            !isFixedIncomeSymbol(s.symbol) &&
-            !isSettingsSymbol(s.symbol)
-        )
-        .map((s) => ({ symbol: s.symbol, quantity: s.quantity })),
-    [stocks]
-  );
-  const holdingsKey = useMemo(
-    () =>
-      heldPositions.map((h) => `${h.symbol}:${h.quantity}`).sort().join("|") +
-      `|cash:${cash}|fi:${fixedIncome}`,
-    [heldPositions, cash, fixedIncome]
-  );
+  const lotsBySymbol = usePortfolioStore((s) => s.lotsBySymbol);
+  const tradeCount = tradeJournal.length;
+  const lastTradeId = tradeJournal[tradeCount - 1]?.id ?? "";
+  const firstTradeId = tradeJournal[0]?.id ?? "";
+  // Changes only with trades, edits, imports, and cash or fixed-income changes, never with prices.
+  const holdingsKey = useMemo(() => {
+    const positions = heldStocks(stocks)
+      .map((s) => `${s.symbol}:${s.quantity}:${s.averageCost ?? 0}`)
+      .sort();
+    const lots = Object.keys(lotsBySymbol ?? {}).sort().map((symbol) => {
+      const entry = lotsBySymbol[symbol];
+      const open = (entry?.open ?? []).map(
+        (lot) => `${lot.quantity},${lot.costBasis},${lot.purchaseDate},${lot.account ?? ""},${lot.status}`
+      );
+      const sold = (entry?.sold ?? []).map(
+        (lot) => `${lot.saleDate},${lot.quantity},${lot.salePrice},${lot.account ?? ""}`
+      );
+      return [symbol, open.sort(), sold.sort()];
+    });
+    return JSON.stringify([positions, lots, cash, fixedIncome, tradeCount, firstTradeId, lastTradeId]);
+  }, [stocks, lotsBySymbol, cash, fixedIncome, tradeCount, firstTradeId, lastTradeId]);
   const pricesReady = useMemo(() => {
     const pos = stocks.filter(
       (s) =>
@@ -266,6 +284,11 @@ export function usePerformance() {
         if (!cancelled) setChartDataUserId(dataUserId);
 
         const snapshotPts = await fetchCloudNetWorthHistory(supabase, dataUserId);
+        if (cancelled) return;
+        const state = usePortfolioStore.getState();
+        const heldPositions = heldStocks(state.stocks).map((s) => ({ symbol: s.symbol, quantity: s.quantity }));
+        const cash = state.cashBalance;
+        const fixedIncome = fixedIncomeTotal(state.fixedIncomeByAccount);
         const reconstructedPts =
           heldPositions.length > 0
             ? reconstructNetWorthFromHoldingsCloses(
@@ -310,16 +333,21 @@ export function usePerformance() {
         // Keep cached data on error — don't blank the chart
       }
     }
-    void run();
+    let cancelVisible = () => {};
+    const timer = window.setTimeout(() => {
+      cancelVisible = whenTabVisible(() => void run());
+    }, HISTORY_RELOAD_DELAY_MS);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
+      cancelVisible();
     };
-  }, [cash, fixedIncome, heldPositions, holdingsKey]);
+  }, [holdingsKey]);
 
   useEffect(() => {
     let cancelled = false;
     // Don't null-reset — cached state stays visible while fresh data loads
-    (async () => {
+    const cancelVisible = whenTabVisible(() => void (async () => {
       if (!hasSupabaseConfig()) {
         if (!cancelled) setSpySeries([]);
         return;
@@ -339,43 +367,56 @@ export function usePerformance() {
       } catch {
         // Keep cached data on error
       }
-    })();
+    })());
     return () => {
       cancelled = true;
+      cancelVisible();
     };
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    let intervalId: number | null = null;
+    let lastAttemptAt = 0;
     setSpyLiveQuote(null);
 
     async function run() {
+      lastAttemptAt = Date.now();
       if (!hasSupabaseConfig()) {
         if (!cancelled) setSpyLiveQuote(null);
         return;
       }
       try {
         const supabase = createClient();
-        const { prices } = await fetchTickerHydrationFromTables(supabase, ["SPY"]);
+        const { data, error } = await supabase
+          .from("ticker_prices")
+          .select("last_price")
+          .eq("symbol", "SPY")
+          .eq("skip", false)
+          .gt("last_price", 0)
+          .maybeSingle();
         if (cancelled) return;
-        const lastPrice = Number(prices.SPY?.last_price);
+        const lastPrice = error ? Number.NaN : Number(data?.last_price);
         setSpyLiveQuote(Number.isFinite(lastPrice) && lastPrice > 0 ? { lastPrice } : null);
       } catch {
         if (!cancelled) setSpyLiveQuote(null);
       }
     }
 
-    void run();
-    if (typeof window !== "undefined") {
-      intervalId = window.setInterval(() => {
-        void run();
-      }, 60 * 60 * 1000);
-    }
+    if (!isTabHidden()) void run();
+    const intervalId = window.setInterval(() => {
+      if (isTabHidden() || Date.now() - lastAttemptAt < SPY_REFRESH_INTERVAL_MS) return;
+      if (!isIosAlignedAutoRefreshWindowOpen()) return;
+      void run();
+    }, SPY_REFRESH_CHECK_MS);
+    const onVisibilityChange = () => {
+      if (!isTabHidden() && Date.now() - lastAttemptAt >= SPY_VISIBLE_MIN_STALE_MS) void run();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelled = true;
-      if (intervalId != null) window.clearInterval(intervalId);
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
 import { syncStocksPmAuthUser, touchStocksPmLastAppOpen } from "@/lib/stocks-pm-account";
 
-const RETRY_DELAY_MS = 15_000;
+const RETRY_DELAYS_MS = [15_000, 60_000];
 
 async function touchDashboardLastAppOpen(): Promise<boolean> {
   if (!hasSupabaseConfig()) return false;
@@ -23,6 +23,7 @@ export function DashboardLastAppOpen() {
     let cancelled = false;
     let retryTimer: number | undefined;
     let inFlight = false;
+    let retriesUsed = 0;
 
     const clearRetry = () => {
       if (retryTimer !== undefined) {
@@ -32,11 +33,14 @@ export function DashboardLastAppOpen() {
     };
 
     const scheduleRetry = () => {
-      if (cancelled || retryTimer !== undefined) return;
+      if (cancelled || retryTimer !== undefined || document.visibilityState !== "visible") return;
+      const delay = RETRY_DELAYS_MS[retriesUsed];
+      if (delay === undefined) return;
       retryTimer = window.setTimeout(() => {
         retryTimer = undefined;
+        retriesUsed += 1;
         void runTouch();
-      }, RETRY_DELAY_MS);
+      }, delay);
     };
 
     const runTouch = async () => {
@@ -47,6 +51,7 @@ export function DashboardLastAppOpen() {
         const updated = await touchDashboardLastAppOpen();
         if (cancelled) return;
         if (updated) {
+          retriesUsed = 0;
           clearRetry();
           return;
         }

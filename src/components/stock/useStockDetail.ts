@@ -27,6 +27,7 @@ import { safeHttpUrlForHref } from "@/lib/safe-external-url";
 import { appendOrReplaceIntradayPricePoint, lastSma } from "@/lib/stock-chart";
 import { isWebsiteAdminEmail } from "@/lib/subscription-limits";
 import { createClient } from "@/lib/supabase/client";
+import { whenTabVisible } from "@/lib/tab-visibility";
 import { usePortfolioStore } from "@/store/portfolioStore";
 
 function isInsufficientHistoryComment(comment: string | undefined): boolean {
@@ -590,11 +591,11 @@ export function useStockDetail(symbol: string) {
   }, [diversifyShortlistBySector, enableRiskFilter, etfShareMaxPctHigh, etfShareMaxPctLow, etfShareMaxPctMedium, etfShareMinPctHigh, etfShareMinPctLow, etfShareMinPctMedium, guideEtfShareByRisk, isShortlistedForPortfolio, limitWatchlistSize, portfolioSize, riskAppetite, stock, stocks]);
   const scoreRows = useMemo(() => (stock ? scoreBreakdownRows(stock) : null), [stock]);
 
+  const needsMoatScore = Boolean(stock) && stock?.isETF !== true && stock?.moatScore == null;
   useEffect(() => {
-    if (!symbol || !stock || stock.isETF === true || stock.moatScore != null) return;
+    if (!symbol || !needsMoatScore) return;
     let cancelled = false;
-    const supabase = createClient();
-    void supabase
+    const cancelVisible = whenTabVisible(() => void createClient()
       .from("ticker_data")
       .select("moat_score")
       .eq("symbol", symbol)
@@ -604,11 +605,12 @@ export function useStockDetail(symbol: string) {
         const moat = Number(data.moat_score);
         // Loaded data, not an edit.
         if (Number.isFinite(moat)) usePortfolioStore.getState().bulkUpdateStocks([{ symbol, patch: { moatScore: moat } }]);
-      });
+      }));
     return () => {
       cancelled = true;
+      cancelVisible();
     };
-  }, [stock, symbol]);
+  }, [needsMoatScore, symbol]);
   const stockSymbol = stock?.symbol ?? null;
   const stockIsEtf = stock?.isETF === true;
   const aiSentimentScore = stock?.aiSentimentScore;
