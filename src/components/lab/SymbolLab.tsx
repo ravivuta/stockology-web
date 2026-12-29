@@ -13,6 +13,17 @@ import {
   formatRebuyDrop,
   recommendedWatchlistSize,
 } from "@/lib/ios-recommendation";
+import {
+  INDEX_WARMUP_DAYS,
+  LAB_STRATEGIES,
+  labIndex,
+  labStrategy,
+  strategyNote,
+  usesDipRules,
+  usesIndexChoice,
+  type LabIndex,
+  type LabStrategyId,
+} from "@/lib/lab-strategies";
 import { formatCurrency, formatSignedCurrency } from "@/lib/numberFormat";
 import { recommendationTextClass } from "@/lib/recommendation";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
@@ -35,7 +46,7 @@ import {
   yearsLabel,
   type DayNote,
 } from "./LabParts";
-import { ShortlistReplayView, useShortlistReplay } from "./WatchlistLab";
+import { ShortlistReplayView, strategyPayload, useShortlistReplay } from "./WatchlistLab";
 import {
   MAX_CAPITAL,
   buildReplay,
@@ -52,6 +63,8 @@ type SingleSimulationResponse = {
   ok?: boolean;
   error?: string;
   criteriaUsed?: {
+    labStrategy: LabStrategyId;
+    strategyLabel: string;
     shortSMA: number;
     dynamicFactor: number;
     rebuyDrop: string;
@@ -89,7 +102,14 @@ const FALLBACK_PORTFOLIO = 10_000;
 const LAB_RSI_KEY = "stockology-lab-rsi-gate";
 
 export const SHORTLIST_CHOICE = "__shortlist";
+const ETF_CHOICE = "__etfs";
+const ALL_CHOICE = "__all";
 const OTHER_CHOICE = "__other";
+const GROUPS: Record<string, string> = {
+  [SHORTLIST_CHOICE]: "Your current shortlist, including pinned stocks and ETFs",
+  [ETF_CHOICE]: "ETFs only from your watchlist",
+  [ALL_CHOICE]: "All stocks and ETFs in your watchlist",
+};
 
 type LimitProfile = { symbol: string; marketCap?: number; beta?: number; isETF: boolean };
 const SELL_TARGET_LABEL = { "Analyst Target": "Analyst target", "Manual Target": "Manual target", "Profit Target": "Profit target" };
@@ -116,6 +136,23 @@ export function SymbolLab({
   const [edited, setEdited] = useState<{ symbol: string; value: string } | null>(null);
   const [profile, setProfile] = useState<LimitProfile | null>(null);
   const [years, setYears] = useState("1");
+  const [strategyId, setStrategyId] = useState<LabStrategyId>("dip");
+  const [indexChoice, setIndexChoice] = useState<LabIndex>("SPY");
+  const [hasQqq, setHasQqq] = useState(false);
+  const strategy = labStrategy(strategyId);
+  const needsIndex = usesIndexChoice(strategyId);
+  useEffect(() => {
+    if (!needsIndex) return;
+    let cancelled = false;
+    loadHistoricalPayloadForSymbol("QQQ", INDEX_WARMUP_DAYS)
+      .then((points) => {
+        if (!cancelled) setHasQqq(points.length >= 200);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [needsIndex]);
   const [labRsi, setLabRsi] = useState(true);
   useEffect(() => {
     try {
@@ -153,10 +190,12 @@ export function SymbolLab({
   const { tickerClass, isShortlisted } = useShortlist();
   const choices = useMemo(() => stocks.filter((stock) => stock.symbol !== "$CASH"), [stocks]);
   const shortlist = useMemo(() => choices.filter((stock) => isShortlisted(stock)), [choices, isShortlisted]);
+  const etfs = useMemo(() => choices.filter((stock) => stock.isETF === true), [choices]);
   const fallbackChoice = choices.find((stock) => stock.symbol === "TSLA")?.symbol ?? choices[0]?.symbol ?? OTHER_CHOICE;
   const selected =
-    choice === SHORTLIST_CHOICE || choice === OTHER_CHOICE || choices.some((stock) => stock.symbol === choice) ? (choice as string) : fallbackChoice;
-  const wholeList = selected === SHORTLIST_CHOICE;
+    choice != null && (choice in GROUPS || choice === OTHER_CHOICE || choices.some((stock) => stock.symbol === choice)) ? choice : fallbackChoice;
+  const wholeList = selected in GROUPS;
+  const group = selected === ETF_CHOICE ? etfs : selected === ALL_CHOICE ? choices : shortlist;
   const typed = wholeList ? "" : selected === OTHER_CHOICE ? otherSymbol.trim().toUpperCase() : selected;
   const trackedStock = useMemo(() => stocks.find((stock) => stock.symbol === typed), [stocks, typed]);
   const days = (parseInt(years, 10) || 1) * 252 + (trackedStock?.shortSMA ?? 50) + 80;
@@ -230,7 +269,7 @@ export function SymbolLab({
   ]);
   const portfolioBase = portfolioSize > 0 ? portfolioSize : FALLBACK_PORTFOLIO;
   const recommended = limitsFor(limitProfile, portfolioBase, trackedStock ? 0 : 1);
-  const capitalKey = wholeList ? SHORTLIST_CHOICE : typed;
+  const capitalKey = wholeList ? selected : typed;
   const capital =
     edited?.symbol === capitalKey ? edited.value : String(Math.round(usedMaxInvestment(wholeList ? portfolioBase : recommended.stockLimit)));
   const typedCapital = parseFloat(capital) || 0;
@@ -257,8 +296,8 @@ export function SymbolLab({
   async function run() {
     if (!premium) return;
     if (wholeList) {
-      const sized = shortlist.map((stock) => ({ ...stock, ...limitsFor(stock, capitalUsed, 0) }));
-      await shortlistReplay.run(sized, capitalUsed, years, labRsi);
+      const sized = group.map((stock) => ({ ...stock, ...limitsFor(stock, capitalUsed, 0) }));
+      await shortlistReplay.run(sized, capitalUsed, years, labRsi, { labStrategy: strategyId, labIndex: indexChoice }, GROUPS[selected]);
       return;
     }
     setLoading(true);
@@ -273,11 +312,13 @@ export function SymbolLab({
         loadHistoricalPayloadForSymbol(typed, days),
         loadHistoricalPayloadForSymbol("SPY", days + 60).catch(() => []),
       ]);
+      const strategyFields = await strategyPayload({ labStrategy: strategyId, labIndex: indexChoice }, days);
       setPricesLoaded(true);
       const res = await fetch(`${basePath}/api/python/simulation`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...strategyFields,
           symbol: typed,
           history,
           capital: capitalUsed,
@@ -322,13 +363,15 @@ export function SymbolLab({
       <SetupForm
         onRun={run}
         running={wholeList ? shortlistReplay.loading : loading}
-        disabled={!premium || (wholeList ? shortlist.length === 0 : !typed)}
+        disabled={!premium || (wholeList ? group.length === 0 : !typed)}
         action="Run replay"
       >
         <label className="min-w-0 flex-1 basis-44 sm:max-w-60">
           <span className="mb-1.5 block text-sm text-subtle">Stock</span>
           <select value={selected} onChange={(e) => onChoose(e.target.value)} className="field-input w-full">
             <option value={SHORTLIST_CHOICE}>Entire shortlist ({shortlist.length})</option>
+            <option value={ETF_CHOICE}>ETFs only from watchlist ({etfs.length})</option>
+            <option value={ALL_CHOICE}>All stocks and ETFs in watchlist ({choices.length})</option>
             {choices.map((stock) => (
               <option key={stock.symbol} value={stock.symbol}>
                 {stock.name ? `${stock.symbol} · ${stock.name}` : stock.symbol}
@@ -350,6 +393,28 @@ export function SymbolLab({
             />
           </label>
         ) : null}
+        <label className="min-w-0 flex-1 basis-48 sm:max-w-64">
+          <span className="mb-1.5 block text-sm text-subtle">Strategy</span>
+          <select value={strategyId} onChange={(e) => setStrategyId(labStrategy(e.target.value).id)} className="field-input w-full">
+            {LAB_STRATEGIES.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {needsIndex ? (
+          <label className="min-w-0 flex-1 basis-24 sm:max-w-28">
+            <span className="mb-1.5 block text-sm text-subtle">Index</span>
+            <select value={indexChoice} onChange={(e) => setIndexChoice(labIndex(e.target.value))} className="field-input w-full">
+              {(hasQqq ? ["SPY", "IWM", "QQQ"] : ["SPY", "IWM"]).map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className="min-w-0 flex-1 basis-32 sm:max-w-44">
           <span className="mb-1.5 block text-sm text-subtle">{wholeList ? "Portfolio size" : "Max investment"}</span>
           <span className="relative block">
@@ -361,31 +426,33 @@ export function SymbolLab({
         </label>
         <PeriodPicker value={years} onChange={setYears} />
         <div title="Applies only to this replay. Your recommendations keep their own RSI setting.">
-          <Switch checked={labRsi} onChange={changeLabRsi} label="RSI gate" />
+          <Switch checked={labRsi} onChange={changeLabRsi} label="RSI gate" disabled={strategyId === "hold"} />
         </div>
       </SetupForm>
-      <p className="mt-4 text-sm text-subtle">
+      <p className="mt-4 text-sm text-subtle">{strategy.summary}</p>
+      <p className="mt-2 text-sm text-subtle">
         {wholeList ? (
-          `Replays all ${shortlist.length} stocks on your shortlist, including pinned stocks and ETFs, sharing this portfolio. Each uses its optimized parameters and the limits the app recommends for it. The RSI gate here applies only to this replay.`
-        ) : trackedStock ? (
+          `Replays ${group.length} ${selected === ETF_CHOICE ? "ETFs" : "stocks"} sharing this portfolio, each with the limits the app recommends for it.`
+        ) : trackedStock && usesDipRules(strategyId) ? (
           <>
             Based on app strategy, the optimized parameters for <span className={tickerClass(trackedStock)}>{trackedStock.symbol}</span>: {trackedStock.shortSMA}-day average,
             rebuy {formatRebuyDrop(trackedStock, trackedStock.dynamicFactor)} lower.{" "}
           </>
-        ) : typed && choices.length > 0 ? (
+        ) : typed && !trackedStock && choices.length > 0 && usesDipRules(strategyId) ? (
           `${typed} is not in your watchlist, so the replay uses standard rules. `
         ) : typed ? null : (
           "Enter a symbol to replay."
         )}
         {typed
-          ? `Each trade is about ${formatCurrency(transactionLimit)}, and the app recommends a ${formatCurrency(recommended.stockLimit)} max investment for this kind of stock. The replay can add past the max${labRsi ? " on an RSI reversal" : ""} and trims back when the price recovers. The RSI gate here applies only to this replay.`
+          ? `${strategyId === "hold" ? "" : `Each trade is about ${formatCurrency(transactionLimit)}. `}The app recommends a ${formatCurrency(recommended.stockLimit)} max investment for this kind of stock.`
           : null}
+        {strategyId === "hold" ? null : " The RSI gate here applies only to this replay."}
         {typedCapital < 1 || typedCapital > MAX_CAPITAL ? ` The replay will use ${formatCurrency(capitalUsed)}.` : null}
       </p>
 
       <div className="mt-8 min-h-[34rem] border-t border-border pt-8">
         {wholeList ? (
-          <ShortlistReplayView replay={shortlistReplay} stocks={shortlist} years={years} />
+          <ShortlistReplayView replay={shortlistReplay} stocks={group} years={years} groupLabel={GROUPS[selected]} />
         ) : loading ? (
           <RunProgress
             step={pricesLoaded ? `Replaying ${yearsLabel(years)} of ${typed}` : `Loading ${yearsLabel(years)} of ${typed} prices`}
@@ -405,12 +472,7 @@ export function SymbolLab({
           </div>
         ) : null}
       </div>
-      <p className="mt-8 max-w-3xl text-sm text-subtle">
-        Note: This replay leaves out the score and upside checks for new buys, AI sentiment, the wash-sale rule, the long-term-only sell rule, and
-        market outlook. It also skips buys and adds unless the analyst target is at least 25% above that day&apos;s price. Today&apos;s analyst
-        target price is applied to every day in the historical data. ETFs use your ETF profit target instead, and stocks with no analyst target
-        have no target-based sell.
-      </p>
+      <p className="mt-8 max-w-3xl text-sm text-subtle">{strategyNote(strategyId)}</p>
     </>
   );
 }
@@ -517,16 +579,23 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
           </FactSection>
           {criteria ? (
             <FactSection title="Rules used">
-              <Fact label="Buys at average of">{criteria.shortSMA} days</Fact>
-              <Fact label="Rebuys lower by">{criteria.rebuyDrop}</Fact>
+              <Fact label="Strategy">{criteria.strategyLabel}</Fact>
+              {usesDipRules(criteria.labStrategy) ? (
+                <>
+                  <Fact label="Buys at average of">{criteria.shortSMA} days</Fact>
+                  <Fact label="Rebuys lower by">{criteria.rebuyDrop}</Fact>
+                </>
+              ) : null}
               <Fact label="Max investment">{formatCurrency(criteria.stockLimit)}</Fact>
-              <Fact label="Most per trade">{formatCurrency(criteria.transactionLimit)}</Fact>
+              {criteria.labStrategy === "hold" ? null : <Fact label="Most per trade">{formatCurrency(criteria.transactionLimit)}</Fact>}
+              {criteria.labStrategy === "hold" ? null : (
               <Fact label={target ? SELL_TARGET_LABEL[target.source] : "Sell target"}>
                 <span className="inline-flex items-center gap-1.5">
                   {target?.source === "Profit Target" ? <ManualProfitTargetMark /> : null}
                   {target?.summary ?? "Unavailable"}
                 </span>
               </Fact>
+              )}
               {criteria.impactingSettings?.length ? (
                 <Fact label="Impacting settings">
                   <span className="inline-flex flex-col items-end gap-0.5 text-right">

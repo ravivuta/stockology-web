@@ -1,15 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import {
-  computeIosRecommendation,
-  computeRiskReturnScore,
-  estimateReduceQty,
-  recommendedWatchlistSize,
-  scaledEntryShares,
-  selectedAnalystTarget,
-  symbolsForSimulation,
-  type IosStockInput,
-} from "@/lib/ios-recommendation";
+import { computeRiskReturnScore, recommendedWatchlistSize, symbolsForSimulation, type IosStockInput } from "@/lib/ios-recommendation";
+import { createLabStrategy, LAB_RSI_HISTORY_DAYS } from "@/lib/lab-strategy-engine";
 import { resolveHistoryClose, sanitizeProvidedHistoryMap } from "@/lib/historical-price-server";
 import { postgrestInList } from "@/lib/postgrest-symbol";
 import type { StockHolding } from "@/store/portfolioStore";
@@ -107,16 +99,6 @@ function toIosStockInput(stock: StockHolding): IosStockInput {
   };
 }
 
-/** The RSI settings the live recommendations use. */
-const RSI_GATE = {
-  rsiPeriod: 14,
-  rsiOversoldThreshold: 30,
-  rsiOverboughtThreshold: 70,
-  rsiHysteresisPoints: 5,
-  rsiMinRisingDays: 2,
-};
-const RSI_HISTORY_DAYS = 252;
-
 function buildUniverse(
   stocks: StockHolding[],
   settings: {
@@ -141,7 +123,7 @@ function buildUniverse(
   const allowed = shortlistOnly ? new Set(inputs.map((stock) => stock.symbol)) : symbolsForSimulation(inputs, settings);
 
   const universe: SimStock[] = prepared
-    .filter((stock) => stock.excludeFromShortlist !== true && allowed.has(stock.symbol))
+    .filter((stock) => (shortlistOnly || stock.excludeFromShortlist !== true) && allowed.has(stock.symbol))
     .map((stock) => ({
       ...stock,
       isVisibleInRisk: !settings.enableRiskFilter || stock.isETF === true || allowed.has(stock.symbol),
@@ -181,7 +163,6 @@ export async function POST(request: NextRequest) {
   const trackedCount = clampNumber(payload.trackedCount, 0, 0, 100_000);
   const etfProfitTargetPercent = clampNumber(payload.etfProfitTargetPercent ?? 50, 50, 0, 500);
   const stockProfitTargetPercent = clampNumber(payload.stockProfitTargetPercent ?? 50, 50, 0, 500);
-  const rsiGate = RSI_GATE;
   const useRSIGating = payload.useRSIGating == null ? true : Boolean(payload.useRSIGating);
   const useTraderMode = payload.useTraderMode === true;
   const shortlistOnly = payload.shortlistOnly === true;
@@ -338,12 +319,29 @@ export async function POST(request: NextRequest) {
   }
   timeline.sort((a, b) => a.date.localeCompare(b.date));
 
-  for (const { stock, absIndex } of timeline) {
-    const price = closesBySymbol.get(stock.symbol)?.[absIndex] ?? 0;
-    const date = historyLookup.get(stock.symbol)?.[absIndex]?.date ?? "";
-    if (price <= 0) continue;
+  let lab: Awaited<ReturnType<typeof createLabStrategy>>;
+  try {
+    lab = await createLabStrategy(supabase, payload, {
+      startDate: timeline[0].date,
+      historyDays,
+      capital: portfolioSize,
+      useRSIGating,
+      useTraderMode,
+      etfProfitTargetPercent,
+      stockProfitTargetPercent,
+    });
+  } catch (error) {
+    return jsonError(error instanceof Error ? error.message : String(error));
+  }
+  const totalLimit = validStocks.reduce((sum, stock) => sum + stock.stockLimit, 0);
+  const lastPrices = new Map<string, number>();
+
+  for (const { stock, absIndex, date } of timeline) {
     const closes = closesBySymbol.get(stock.symbol) ?? [];
-    const recentCloses = closes.slice(Math.max(0, absIndex + 1 - Math.max(stock.shortSMA, RSI_HISTORY_DAYS)), absIndex + 1);
+    const price = closes[absIndex] ?? 0;
+    if (price <= 0) continue;
+    lastPrices.set(stock.symbol, price);
+    const recentCloses = closes.slice(Math.max(0, absIndex + 1 - Math.max(stock.shortSMA, LAB_RSI_HISTORY_DAYS)), absIndex + 1);
     const position = positions.get(stock.symbol);
     const heldShares = position?.shares ?? 0;
     const averageCost = position?.avgCost ?? 0;
@@ -355,77 +353,60 @@ export async function POST(request: NextRequest) {
       averageCost,
       lastPrice: price,
     };
-    input.score = input.isETF ? undefined : computeRiskReturnScore(input);
-
-    const rec = computeIosRecommendation(input, {
+    let portfolioValue = cash;
+    if (lab.id === "regime") {
+      for (const [symbol, open] of positions) portfolioValue += open.shares * (lastPrices.get(symbol) ?? open.avgCost);
+    }
+    const decision = lab.decide({
+      stock: input,
+      date,
       closes: recentCloses,
-      etfProfitTargetPercent,
-      stockProfitTargetPercent,
-      skipWashSaleCheck: true,
-      relaxScoreRequirement: true,
-      useAISentiment: false,
-      useRSIGating,
-      ...rsiGate,
-      useTraderMode,
       escalatingEntry: true,
-      availableCash: cash,
-      sellOnlyLongTermQualified: false,
+      cash,
+      portfolioValue,
+      limitToCash: true,
+      holdBudget: totalLimit > 0 ? (portfolioSize * stock.stockLimit) / totalLimit : portfolioSize / validStocks.length,
     });
+    if (!decision) continue;
 
-    const target = selectedAnalystTarget(input).value;
-    const hasEnoughUpside = target != null && target > 0 ? ((target - price) / price) * 100 >= 25 : true;
-
-    if ((rec.action === "BUY" || rec.action === "ADD") && hasEnoughUpside) {
-      const priorPurchases = stock.transactionLimit > 0 && heldShares > 0 ? Math.round(heldCost / stock.transactionLimit) : 0;
-      const sharesToBuy = Math.min(
-        scaledEntryShares(stock.transactionLimit, priorPurchases, heldCost, stock.stockLimit, price, true),
-        Math.floor(Math.max(cash, 0) / price)
-      );
-      if (sharesToBuy > 0) {
-        const investmentAmount = sharesToBuy * price;
-        cash -= investmentAmount;
-        const newShares = heldShares + sharesToBuy;
-        const newInvested = heldCost + investmentAmount;
-        const newAvgCost = newInvested / newShares;
-        positions.set(stock.symbol, { shares: newShares, avgCost: newAvgCost, totalInvested: newInvested });
-        peakInvested.set(stock.symbol, Math.max(peakInvested.get(stock.symbol) ?? 0, newInvested));
-        stockTrades.get(stock.symbol)?.push({
-          date,
-          action: rec.action,
-          price,
-          profit: null,
-          totalQty: newShares,
-          avgPrice: newAvgCost,
-          recommendationComment: rec.comments,
-        });
+    if (decision.action === "BUY" || decision.action === "ADD") {
+      const investmentAmount = decision.shares * price;
+      cash -= investmentAmount;
+      const newShares = heldShares + decision.shares;
+      const newInvested = heldCost + investmentAmount;
+      const newAvgCost = newInvested / newShares;
+      positions.set(stock.symbol, { shares: newShares, avgCost: newAvgCost, totalInvested: newInvested });
+      peakInvested.set(stock.symbol, Math.max(peakInvested.get(stock.symbol) ?? 0, newInvested));
+      stockTrades.get(stock.symbol)?.push({
+        date,
+        action: decision.action,
+        price,
+        profit: null,
+        totalQty: newShares,
+        avgPrice: newAvgCost,
+        recommendationComment: decision.comment,
+      });
+    } else {
+      const saleProceeds = decision.shares * price;
+      const profit = saleProceeds - decision.shares * averageCost;
+      cash += saleProceeds;
+      const remainingShares = heldShares - decision.shares;
+      if (remainingShares > 0) {
+        positions.set(stock.symbol, { shares: remainingShares, avgCost: averageCost, totalInvested: remainingShares * averageCost });
+      } else {
+        positions.delete(stock.symbol);
       }
-    } else if ((rec.action === "SELL" || rec.action === "REDUCE") && heldShares > 0) {
-      const sharesToSell =
-        rec.action === "SELL"
-          ? heldShares
-          : Math.min(heldShares, estimateReduceQty(price, heldCost, stock.stockLimit, stock.transactionLimit, (price - averageCost) * heldShares));
-      if (sharesToSell > 0) {
-        const saleProceeds = sharesToSell * price;
-        const profit = saleProceeds - sharesToSell * averageCost;
-        cash += saleProceeds;
-        const remainingShares = heldShares - sharesToSell;
-        if (remainingShares > 0) {
-          positions.set(stock.symbol, { shares: remainingShares, avgCost: averageCost, totalInvested: remainingShares * averageCost });
-        } else {
-          positions.delete(stock.symbol);
-        }
-        stockTotalTrades.set(stock.symbol, (stockTotalTrades.get(stock.symbol) ?? 0) + 1);
-        if (profit > 0) stockWins.set(stock.symbol, (stockWins.get(stock.symbol) ?? 0) + 1);
-        stockTrades.get(stock.symbol)?.push({
-          date,
-          action: rec.action,
-          price,
-          profit,
-          totalQty: remainingShares,
-          avgPrice: remainingShares > 0 ? averageCost : 0,
-          recommendationComment: rec.comments,
-        });
-      }
+      stockTotalTrades.set(stock.symbol, (stockTotalTrades.get(stock.symbol) ?? 0) + 1);
+      if (profit > 0) stockWins.set(stock.symbol, (stockWins.get(stock.symbol) ?? 0) + 1);
+      stockTrades.get(stock.symbol)?.push({
+        date,
+        action: decision.action,
+        price,
+        profit,
+        totalQty: remainingShares,
+        avgPrice: remainingShares > 0 ? averageCost : 0,
+        recommendationComment: decision.comment,
+      });
     }
   }
 
@@ -506,6 +487,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     ok: true,
     mode: "watchlist",
+    strategyLabel: lab.label,
     years,
     universe: {
       totalTracked: trackedCount > 0 ? trackedCount : cleanedStocks.length,
@@ -521,24 +503,11 @@ export async function POST(request: NextRequest) {
       },
       gating: {
         considered: [
-          "Each stock uses its own average and rebuy settings with shared portfolio cash",
-          "The app's recommended limits and its own buy, add and trim sizes",
-          "ETF/Stock profit target settings",
-          useRSIGating
-            ? `Lab RSI gate (${rsiGate.rsiPeriod}-day, oversold ${rsiGate.rsiOversoldThreshold}, overbought ${rsiGate.rsiOverboughtThreshold})`
-            : "Lab RSI gate off",
-          shortlistOnly
-            ? "Your current shortlist, including pinned stocks and ETFs"
-            : limitWatchlistSize
-              ? `Top ${idealWatchlistSize} shortlist plus ETFs`
-              : "Shortlist size limit off",
+          ...lab.considered,
+          "Shared portfolio cash",
+          typeof payload.groupLabel === "string" ? payload.groupLabel : "Your current shortlist, including pinned stocks and ETFs",
         ],
-        bypassed: [
-          "AI Sentiment (latest news digest)",
-          "Sell-only long-term-qualified toggle",
-          "Wash-sale rule",
-          "Score threshold/suppressions",
-        ],
+        bypassed: lab.notConsidered,
       },
     },
     result: {

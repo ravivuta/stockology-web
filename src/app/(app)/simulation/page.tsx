@@ -68,18 +68,16 @@ export default function SimulationPage() {
       <div className="mt-14 border-t border-border">
         <Disclosure title="How a replay works">
           <p>
-            A replay walks through past closing prices one day at a time and trades whenever the app would have told you to. Each stock uses its
-            optimized parameters and the app&apos;s buy, add and trim rules, with the Lab&apos;s own RSI gate switch. For one stock, the max
-            investment is the stock limit, and each trade takes the share of it the strategy recommends for that kind of stock. The entire
-            shortlist replays every shortlisted stock, including pinned ones, on one shared portfolio with the limits the app recommends.
+            A replay walks through past closing prices one day at a time and trades by the strategy you pick, with the Lab&apos;s own RSI gate
+            switch. For one stock, the max investment is the stock limit, and each trade takes the share of it the app recommends for that kind of
+            stock. A group of stocks replays on one shared portfolio with the limits the app recommends.
           </p>
           <p className="mt-3">
             The strategy is plotted as its starting money plus what the trades have gained or lost, and compared with putting that whole amount
             into SPY on the first day.
           </p>
           <p className="mt-3">
-            Score checks for new buys, AI sentiment, wash-sale and long-term-only rules are left out on purpose, as in the iOS app. Past results do not predict future
-            ones.
+            Past results do not predict future ones.
           </p>
         </Disclosure>
       </div>

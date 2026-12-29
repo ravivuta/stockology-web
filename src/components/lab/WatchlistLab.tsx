@@ -5,7 +5,8 @@ import { useMemo, useState } from "react";
 import { scoreTextClass } from "@/app/(app)/watchlist/tiers";
 import { useShortlist } from "@/hooks/useShortlist";
 import { Change, SectionTitle } from "@/components/ui/kit";
-import { loadHistoricalPayloadForSymbol } from "@/lib/historical-price-client";
+import { loadHistoricalPayloadBySymbol, loadHistoricalPayloadForSymbol } from "@/lib/historical-price-client";
+import { INDEX_WARMUP_DAYS, strategyIndexes, type LabIndex, type LabStrategyId } from "@/lib/lab-strategies";
 import { formatCurrency, formatSignedCurrency } from "@/lib/numberFormat";
 import { formatScore } from "@/lib/marketFormat";
 import type { PricePoint } from "@/lib/stock-chart";
@@ -39,6 +40,7 @@ type WatchlistSimulationResponse = {
   ok?: boolean;
   error?: string;
   years?: number;
+  strategyLabel?: string;
   universe?: {
     totalTracked: number;
     totalSimulated: number;
@@ -68,19 +70,29 @@ type Finished = {
   capital: number;
   histories: Record<string, PricePoint[]>;
   spy: PricePoint[];
+  groupLabel: string;
   stocks: StockHolding[];
 };
 
 const STOCKS_SHOWN = 8;
 
-/** Replays the given shortlisted stocks together on one pot of cash. */
+export type LabStrategyChoice = { labStrategy: LabStrategyId; labIndex: LabIndex };
+
+/** The strategy fields both replay routes read, with the index history it needs. */
+export async function strategyPayload(choice: LabStrategyChoice, days: number) {
+  const indexes = strategyIndexes(choice.labStrategy, choice.labIndex);
+  const indexHistories = indexes.length ? await loadHistoricalPayloadBySymbol(indexes, days + INDEX_WARMUP_DAYS).catch(() => ({})) : {};
+  return { ...choice, indexHistories };
+}
+
+/** Replays the given stocks together on one pot of cash. */
 export function useShortlistReplay() {
   const [finished, setFinished] = useState<Finished | null>(null);
   const [loading, setLoading] = useState(false);
   const [pricesLoaded, setPricesLoaded] = useState(0);
   const [total, setTotal] = useState(0);
 
-  async function run(stocks: StockHolding[], capital: number, years: string, useRSIGating: boolean) {
+  async function run(stocks: StockHolding[], capital: number, years: string, useRSIGating: boolean, choice: LabStrategyChoice, groupLabel: string) {
     setLoading(true);
     setPricesLoaded(0);
     setTotal(stocks.length);
@@ -89,7 +101,7 @@ export function useShortlistReplay() {
     const state = usePortfolioStore.getState();
     const histories: Record<string, PricePoint[]> = {};
     let spy: PricePoint[] = [];
-    const finish = (data: WatchlistSimulationResponse) => setFinished({ data, years, capital, histories, spy, stocks });
+    const finish = (data: WatchlistSimulationResponse) => setFinished({ data, years, capital, histories, spy, stocks, groupLabel });
     try {
       const requestedYears = parseInt(years, 10) || 1;
       const maxSMA = Math.max(...stocks.map((stock) => Math.max(2, Math.trunc(stock.shortSMA || 50))), 50);
@@ -111,6 +123,8 @@ export function useShortlistReplay() {
           histories,
           portfolioSize: capital,
           shortlistOnly: true,
+          groupLabel,
+          ...(await strategyPayload(choice, days)),
           riskAppetite: state.riskAppetite,
           enableRiskFilter: state.enableRiskFilter,
           limitWatchlistSize: state.limitWatchlistSize,
@@ -133,7 +147,17 @@ export function useShortlistReplay() {
   return { run, loading, finished, pricesLoaded, total };
 }
 
-export function ShortlistReplayView({ replay, stocks, years }: { replay: ReturnType<typeof useShortlistReplay>; stocks: StockHolding[]; years: string }) {
+export function ShortlistReplayView({
+  replay,
+  stocks,
+  years,
+  groupLabel,
+}: {
+  replay: ReturnType<typeof useShortlistReplay>;
+  stocks: StockHolding[];
+  years: string;
+  groupLabel: string;
+}) {
   const { finished, loading, pricesLoaded, total } = replay;
   if (loading) {
     return (
@@ -144,14 +168,14 @@ export function ShortlistReplayView({ replay, stocks, years }: { replay: ReturnT
       />
     );
   }
-  if (finished) {
+  if (finished?.groupLabel === groupLabel) {
     return finished.data.ok && finished.data.result && finished.data.universe ? (
       <WatchlistResult finished={finished} result={finished.data.result} universe={finished.data.universe} />
     ) : (
       <RunError>{finished.data.error ?? "Shortlist simulation failed"}</RunError>
     );
   }
-  return stocks.length > 0 ? <Roster stocks={stocks} /> : <p className="text-[15px] text-subtle">Your shortlist is empty.</p>;
+  return stocks.length > 0 ? <Roster stocks={stocks} /> : <p className="text-[15px] text-subtle">There are no stocks in this selection.</p>;
 }
 
 /** Before a run: who takes part. */
@@ -227,13 +251,14 @@ function WatchlistResult({
           from={capital}
           to={result.finalPortfolioValue}
           returnPct={result.totalReturn}
-          what={`across ${universe.totalSimulated} shortlisted stocks`}
+          what={`across ${universe.totalSimulated} stocks`}
           holdNote="SPY"
           lines={lines}
           dollars
         />
         <div className={LAB_RAIL}>
           <FactSection title="Results">
+            {finished.data.strategyLabel ? <Fact label="Strategy">{finished.data.strategyLabel}</Fact> : null}
             <Fact label="Period">{yearsLabel(years)}</Fact>
             <Fact label="Return">
               <Change value={result.totalReturn}>{formatPct(result.totalReturn)}</Change>

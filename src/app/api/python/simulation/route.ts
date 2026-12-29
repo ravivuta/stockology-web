@@ -1,15 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import {
-  calculateTradingLimits,
-  computeIosRecommendation,
-  computeRiskReturnScore,
-  estimateReduceQty,
-  formatRebuyDrop,
-  scaledEntryShares,
-  selectedAnalystTarget,
-  type IosStockInput,
-} from "@/lib/ios-recommendation";
+import { calculateTradingLimits, formatRebuyDrop, type IosStockInput } from "@/lib/ios-recommendation";
+import { createLabStrategy, LAB_RSI_GATE, LAB_RSI_HISTORY_DAYS } from "@/lib/lab-strategy-engine";
+import { usesDipRules } from "@/lib/lab-strategies";
 import { resolveHistoryClose, sanitizeProvidedHistory } from "@/lib/historical-price-server";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
 
@@ -83,17 +76,6 @@ function resolveSellTargetReference(args: {
   };
 }
 
-/** The RSI settings the live recommendations use. */
-const RSI_GATE = {
-  rsiPeriod: 14,
-  rsiOversoldThreshold: 30,
-  rsiOverboughtThreshold: 70,
-  rsiHysteresisPoints: 5,
-  rsiMinRisingDays: 2,
-};
-/** Enough history for the RSI average to settle, as it does in the live recommendations. */
-const RSI_HISTORY_DAYS = 252;
-
 function optionalNumber(value: unknown): number | undefined {
   if (value == null || value === "") return undefined;
   const n = Number(value);
@@ -120,7 +102,7 @@ export async function POST(request: NextRequest) {
   const dynamicFactor = clampNumber(payload.dynamicFactor ?? 20, 20, 0, 100);
   const etfProfitTargetPercent = clampNumber(payload.etfProfitTargetPercent ?? 50, 50, 0, 500);
   const stockProfitTargetPercent = clampNumber(payload.stockProfitTargetPercent ?? 50, 50, 0, 500);
-  const rsiGate = RSI_GATE;
+  const rsiGate = LAB_RSI_GATE;
   const useRSIGating = payload.useRSIGating == null ? true : Boolean(payload.useRSIGating);
   const useTraderMode = payload.useTraderMode === true;
   const manualTarget = payload.targetPrice != null ? Number(payload.targetPrice) : undefined;
@@ -231,7 +213,21 @@ export async function POST(request: NextRequest) {
   const returns: number[] = [];
   const trades: TradeRecord[] = [];
   const closes = history.map((row) => row.close);
-  const lookback = Math.max(shortSMA, RSI_HISTORY_DAYS);
+  const lookback = Math.max(shortSMA, LAB_RSI_HISTORY_DAYS);
+  let lab: Awaited<ReturnType<typeof createLabStrategy>>;
+  try {
+    lab = await createLabStrategy(supabase, payload, {
+      startDate: history[shortSMA].date,
+      historyDays,
+      capital,
+      useRSIGating,
+      useTraderMode,
+      etfProfitTargetPercent,
+      stockProfitTargetPercent,
+    });
+  } catch (error) {
+    return jsonError(error instanceof Error ? error.message : String(error));
+  }
 
   for (let index = shortSMA; index < history.length; index += 1) {
     const current = history[index];
@@ -263,59 +259,42 @@ export async function POST(request: NextRequest) {
       enableRSIReversalGate: useRSIGating,
       ...rsiGate,
     };
-    stock.score = stock.isETF ? undefined : computeRiskReturnScore(stock);
-
-    const rec = computeIosRecommendation(stock, {
+    const costBasis: number = shares * averageCost;
+    const decision = lab.decide({
+      stock,
+      date: current.date,
       closes: recentCloses,
-      etfProfitTargetPercent,
-      stockProfitTargetPercent,
-      skipWashSaleCheck: true,
-      relaxScoreRequirement: true,
-      useAISentiment: false,
-      useRSIGating,
-      ...rsiGate,
-      useTraderMode,
       escalatingEntry,
-      sellOnlyLongTermQualified: false,
+      cash,
+      portfolioValue: cash + shares * price,
+      limitToCash: false,
+      holdBudget: capital,
     });
 
-    const selectedTargetForUpside = selectedAnalystTarget(stock).value;
-    const hasEnoughUpside =
-      selectedTargetForUpside != null && selectedTargetForUpside > 0 && price > 0
-        ? ((selectedTargetForUpside - price) / price) * 100 >= 25
-        : true;
-    const costBasis: number = shares * averageCost;
-
-    if ((rec.action === "BUY" || rec.action === "ADD") && hasEnoughUpside) {
-      const priorPurchases = transactionLimit > 0 && shares > 0 ? Math.round(costBasis / transactionLimit) : 0;
-      const sharesToBuy = scaledEntryShares(transactionLimit, priorPurchases, costBasis, stockLimit, price, escalatingEntry);
-      if (sharesToBuy > 0) {
-        shares += sharesToBuy;
-        positionAvg = (costBasis + sharesToBuy * price) / shares;
-        cash -= sharesToBuy * price;
-        buySignals += 1;
-        trades.push({ date: current.date, action: rec.action, price, profit: null, sharesAfter: shares });
-      }
-    } else if (rec.action === "SELL" && positionAvg != null && shares > 0) {
+    if (decision?.action === "BUY" || decision?.action === "ADD") {
+      const sharesToBuy = decision.shares;
+      shares += sharesToBuy;
+      positionAvg = (costBasis + sharesToBuy * price) / shares;
+      cash -= sharesToBuy * price;
+      buySignals += 1;
+      trades.push({ date: current.date, action: decision.action, price, profit: null, sharesAfter: shares });
+    } else if (decision?.action === "SELL" && positionAvg != null && shares > 0) {
       const profit = (price - positionAvg) * shares;
       cash += shares * price;
       sellSignals += 1;
       totalTrades += 1;
       if (profit > 0) wins += 1;
-      trades.push({ date: current.date, action: rec.action, price, profit, sharesAfter: 0 });
+      trades.push({ date: current.date, action: decision.action, price, profit, sharesAfter: 0 });
       returns.push(((price - positionAvg) / positionAvg) * 100);
       shares = 0;
       positionAvg = null;
-    } else if (rec.action === "REDUCE" && positionAvg != null && shares > 0) {
-      const unrealizedGain = (price - positionAvg) * shares;
-      const sharesToReduce = Math.min(shares, estimateReduceQty(price, costBasis, stockLimit, transactionLimit, unrealizedGain));
-      if (sharesToReduce > 0) {
-        const profit = (price - positionAvg) * sharesToReduce;
-        cash += sharesToReduce * price;
-        shares -= sharesToReduce;
-        if (shares <= 0) positionAvg = null;
-        trades.push({ date: current.date, action: rec.action, price, profit, sharesAfter: shares });
-      }
+    } else if (decision?.action === "REDUCE" && positionAvg != null && shares > 0) {
+      const sharesToReduce = decision.shares;
+      const profit = (price - positionAvg) * sharesToReduce;
+      cash += sharesToReduce * price;
+      shares -= sharesToReduce;
+      if (shares <= 0) positionAvg = null;
+      trades.push({ date: current.date, action: decision.action, price, profit, sharesAfter: shares });
     }
 
     const value = cash + shares * price;
@@ -357,13 +336,15 @@ export async function POST(request: NextRequest) {
       isETF,
     },
     criteriaUsed: {
+      labStrategy: lab.id,
+      strategyLabel: lab.label,
       shortSMA,
       dynamicFactor,
       rebuyDrop,
       stockLimit,
       transactionLimit,
       sellTargetReference,
-      impactingSettings: [
+      impactingSettings: !usesDipRules(lab.id) ? [] : [
         `Buy@Moving Avg: ${shortSMA} days`,
         `Rebuy drop: ${rebuyDrop}`,
         `Stock limit: $${stockLimit.toFixed(2)}`,
@@ -373,26 +354,14 @@ export async function POST(request: NextRequest) {
             ? `on (${rsiGate.rsiPeriod}-day, oversold ${rsiGate.rsiOversoldThreshold}, overbought ${rsiGate.rsiOverboughtThreshold}, hysteresis ${rsiGate.rsiHysteresisPoints}, rising days ${rsiGate.rsiMinRisingDays})`
             : "off"
         }`,
-        `Mode: ${useTraderMode ? "trader" : "investor"}`,
+        `Mode: ${lab.useTraderMode ? "trader" : "investor"}`,
         isETF
           ? `ETF profit target setting: ${etfProfitTargetPercent.toFixed(0)}%`
           : `Stock profit target setting: ${stockProfitTargetPercent.toFixed(0)}%`,
         `Sell target source: ${sellTargetReference.source}`,
       ],
-      considered: [
-        "ETF/Stock profit target settings",
-        useRSIGating
-          ? `Lab RSI gate (${rsiGate.rsiPeriod}-day, oversold ${rsiGate.rsiOversoldThreshold}, overbought ${rsiGate.rsiOverboughtThreshold})`
-          : "Lab RSI gate off",
-        "Stock-level strategy parameters (SMA, dynamic factor)",
-        "The app's own buy, add and trim sizes, with the per-trade share it recommends for this kind of stock",
-      ],
-      notConsidered: [
-        "AI Sentiment (latest news digest)",
-        "Sell-only long-term-qualified toggle",
-        "Wash-sale rule",
-        "Score/no-auto-buy gating",
-      ],
+      considered: lab.considered,
+      notConsidered: lab.notConsidered,
     },
     result: {
       periodDescription: `${years} year${years > 1 ? "s" : ""}`,
