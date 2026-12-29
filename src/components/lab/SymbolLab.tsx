@@ -19,6 +19,7 @@ import {
   labIndex,
   labStrategy,
   usesIndexChoice,
+  usesRsi,
   type LabIndex,
   type LabStrategyId,
 } from "@/lib/lab-strategies";
@@ -134,7 +135,7 @@ export function SymbolLab({
   const [edited, setEdited] = useState<{ symbol: string; value: string } | null>(null);
   const [profile, setProfile] = useState<LimitProfile | null>(null);
   const [years, setYears] = useState("1");
-  const [strategyId, setStrategyId] = useState<LabStrategyId>("trader");
+  const [strategyId, setStrategyId] = useState<LabStrategyId>("indexHold");
   const [indexChoice, setIndexChoice] = useState<LabIndex>("SPY");
   const [hasQqq, setHasQqq] = useState(false);
   const strategy = labStrategy(strategyId);
@@ -424,7 +425,7 @@ export function SymbolLab({
         </label>
         <PeriodPicker value={years} onChange={setYears} />
         <div title="Applies only to this replay. Your recommendations keep their own RSI setting.">
-          <Switch checked={labRsi} onChange={changeLabRsi} label="RSI gate" />
+          <Switch checked={usesRsi(strategyId) && labRsi} onChange={changeLabRsi} label="RSI gate" disabled={!usesRsi(strategyId)} />
         </div>
       </SetupForm>
       <p className="mt-4 text-sm text-subtle">{strategy.summary}</p>
@@ -444,7 +445,7 @@ export function SymbolLab({
         {typed
           ? `Each trade is about ${formatCurrency(transactionLimit)}. The app recommends a ${formatCurrency(recommended.stockLimit)} max investment for this kind of stock.`
           : null}
-        {" The RSI gate here applies only to this replay."}
+        {usesRsi(strategyId) ? " The RSI gate here applies only to this replay." : " This strategy does not use the RSI gate."}
         {typedCapital < 1 || typedCapital > MAX_CAPITAL ? ` The replay will use ${formatCurrency(capitalUsed)}.` : null}
       </p>
 

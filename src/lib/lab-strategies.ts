@@ -6,8 +6,8 @@ export const LAB_STRATEGIES = [
     id: "indexHold",
     name: "Buy on index dip and Hold",
     summary:
-      "Buys one trade of each shortlisted stock when the index is below its 200-day average. Adds another trade each time the index falls 5% below its level at that stock's last buy, up to the stock limit. With RSI on, buys and adds wait for the index's RSI to recover from oversold. Never reduces or sells.",
-    note: "Note: This replay times every buy from the index alone and never reduces or sells. Each stock's moving average, score, analyst target, AI sentiment, and market outlook are not used.",
+      "Buys one trade of each shortlisted stock when the index is below its 200-day average. Adds another trade each time the index falls 5% below its level at that stock's last buy, up to twice the stock limit. Ignores RSI and never reduces or sells.",
+    note: "Note: This replay times every buy from the index alone and never reduces or sells. RSI, each stock's moving average, score, analyst target, AI sentiment, and market outlook are not used.",
   },
   {
     id: "trader",
@@ -27,19 +27,23 @@ export const LAB_STRATEGIES = [
     id: "etfHold",
     name: "Buy only ETFs on dip and hold",
     summary:
-      "Buys one trade of an ETF when it is at or below its moving average. Adds on deeper drops up to the ETF's limit. With RSI on, buys and adds wait for the ETF's RSI to recover from oversold. Never reduces or sells.",
-    note: "Note: This replay trades only ETFs and never reduces or sells. Profit targets, AI sentiment, and market outlook are not used.",
+      "Buys one trade of an ETF when it is at or below its moving average. Adds on deeper drops up to twice the ETF's limit. Ignores RSI and never reduces or sells.",
+    note: "Note: This replay trades only ETFs and never reduces or sells. RSI, profit targets, AI sentiment, and market outlook are not used.",
   },
 ] as const;
 
 export type LabStrategyId = (typeof LAB_STRATEGIES)[number]["id"];
 
 export function labStrategy(id: unknown) {
-  return LAB_STRATEGIES.find((strategy) => strategy.id === id) ?? LAB_STRATEGIES[1];
+  return LAB_STRATEGIES.find((strategy) => strategy.id === id) ?? LAB_STRATEGIES[0];
 }
 
 export function labIndex(symbol: unknown): LabIndex {
   return LAB_INDEXES.find((index) => index === symbol) ?? "SPY";
+}
+
+export function usesRsi(id: LabStrategyId): boolean {
+  return id === "trader" || id === "stockHold";
 }
 
 export function usesIndexChoice(id: LabStrategyId): boolean {

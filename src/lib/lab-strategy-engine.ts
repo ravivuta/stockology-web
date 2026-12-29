@@ -4,7 +4,6 @@ import {
   computeIosRecommendation,
   computeRiskReturnScore,
   estimateReduceQty,
-  passesIndexOversoldRecovery,
   passesRSIReversalWithHysteresis,
   passesRSISellSignalWithHysteresis,
   rebuyPriceFactor,
@@ -27,7 +26,7 @@ export const LAB_RSI_GATE = {
 export const LAB_RSI_HISTORY_DAYS = 252;
 
 type Point = { date: string; close: number };
-type IndexDay = { close: number; sma200: number; recovery: boolean };
+type IndexDay = { close: number; sma200: number };
 
 export type LabDecision = { action: "BUY" | "ADD" | "SELL" | "REDUCE"; shares: number; comment: string };
 
@@ -37,7 +36,7 @@ function indexDays(points: Point[], from: string): Map<string, IndexDay> {
   points.forEach((point, i) => {
     if (point.date < from || i < 199) return;
     const window = closes.slice(Math.max(0, i + 1 - INDEX_WARMUP_DAYS), i + 1);
-    out.set(point.date, { close: point.close, sma200: sma(window, 200), recovery: passesIndexOversoldRecovery(window) });
+    out.set(point.date, { close: point.close, sma200: sma(window, 200) });
   });
   return out;
 }
@@ -117,11 +116,11 @@ export async function createLabStrategy(
       const count = args.limitToCash ? Math.min(shares, Math.floor(Math.max(cash, 0) / price)) : shares;
       return count > 0 ? { action: held > 0 ? "ADD" : "BUY", shares: count, comment } : null;
     };
-    const oneTrade = () => Math.floor(Math.min(trade, Math.max(0, limit - cost)) / price);
+    const oneTrade = () => Math.floor(Math.min(trade, Math.max(0, 2 * limit - cost)) / price);
 
     if (id === "indexHold") {
       const index = indexOn(date);
-      if (!index || index.close >= index.sma200 || (rsi && !index.recovery)) return null;
+      if (!index || index.close >= index.sma200) return null;
       const last = lastIndexBuy.get(stock.symbol);
       if (held > 0 && last != null && index.close > last * 0.95) return null;
       const decision = buy(oneTrade(), `${indexSymbol} is below its 200-day average.`);
@@ -130,10 +129,10 @@ export async function createLabStrategy(
     }
 
     if (id === "etfHold") {
-      if (stock.isETF !== true || cost >= limit) return null;
+      if (stock.isETF !== true || cost >= 2 * limit) return null;
       const average = sma(closes, stock.shortSMA);
       const trigger = held > 0 ? average * rebuyPriceFactor(stock, stock.dynamicFactor, prior) : average;
-      if (price > trigger || (rsi && !passesIndexOversoldRecovery(closes))) return null;
+      if (price > trigger) return null;
       return buy(oneTrade(), "ETF is on a dip.");
     }
 
@@ -201,16 +200,16 @@ export async function createLabStrategy(
   const label = id === "indexHold" ? `${strategy.name} (${indexSymbol})` : strategy.name;
   const rsiLine = rsi ? "Lab RSI gate on" : "Lab RSI gate off";
   const considered: Record<LabStrategyId, string[]> = {
-    indexHold: [`${indexSymbol} 200-day average`, rsiLine, "The app's recommended limits"],
+    indexHold: [`${indexSymbol} 200-day average`, "The app's recommended limits"],
     trader: ["Trader mode", "ETF/Stock profit target settings", rsiLine, "Each stock's moving average and rebuy settings", "The app's recommended limits and its own trade sizes"],
     stockHold: [rsiLine, "Each stock's moving average and rebuy settings", "The app's recommended limits and trim sizes"],
-    etfHold: [rsiLine, "Each ETF's moving average and rebuy settings", "The app's recommended limits"],
+    etfHold: ["Each ETF's moving average and rebuy settings", "The app's recommended limits"],
   };
   const notConsidered: Record<LabStrategyId, string[]> = {
-    indexHold: ["Reduces and sells", "Each stock's moving average and score", "Analyst targets", "AI Sentiment (latest news digest)"],
+    indexHold: ["Reduces and sells", "RSI", "Each stock's moving average and score", "Analyst targets", "AI Sentiment (latest news digest)"],
     trader: ["AI Sentiment (latest news digest)", "Sell-only long-term-qualified toggle", "Wash-sale rule", "Score/no-auto-buy gating"],
     stockHold: ["Full sells and targets", "AI Sentiment (latest news digest)", "Sell-only long-term-qualified toggle", "Wash-sale rule"],
-    etfHold: ["Reduces and sells", "Profit targets", "AI Sentiment (latest news digest)"],
+    etfHold: ["Reduces and sells", "RSI", "Profit targets", "AI Sentiment (latest news digest)"],
   };
 
   return { id, label, decide, considered: [`Strategy: ${label}`, ...considered[id]], notConsidered: notConsidered[id] };
