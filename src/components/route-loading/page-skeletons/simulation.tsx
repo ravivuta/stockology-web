@@ -2,14 +2,13 @@
 
 import { routeBusy, Sk } from "@/components/route-loading/page-skeletons/_common";
 
-/** Mirrors `app/(app)/simulation/page.tsx`: title and tabs, one row of inputs, rules line, chart. */
+/** Mirrors `app/(app)/simulation/page.tsx`: title, one row of inputs, rules line, chart. */
 export function SimulationPageSkeleton() {
   return (
     <div {...routeBusy}>
       <div className="mb-7 flex flex-wrap items-center gap-x-4 gap-y-3">
         <Sk className="h-10 w-20 rounded-lg sm:h-11" />
         <Sk className="h-5 w-64 rounded-md" />
-        <Sk className="h-11 w-60 rounded-full sm:ml-auto" />
       </div>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-5">
         {[0, 1].map((i) => (

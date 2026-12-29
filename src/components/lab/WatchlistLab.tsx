@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { scoreTextClass } from "@/app/(app)/watchlist/tiers";
 import { useShortlist } from "@/hooks/useShortlist";
 import { Change, SectionTitle } from "@/components/ui/kit";
 import { loadHistoricalPayloadForSymbol } from "@/lib/historical-price-client";
-import { recommendedWatchlistSize, symbolsForSimulation } from "@/lib/ios-recommendation";
-import { formatCurrency, formatSignedCurrency, formatWholeCurrency } from "@/lib/numberFormat";
+import { formatCurrency, formatSignedCurrency } from "@/lib/numberFormat";
 import { formatScore } from "@/lib/marketFormat";
 import type { PricePoint } from "@/lib/stock-chart";
 import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
@@ -16,18 +15,16 @@ import {
   FactSection,
   LAB_GRID,
   LAB_RAIL,
-  PeriodPicker,
   ReplayHero,
   ResultReveal,
   RuleNotes,
   RunError,
   RunProgress,
-  SetupForm,
   ShowAll,
   TickerKey,
   yearsLabel,
 } from "./LabParts";
-import { buildReplay, formatPct, usedCapital } from "./replay";
+import { buildReplay, dollarReplay, formatPct } from "./replay";
 
 type Contribution = {
   symbol: string;
@@ -70,93 +67,59 @@ type Finished = {
   years: string;
   capital: number;
   histories: Record<string, PricePoint[]>;
+  spy: PricePoint[];
   stocks: StockHolding[];
 };
 
 const STOCKS_SHOWN = 8;
 
-export function WatchlistLab({ premium }: { premium: boolean }) {
-  const [years, setYears] = useState("1");
+/** Replays the given shortlisted stocks together on one pot of cash. */
+export function useShortlistReplay() {
   const [finished, setFinished] = useState<Finished | null>(null);
   const [loading, setLoading] = useState(false);
   const [pricesLoaded, setPricesLoaded] = useState(0);
-  const stocks = usePortfolioStore((s) => s.stocks);
-  const portfolioSize = usePortfolioStore((s) => s.portfolioSize);
-  const riskAppetite = usePortfolioStore((s) => s.riskAppetite);
-  const enableRiskFilter = usePortfolioStore((s) => s.enableRiskFilter);
-  const limitWatchlistSize = usePortfolioStore((s) => s.limitWatchlistSize);
-  const diversifyShortlistBySector = usePortfolioStore((s) => s.diversifyShortlistBySector);
-  const etfProfitTarget = usePortfolioStore((s) => s.etfProfitTarget);
-  const stockProfitTarget = usePortfolioStore((s) => s.stockProfitTarget);
-  const useRSIGatingForRecommendations = usePortfolioStore((s) => s.useRSIGatingForRecommendations);
-  const rsiPeriodForRecommendations = usePortfolioStore((s) => s.rsiPeriodForRecommendations);
-  const rsiOversoldThresholdForRecommendations = usePortfolioStore((s) => s.rsiOversoldThresholdForRecommendations);
-  const rsiOverboughtThresholdForRecommendations = usePortfolioStore((s) => s.rsiOverboughtThresholdForRecommendations);
-  const rsiHysteresisPointsForRecommendations = usePortfolioStore((s) => s.rsiHysteresisPointsForRecommendations);
-  const rsiMinRisingDaysForRecommendations = usePortfolioStore((s) => s.rsiMinRisingDaysForRecommendations);
-  const trackedCount = stocks.filter((stock) => stock.symbol !== "$CASH").length;
-  const simulationSymbols = useMemo(
-    () =>
-      symbolsForSimulation(stocks, {
-        limitWatchlistSize,
-        enableRiskFilter,
-        riskAppetite,
-        portfolioSize,
-        diversifyShortlistBySector,
-      }),
-    [diversifyShortlistBySector, enableRiskFilter, limitWatchlistSize, portfolioSize, riskAppetite, stocks],
-  );
-  const simulationStocks = useMemo(() => stocks.filter((stock) => simulationSymbols.has(stock.symbol)), [simulationSymbols, stocks]);
-  const idealWatchlistSize = recommendedWatchlistSize(portfolioSize);
-  const etfCount = simulationStocks.filter((stock) => stock.isETF === true).length;
-  const rankedCount = simulationStocks.length - etfCount;
+  const [total, setTotal] = useState(0);
 
-  async function run() {
-    if (!premium) return;
+  async function run(stocks: StockHolding[], capital: number, years: string, useRSIGating: boolean) {
     setLoading(true);
     setPricesLoaded(0);
+    setTotal(stocks.length);
     setFinished(null);
     const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-    const scoped = simulationStocks;
+    const state = usePortfolioStore.getState();
     const histories: Record<string, PricePoint[]> = {};
-    const finish = (data: WatchlistSimulationResponse) =>
-      setFinished({ data, years, capital: usedCapital(portfolioSize), histories, stocks: scoped });
+    let spy: PricePoint[] = [];
+    const finish = (data: WatchlistSimulationResponse) => setFinished({ data, years, capital, histories, spy, stocks });
     try {
       const requestedYears = parseInt(years, 10) || 1;
-      if (scoped.length === 0) {
-        finish({ ok: false, error: "No stocks remain after risk, rank, and ETF shortlist filters" });
-        return;
-      }
-      const maxSMA = Math.max(...scoped.map((stock) => Math.max(2, Math.trunc(stock.shortSMA || 50))), 50);
+      const maxSMA = Math.max(...stocks.map((stock) => Math.max(2, Math.trunc(stock.shortSMA || 50))), 50);
       const days = requestedYears * 252 + maxSMA + 80;
-      await Promise.all(
-        scoped.map(async ({ symbol }) => {
+      const [spyPoints] = await Promise.all([
+        loadHistoricalPayloadForSymbol("SPY", days + 60).catch(() => []),
+        ...stocks.map(async ({ symbol }) => {
           const points = await loadHistoricalPayloadForSymbol(symbol, days);
           if (points.length > 0) histories[symbol] = points;
           setPricesLoaded((n) => n + 1);
         }),
-      );
+      ]);
+      spy = spyPoints;
       const res = await fetch(`${basePath}/api/python/watchlist-simulation`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           years: requestedYears,
           histories,
-          portfolioSize,
-          riskAppetite,
-          enableRiskFilter,
-          limitWatchlistSize,
-          shortlistSymbols: [...simulationSymbols],
-          trackedCount,
-          etfProfitTargetPercent: etfProfitTarget,
-          stockProfitTargetPercent: stockProfitTarget,
-          useRSIGating: useRSIGatingForRecommendations,
-          rsiPeriod: rsiPeriodForRecommendations,
-          rsiOversoldThreshold: rsiOversoldThresholdForRecommendations,
-          rsiOverboughtThreshold: rsiOverboughtThresholdForRecommendations,
-          rsiHysteresisPoints: rsiHysteresisPointsForRecommendations,
-          rsiMinRisingDays: rsiMinRisingDaysForRecommendations,
-          stocks: scoped,
+          portfolioSize: capital,
+          shortlistOnly: true,
+          riskAppetite: state.riskAppetite,
+          enableRiskFilter: state.enableRiskFilter,
+          limitWatchlistSize: state.limitWatchlistSize,
+          trackedCount: state.stocks.filter((stock) => stock.symbol !== "$CASH").length,
+          etfProfitTargetPercent: state.etfProfitTarget,
+          stockProfitTargetPercent: state.stockProfitTarget,
+          useRSIGating,
+          useTraderMode: state.traderModeEnabled,
+          stocks: stocks.map((stock) => ({ ...stock, recommendation: undefined })),
         }),
       });
       finish(await res.json());
@@ -167,67 +130,28 @@ export function WatchlistLab({ premium }: { premium: boolean }) {
     }
   }
 
-  const total = simulationStocks.length;
-  const ready = pricesLoaded >= total;
-
-  return (
-    <>
-      <SetupForm onRun={run} running={loading} disabled={!premium || total === 0} action="Run replay">
-        <dl className="grid flex-1 basis-96 grid-cols-3 gap-y-3 max-sm:basis-full sm:flex sm:flex-wrap sm:gap-x-10">
-          <Setting label="Stocks">
-            {total} of {trackedCount}
-          </Setting>
-          <Setting label="Start with">{formatWholeCurrency(portfolioSize)}</Setting>
-          <Setting label="Risk filter">{enableRiskFilter ? riskAppetite : `Off, ${riskAppetite} risk`}</Setting>
-          <Setting label="Size limit">{limitWatchlistSize ? `${idealWatchlistSize} stocks` : "Off"}</Setting>
-          <Setting label="RSI gate">{useRSIGatingForRecommendations ? "On" : "Off"}</Setting>
-        </dl>
-        <PeriodPicker value={years} onChange={setYears} />
-      </SetupForm>
-      <p className="mt-4 text-sm text-subtle">
-        {limitWatchlistSize
-          ? `${rankedCount} top-ranked for a ${idealWatchlistSize}-name shortlist${enableRiskFilter ? ` at ${riskAppetite} risk` : ""}, plus ${etfCount} ETFs.`
-          : enableRiskFilter
-            ? `Every stock within ${riskAppetite} risk, plus ETFs.`
-            : "Every tracked stock, because the size limit and risk filter are off."}{" "}
-        Change this in{" "}
-        <Link href="/settings" className="text-primary underline-offset-2 hover:underline">
-          Settings
-        </Link>
-        .
-      </p>
-
-      <div className="mt-8 min-h-[34rem] border-t border-border pt-8">
-        {loading ? (
-          <RunProgress
-            step={ready ? `Replaying ${yearsLabel(years)} across ${total} stocks` : `Loading prices, ${pricesLoaded} of ${total} stocks`}
-            // The replay itself is the last step.
-            done={pricesLoaded / (total + 1)}
-          />
-        ) : finished ? (
-          finished.data.ok && finished.data.result && finished.data.universe ? (
-            <WatchlistResult finished={finished} result={finished.data.result} universe={finished.data.universe} />
-          ) : (
-            <RunError>{finished.data.error ?? "Watchlist simulation failed"}</RunError>
-          )
-        ) : total > 0 ? (
-          <Roster stocks={simulationStocks} />
-        ) : (
-          <p className="text-[15px] text-subtle">No stocks remain after risk, rank, and ETF shortlist filters.</p>
-        )}
-      </div>
-    </>
-  );
+  return { run, loading, finished, pricesLoaded, total };
 }
 
-/** A saved setting, lined up with the inputs beside it. */
-function Setting({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-sm text-subtle sm:mb-1.5">{label}</dt>
-      <dd className="flex items-center text-[15px] sm:min-h-11">{children}</dd>
-    </div>
-  );
+export function ShortlistReplayView({ replay, stocks, years }: { replay: ReturnType<typeof useShortlistReplay>; stocks: StockHolding[]; years: string }) {
+  const { finished, loading, pricesLoaded, total } = replay;
+  if (loading) {
+    return (
+      <RunProgress
+        step={pricesLoaded >= total ? `Replaying ${yearsLabel(years)} across ${total} stocks` : `Loading prices, ${pricesLoaded} of ${total} stocks`}
+        // The replay itself is the last step.
+        done={pricesLoaded / (total + 1)}
+      />
+    );
+  }
+  if (finished) {
+    return finished.data.ok && finished.data.result && finished.data.universe ? (
+      <WatchlistResult finished={finished} result={finished.data.result} universe={finished.data.universe} />
+    ) : (
+      <RunError>{finished.data.error ?? "Shortlist simulation failed"}</RunError>
+    );
+  }
+  return stocks.length > 0 ? <Roster stocks={stocks} /> : <p className="text-[15px] text-subtle">Your shortlist is empty.</p>;
 }
 
 /** Before a run: who takes part. */
@@ -269,21 +193,23 @@ function WatchlistResult({
 }) {
   const [showAll, setShowAll] = useState(false);
   const { tickerClass } = useShortlist();
-  const { capital, histories, stocks } = finished;
+  const { capital, histories, spy, stocks } = finished;
   const years = finished.data.years ?? (Number.parseInt(finished.years, 10) || 1);
 
   const lines = useMemo(() => {
     const runs = result.stockContributions.map((c) => {
       const history = histories[c.symbol] ?? [];
-      const sma = Math.max(2, Math.trunc(stocks.find((s) => s.symbol === c.symbol)?.shortSMA || 50));
+      const sma = Math.min(500, Math.max(2, Math.trunc(stocks.find((s) => s.symbol === c.symbol)?.shortSMA || 50)));
       return {
         history,
         startIndex: Math.max(sma, history.length - years * 252),
         fills: (c.tradeLog ?? []).map((t) => ({ date: t.date, price: t.price, sharesAfter: t.totalQty ?? 0 })),
       };
     });
-    return buildReplay(capital, runs, result.finalPortfolioValue);
-  }, [capital, histories, result, stocks, years]);
+    const replay = buildReplay(capital, runs, result.finalPortfolioValue);
+    return replay ? dollarReplay(replay, capital, spy) : null;
+  }, [capital, histories, result, spy, stocks, years]);
+  const spyEnd = lines?.hold.length ? lines.hold[lines.hold.length - 1] : null;
 
   const rows = showAll ? result.stockContributions : result.stockContributions.slice(0, STOCKS_SHOWN);
   const largest = Math.max(...result.stockContributions.map((c) => Math.abs(c.profit)), 1);
@@ -301,9 +227,10 @@ function WatchlistResult({
           from={capital}
           to={result.finalPortfolioValue}
           returnPct={result.totalReturn}
-          what={`across ${universe.totalSimulated} stocks`}
-          holdNote="Buy and hold"
+          what={`across ${universe.totalSimulated} shortlisted stocks`}
+          holdNote="SPY"
           lines={lines}
+          dollars
         />
         <div className={LAB_RAIL}>
           <FactSection title="Results">
@@ -318,6 +245,7 @@ function WatchlistResult({
               <Change value={result.unrealizedGainPct}>{formatPct(result.unrealizedGainPct)}</Change>
             </Fact>
             <Fact label="Final value">{formatCurrency(result.finalPortfolioValue)}</Fact>
+            <Fact label="Same money in SPY">{spyEnd != null ? formatCurrency(spyEnd) : "Unavailable"}</Fact>
             <Fact label="Trades">{result.totalTrades}</Fact>
             <Fact label="Average win rate">{formatPct(result.avgWinRate, false)}</Fact>
           </FactSection>

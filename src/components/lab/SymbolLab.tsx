@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useShortlist } from "@/hooks/useShortlist";
 import { ManualProfitTargetMark } from "@/components/stock/ManualProfitTargetMark";
 import { Change, EmptyState, SectionTitle, Switch } from "@/components/ui/kit";
@@ -18,7 +18,7 @@ import { recommendationTextClass } from "@/lib/recommendation";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
 import type { PricePoint } from "@/lib/stock-chart";
 import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
-import { usePortfolioStore } from "@/store/portfolioStore";
+import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
 import {
   Fact,
   FactSection,
@@ -35,6 +35,7 @@ import {
   yearsLabel,
   type DayNote,
 } from "./LabParts";
+import { ShortlistReplayView, useShortlistReplay } from "./WatchlistLab";
 import {
   MAX_CAPITAL,
   buildReplay,
@@ -87,6 +88,9 @@ const FALLBACK_PORTFOLIO = 10_000;
 /** Kept apart from the recommendations' RSI setting, which this never changes. */
 const LAB_RSI_KEY = "stockology-lab-rsi-gate";
 
+export const SHORTLIST_CHOICE = "__shortlist";
+const OTHER_CHOICE = "__other";
+
 type LimitProfile = { symbol: string; marketCap?: number; beta?: number; isETF: boolean };
 const SELL_TARGET_LABEL = { "Analyst Target": "Analyst target", "Manual Target": "Manual target", "Profit Target": "Profit target" };
 
@@ -98,9 +102,17 @@ function readableTrade(action: string): { label: string; detail: string; sell: b
   return { label: "Sell", detail: "", sell: true };
 }
 
-export function SymbolLab({ premium }: { premium: boolean }) {
-  const listId = useId();
-  const [symbol, setSymbol] = useState("TSLA");
+export function SymbolLab({
+  premium,
+  choice,
+  onChoose,
+}: {
+  premium: boolean;
+  choice: string | null;
+  onChoose: (choice: string) => void;
+}) {
+  const [otherSymbol, setOtherSymbol] = useState("TSLA");
+  const shortlistReplay = useShortlistReplay();
   const [edited, setEdited] = useState<{ symbol: string; value: string } | null>(null);
   const [profile, setProfile] = useState<LimitProfile | null>(null);
   const [years, setYears] = useState("1");
@@ -139,9 +151,14 @@ export function SymbolLab({ premium }: { premium: boolean }) {
   const stockProfitTarget = usePortfolioStore((s) => s.stockProfitTarget);
   const traderModeEnabled = usePortfolioStore((s) => s.traderModeEnabled);
   const { tickerClass, isShortlisted } = useShortlist();
-  const typed = symbol.trim().toUpperCase();
-  const trackedStock = useMemo(() => stocks.find((stock) => stock.symbol === typed), [stocks, typed]);
   const choices = useMemo(() => stocks.filter((stock) => stock.symbol !== "$CASH"), [stocks]);
+  const shortlist = useMemo(() => choices.filter((stock) => isShortlisted(stock)), [choices, isShortlisted]);
+  const fallbackChoice = choices.find((stock) => stock.symbol === "TSLA")?.symbol ?? choices[0]?.symbol ?? OTHER_CHOICE;
+  const selected =
+    choice === SHORTLIST_CHOICE || choice === OTHER_CHOICE || choices.some((stock) => stock.symbol === choice) ? (choice as string) : fallbackChoice;
+  const wholeList = selected === SHORTLIST_CHOICE;
+  const typed = wholeList ? "" : selected === OTHER_CHOICE ? otherSymbol.trim().toUpperCase() : selected;
+  const trackedStock = useMemo(() => stocks.find((stock) => stock.symbol === typed), [stocks, typed]);
   const days = (parseInt(years, 10) || 1) * 252 + (trackedStock?.shortSMA ?? 50) + 80;
 
   // An untracked symbol still needs its size and risk to get a recommended limit.
@@ -171,8 +188,7 @@ export function SymbolLab({ premium }: { premium: boolean }) {
   const limitProfile = trackedStock ?? (profile?.symbol === typed ? profile : null);
 
   // The same inputs the portfolio uses to size a holding.
-  const recommended = useMemo(() => {
-    const base = portfolioSize > 0 ? portfolioSize : FALLBACK_PORTFOLIO;
+  const limitsFor = useMemo(() => {
     const guidance = {
       riskAppetite,
       guideEtfShareByRisk,
@@ -184,21 +200,22 @@ export function SymbolLab({ premium }: { premium: boolean }) {
       etfShareMaxPctHigh,
     };
     const active = choices.filter((stock) => stock.excludeFromShortlist !== true);
-    const joins = trackedStock ? 0 : 1;
-    const etfCount = active.filter((stock) => stock.isETF === true).length + joins;
     const range = etfShareRangeForRisk(riskAppetite, guidance);
-    const isETF = limitProfile?.isETF === true;
-    return calculateTradingLimits(
-      base,
-      isETF,
-      null,
-      limitWatchlistSize || active.length === 0 ? recommendedWatchlistSize(base) : active.length + joins,
-      limitProfile?.marketCap,
-      limitProfile?.beta,
-      isETF ? etfConcentrationFactorFromGuidance(etfCount, base, guidance) : 1,
-      isETF && guideEtfShareByRisk !== false ? Math.round((range.min + range.max) / 2) / 100 : 0,
-      isETF ? etfCount : 0,
-    );
+    return (stock: Pick<StockHolding, "isETF" | "marketCap" | "beta"> | null, base: number, joins: number) => {
+      const etfCount = active.filter((item) => item.isETF === true).length + joins;
+      const isETF = stock?.isETF === true;
+      return calculateTradingLimits(
+        base,
+        isETF,
+        null,
+        limitWatchlistSize || active.length === 0 ? recommendedWatchlistSize(base) : active.length + joins,
+        stock?.marketCap,
+        stock?.beta,
+        isETF ? etfConcentrationFactorFromGuidance(etfCount, base, guidance) : 1,
+        isETF && guideEtfShareByRisk !== false ? Math.round((range.min + range.max) / 2) / 100 : 0,
+        isETF ? etfCount : 0,
+      );
+    };
   }, [
     choices,
     etfShareMaxPctHigh,
@@ -208,13 +225,14 @@ export function SymbolLab({ premium }: { premium: boolean }) {
     etfShareMinPctLow,
     etfShareMinPctMedium,
     guideEtfShareByRisk,
-    limitProfile,
     limitWatchlistSize,
-    portfolioSize,
     riskAppetite,
-    trackedStock,
   ]);
-  const capital = edited?.symbol === typed ? edited.value : String(Math.round(usedMaxInvestment(recommended.stockLimit)));
+  const portfolioBase = portfolioSize > 0 ? portfolioSize : FALLBACK_PORTFOLIO;
+  const recommended = limitsFor(limitProfile, portfolioBase, trackedStock ? 0 : 1);
+  const capitalKey = wholeList ? SHORTLIST_CHOICE : typed;
+  const capital =
+    edited?.symbol === capitalKey ? edited.value : String(Math.round(usedMaxInvestment(wholeList ? portfolioBase : recommended.stockLimit)));
   const typedCapital = parseFloat(capital) || 0;
   const capitalUsed = usedMaxInvestment(typedCapital);
   const transactionLimit = recommended.stockLimit > 0 ? capitalUsed * (recommended.transactionLimit / recommended.stockLimit) : 0;
@@ -238,6 +256,11 @@ export function SymbolLab({ premium }: { premium: boolean }) {
 
   async function run() {
     if (!premium) return;
+    if (wholeList) {
+      const sized = shortlist.map((stock) => ({ ...stock, ...limitsFor(stock, capitalUsed, 0) }));
+      await shortlistReplay.run(sized, capitalUsed, years, labRsi);
+      return;
+    }
     setLoading(true);
     setPricesLoaded(false);
     setFinished(null);
@@ -296,33 +319,44 @@ export function SymbolLab({ premium }: { premium: boolean }) {
 
   return (
     <>
-      <SetupForm onRun={run} running={loading} disabled={!premium} action="Run replay">
-        <label className="min-w-0 flex-1 basis-32 sm:max-w-44">
+      <SetupForm
+        onRun={run}
+        running={wholeList ? shortlistReplay.loading : loading}
+        disabled={!premium || (wholeList ? shortlist.length === 0 : !typed)}
+        action="Run replay"
+      >
+        <label className="min-w-0 flex-1 basis-44 sm:max-w-60">
           <span className="mb-1.5 block text-sm text-subtle">Stock</span>
-          <input
-            list={listId}
-            value={symbol}
-            onChange={(e) => setSymbol(e.target.value)}
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            className="field-input w-full uppercase"
-          />
-          <datalist id={listId}>
+          <select value={selected} onChange={(e) => onChoose(e.target.value)} className="field-input w-full">
+            <option value={SHORTLIST_CHOICE}>Entire shortlist ({shortlist.length})</option>
             {choices.map((stock) => (
               <option key={stock.symbol} value={stock.symbol}>
-                {stock.name}
+                {stock.name ? `${stock.symbol} · ${stock.name}` : stock.symbol}
               </option>
             ))}
-          </datalist>
+            <option value={OTHER_CHOICE}>Other ticker…</option>
+          </select>
         </label>
+        {selected === OTHER_CHOICE ? (
+          <label className="min-w-0 flex-1 basis-28 sm:max-w-36">
+            <span className="mb-1.5 block text-sm text-subtle">Ticker</span>
+            <input
+              value={otherSymbol}
+              onChange={(e) => setOtherSymbol(e.target.value)}
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              className="field-input w-full uppercase"
+            />
+          </label>
+        ) : null}
         <label className="min-w-0 flex-1 basis-32 sm:max-w-44">
-          <span className="mb-1.5 block text-sm text-subtle">Max investment</span>
+          <span className="mb-1.5 block text-sm text-subtle">{wholeList ? "Portfolio size" : "Max investment"}</span>
           <span className="relative block">
             <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-subtle">
               $
             </span>
-            <input inputMode="decimal" value={capital} onChange={(e) => setEdited({ symbol: typed, value: e.target.value })} className="field-input w-full !pl-7" />
+            <input inputMode="decimal" value={capital} onChange={(e) => setEdited({ symbol: capitalKey, value: e.target.value })} className="field-input w-full !pl-7" />
           </span>
         </label>
         <PeriodPicker value={years} onChange={setYears} />
@@ -331,7 +365,9 @@ export function SymbolLab({ premium }: { premium: boolean }) {
         </div>
       </SetupForm>
       <p className="mt-4 text-sm text-subtle">
-        {trackedStock ? (
+        {wholeList ? (
+          `Replays all ${shortlist.length} stocks on your shortlist, including pinned stocks and ETFs, sharing this portfolio. Each uses its optimized parameters and the limits the app recommends for it. The RSI gate here applies only to this replay.`
+        ) : trackedStock ? (
           <>
             Based on app strategy, the optimized parameters for <span className={tickerClass(trackedStock)}>{trackedStock.symbol}</span>: {trackedStock.shortSMA}-day average,
             rebuy {formatRebuyDrop(trackedStock, trackedStock.dynamicFactor)} lower.{" "}
@@ -348,7 +384,9 @@ export function SymbolLab({ premium }: { premium: boolean }) {
       </p>
 
       <div className="mt-8 min-h-[34rem] border-t border-border pt-8">
-        {loading ? (
+        {wholeList ? (
+          <ShortlistReplayView replay={shortlistReplay} stocks={shortlist} years={years} />
+        ) : loading ? (
           <RunProgress
             step={pricesLoaded ? `Replaying ${yearsLabel(years)} of ${typed}` : `Loading ${yearsLabel(years)} of ${typed} prices`}
             done={pricesLoaded ? 0.5 : 0}
