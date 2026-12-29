@@ -237,7 +237,7 @@ export async function POST(request: NextRequest) {
     const price = current.close;
     // Ending on this day's close keeps the RSI reading the same whatever time the replay runs.
     const recentCloses = closes.slice(Math.max(0, index + 1 - lookback), index + 1);
-    const averageCost = positionAvg ?? 0;
+    const averageCost: number = positionAvg ?? 0;
     const stock: IosStockInput = {
       symbol,
       quantity: shares,
@@ -282,7 +282,7 @@ export async function POST(request: NextRequest) {
       selectedTargetForUpside != null && selectedTargetForUpside > 0 && price > 0
         ? ((selectedTargetForUpside - price) / price) * 100 >= 25
         : true;
-    const costBasis = shares * averageCost;
+    const costBasis: number = shares * averageCost;
 
     if ((rec.action === "BUY" || rec.action === "ADD") && hasEnoughUpside) {
       const priorPurchases = transactionLimit > 0 && shares > 0 ? Math.round(costBasis / transactionLimit) : 0;
