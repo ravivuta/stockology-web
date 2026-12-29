@@ -62,7 +62,8 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
   const hide = mode === "portfolio" && !shown;
   const format = percent ? pct : hide ? () => "••••" : formatCurrency;
   const formatTick = percent ? axisPct : hide ? () => "" : (n: number) => compact.format(n);
-  const long = range === "1y" || range === "max";
+  const span = rows.length > 1 ? Number(rows[rows.length - 1]!.dateMs) - Number(rows[0]!.dateMs) : 0;
+  const long = mode === "portfolio" ? span > 120 * 86_400_000 : range === "1y" || range === "max";
   const formatDate = (d: string, use: "tip" | "axis") =>
     new Date(Number(d)).toLocaleDateString(
       "en-US",
@@ -186,7 +187,7 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
           ) : (
             <p>
               Current value covers your stocks and ETFs. What you paid, cash, and bonds and CDs are drawn separately. The value line turns red while it is below what you
-              paid.
+              paid. This view starts on the first day your portfolio saved all of these figures.
             </p>
           )}
         </div>

@@ -539,45 +539,44 @@ export function usePerformance() {
   }, [flowAdjustedPortfolioPts, spySeries, range, spyLoadedOk, spyLiveQuote]);
 
   const valueModeData = useMemo(() => {
-    const rowsForRange = (targetRange: ChartRangePreset, allowFallback: boolean): ComparisonChartRow[] => {
-      const fullSortedPts = [...fullPortfolioPts].sort((a, b) => a.t - b.t);
-      if (fullSortedPts.length === 0) return [];
-      const ptT = fullSortedPts.map((p) => ({ ...p, t: p.t }));
-      const strictFiltered = targetRange === "max"
-        ? ptT
-        : ptT.filter((p) => p.t >= Date.now() - CHART_RANGE_MS[targetRange]);
-      const sourcePts = allowFallback
-        ? (strictFiltered.length >= 1 ? strictFiltered : fullSortedPts)
-        : strictFiltered;
-      const pts = interpolateOneDayValueSpikes(sourcePts);
-      if (pts.length === 0) return [];
+    const etFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
+    const todayDay = etFormat.format(new Date());
+    const present = (value: number | null | undefined): value is number => value != null && Number.isFinite(value);
+    const isSaved = (p: NetWorthPoint) =>
+      !p.estimated && present(p.value) && p.value > 0 && present(p.costBasis) && present(p.unrealizedGain) && present(p.cashBalance);
+    const hasSaved = filterNetWorthPointsAfterBaseline(cloudPts ?? EMPTY_NET_WORTH, readChartHistoryBaselineResetAt(chartDataUserId)).some(isSaved);
+    // Only saved snapshots carry cost, current value and cash together. Estimated
+    // history is left out; a saved zero still counts. The live point for today has
+    // no stored figures, so it takes the current holdings.
+    const fullSortedPts =
+      meta?.source === "cloud" && hasSaved
+        ? interpolateOneDayValueSpikes(
+            fullPortfolioPts.filter(
+              (p) =>
+                isSaved(p) ||
+                (pricesReady && !p.estimated && present(p.value) && p.value > 0 && etFormat.format(p.t) === todayDay)
+            )
+          )
+        : EMPTY_NET_WORTH;
+    if (fullSortedPts.length === 0) {
+      return {
+        rows: [] as ComparisonChartRow[],
+        portfolioDurationOptions: ["max"] as ChartRangePreset[],
+        shownRange: "max" as ChartRangePreset,
+      };
+    }
 
-      const etDay = (ms: number) =>
-        new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ms));
-      const todayDay = etDay(Date.now());
+    const rowsForRange = (targetRange: ChartRangePreset): ComparisonChartRow[] => {
+      const pts =
+        targetRange === "max" ? fullSortedPts : fullSortedPts.filter((p) => p.t >= Date.now() - CHART_RANGE_MS[targetRange]);
       const baseRows = pts.map((p) => {
-        const day = etDay(p.t);
-        const isToday = day === todayDay;
-        const equityCostBasis = isToday
-          ? liveEquityCostBasis
-          : Number.isFinite(p.costBasis ?? NaN)
-            ? Math.max(0, p.costBasis as number)
-            : null;
-        const cashValue = isToday
-          ? cash
-          : Number.isFinite(p.cashBalance ?? NaN)
-            ? Math.max(0, p.cashBalance as number)
-            : null;
+        const isToday = !isSaved(p);
+        const equityCostBasis = Math.max(0, isToday ? liveEquityCostBasis : p.costBasis!);
+        const cashValue = Math.max(0, isToday ? cash : p.cashBalance!);
         const fixedAssetsValue = isToday
           ? Math.max(0, fixedIncome)
-          : Number.isFinite(p.unrealizedGain ?? NaN) && Number.isFinite(p.costBasis ?? NaN) && Number.isFinite(p.cashBalance ?? NaN)
-            ? Math.max(0, p.value - (Number(p.costBasis) + Number(p.unrealizedGain) + Number(p.cashBalance)))
-            : null;
-        const equityCurrentValue = isToday
-          ? liveEquityCurrentValue
-          : Number.isFinite(equityCostBasis ?? NaN) && Number.isFinite(p.unrealizedGain ?? NaN)
-            ? Math.max(0, Number(equityCostBasis) + Number(p.unrealizedGain))
-            : Math.max(0, p.value - Math.max(0, cashValue ?? 0) - Math.max(0, fixedAssetsValue ?? 0));
+          : Math.max(0, p.value - (p.costBasis! + p.unrealizedGain! + p.cashBalance!));
+        const equityCurrentValue = isToday ? liveEquityCurrentValue : Math.max(0, p.costBasis! + p.unrealizedGain!);
         return {
           equityCostBasis,
           cashValue,
@@ -621,49 +620,29 @@ export function usePerformance() {
       return out;
     };
 
-    const ptT = [...fullPortfolioPts].map((p) => ({ ...p, t: p.t }));
-    const { filtered, usedFullHistoryFallback: fb } = filterDataByRange(ptT, range);
-    if ((filtered.length >= 1 ? filtered : fullPortfolioPts).length === 0) {
-      return { rows: [] as ComparisonChartRow[], usedFullHistoryFallback: fb };
-    }
-    const rows = addTransitionBridges(rowsForRange(range, true));
+    const coveredOptions = PORTFOLIO_DURATION_ORDER.filter((key) => {
+      if (key === "max") return true;
+      const cutoff = Date.now() - CHART_RANGE_MS[key];
+      // A range is offered only once saved history reaches back to its start.
+      if (fullSortedPts[0]!.t > cutoff + 4 * 86_400_000) return false;
+      return fullSortedPts.filter((p) => p.t >= cutoff).length >= 2;
+    });
+    const shownRange = coveredOptions.includes(range) ? range : "max";
 
-    const hasRequiredCoverage = (targetRange: ChartRangePreset) => {
-      const rows = rowsForRange(targetRange, false);
-      if (rows.length === 0) return false;
-      const currentRows = rows.filter(
-        (r) => Number.isFinite(r.value) && ((r.value ?? 0) > 0.005 || Number.isFinite(r.equityCostBasis ?? NaN))
-      );
-      // A present zero is a real value; only a missing value lacks coverage.
-      const costRows = rows.filter((r) => Number.isFinite(r.equityCostBasis ?? NaN));
-      const cashRows = rows.filter((r) => Number.isFinite(r.cashValue ?? NaN));
-      if (targetRange === "max") return currentRows.length >= 1 && costRows.length >= 1 && cashRows.length >= 1;
-      if (currentRows.length < 2 || costRows.length < 2 || cashRows.length < 2) return false;
-      const endMs = rows[rows.length - 1]!.dateMs;
-      const cutoffMs = endMs - CHART_RANGE_MS[targetRange];
-      const toleranceMs = 4 * 86_400_000;
-      const firstCurrent = currentRows[0]!.dateMs;
-      const firstCost = costRows[0]!.dateMs;
-      const firstCash = cashRows[0]!.dateMs;
-      return firstCurrent <= cutoffMs + toleranceMs && firstCost <= cutoffMs + toleranceMs && firstCash <= cutoffMs + toleranceMs;
-    };
-
-    const portfolioDurationOptions = PORTFOLIO_DURATION_ORDER.filter((key) => hasRequiredCoverage(key));
-    const safeOptions = portfolioDurationOptions.length > 0 ? portfolioDurationOptions : ["max"];
     return {
-      rows,
-      usedFullHistoryFallback: fb,
-      portfolioDurationOptions: safeOptions as ChartRangePreset[],
+      rows: addTransitionBridges(rowsForRange(shownRange)),
+      portfolioDurationOptions: coveredOptions,
+      shownRange,
     };
-  }, [fullPortfolioPts, range, liveEquityCostBasis, liveEquityCurrentValue, cash, fixedIncome]);
+  }, [fullPortfolioPts, cloudPts, chartDataUserId, meta?.source, pricesReady, range, liveEquityCostBasis, liveEquityCurrentValue, cash, fixedIncome]);
 
-  const portfolioDurationOptions = valueModeData.portfolioDurationOptions ?? PORTFOLIO_DURATION_ORDER;
+  const portfolioDurationOptions = valueModeData.portfolioDurationOptions;
 
   useEffect(() => {
-    if (!showSpyOnlyChart && !vsSpy && !portfolioDurationOptions.includes(range)) {
-      setRange(portfolioDurationOptions[0] ?? "max");
+    if (historyReady && !showSpyOnlyChart && !vsSpy && !portfolioDurationOptions.includes(range)) {
+      setRange("max");
     }
-  }, [showSpyOnlyChart, vsSpy, portfolioDurationOptions, range]);
+  }, [historyReady, showSpyOnlyChart, vsSpy, portfolioDurationOptions, range]);
 
   const loading =
     !historyReady ||
@@ -681,12 +660,12 @@ export function usePerformance() {
     chooseMode,
     canChooseMode: hasEnoughHistory,
     forcedSpyOnly,
-    range: showSpyOnlyChart ? spyDuration : range,
+    range: showSpyOnlyChart ? spyDuration : vsSpy ? range : valueModeData.shownRange,
     setRange,
     portfolioDurationOptions,
     loading,
     rows: showSpyOnlyChart ? spyOnlyData.rows : vsSpy ? comparisonRows : valueModeData.rows,
     showSpyLine,
-    usedFullHistoryFallback: (showSpyOnlyChart ? spyOnlyData : vsSpy ? { usedFullHistoryFallback } : valueModeData).usedFullHistoryFallback,
+    usedFullHistoryFallback: showSpyOnlyChart ? spyOnlyData.usedFullHistoryFallback : vsSpy ? usedFullHistoryFallback : false,
   };
 }
