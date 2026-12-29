@@ -3005,6 +3005,25 @@ export function scaledEntryShares(
   return Math.round(budget / Math.max(price, 0.0001));
 }
 
+/** Share of the add basis at which the next add triggers. It falls as purchases add up, faster for higher beta. */
+export function rebuyPriceFactor(
+  stock: Pick<IosStockInput, "beta" | "isETF">,
+  dynamicFactor: number,
+  numberPurchases: number
+): number {
+  const betaMultiplier = Math.max(0.5, stock.beta ?? (stock.isETF ? 1.25 : 1.75));
+  const purchasePenalty = numberPurchases === 0 ? 0 : (2 * betaMultiplier * numberPurchases) / 100;
+  const rawBuyFactor = 1 - dynamicFactor / 100 - purchasePenalty;
+  return Math.max(0.1, rawBuyFactor);
+}
+
+/** The drop needed for the first add, with a "+" while later adds need a deeper one. */
+export function formatRebuyDrop(stock: Pick<IosStockInput, "beta" | "isETF">, dynamicFactor: number): string {
+  const first = rebuyPriceFactor(stock, dynamicFactor, 1);
+  const grows = rebuyPriceFactor(stock, dynamicFactor, 2) < first;
+  return `${Math.round((1 - first) * 100)}%${grows ? "+" : ""}`;
+}
+
 export function computeIosRecommendation(stock: IosStockInput, options: IosRecOptions = {}): IosRecOut {
   const {
     closes = [],
@@ -3079,10 +3098,7 @@ export function computeIosRecommendation(stock: IosStockInput, options: IosRecOp
   if (transactionLimit > 0 && numStock > 0) {
     numberPurchases = Math.round((numStock * avgPrice) / transactionLimit);
   }
-  const betaMultiplier = Math.max(0.5, stock.beta ?? (stock.isETF ? 1.25 : 1.75));
-  const purchasePenalty = numberPurchases === 0 ? 0 : (2 * betaMultiplier * numberPurchases) / 100;
-  const rawBuyFactor = 1 - dynamicFactor / 100 - purchasePenalty;
-  const buyFactorSMA = Math.max(0.1, rawBuyFactor);
+  const buyFactorSMA = rebuyPriceFactor(stock, dynamicFactor, numberPurchases);
 
   const scoreForAddBasis = stock.score ?? 100;
   const addBasis = scoreForAddBasis < 90 && avgPrice > 0 ? avgPrice : movingAvg;

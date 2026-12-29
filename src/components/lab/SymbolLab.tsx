@@ -10,6 +10,7 @@ import {
   calculateTradingLimits,
   etfConcentrationFactorFromGuidance,
   etfShareRangeForRisk,
+  formatRebuyDrop,
   recommendedWatchlistSize,
 } from "@/lib/ios-recommendation";
 import { formatCurrency, formatSignedCurrency } from "@/lib/numberFormat";
@@ -52,6 +53,7 @@ type SingleSimulationResponse = {
   criteriaUsed?: {
     shortSMA: number;
     dynamicFactor: number;
+    rebuyDrop: string;
     stockLimit: number;
     transactionLimit: number;
     sellTargetReference?:
@@ -332,7 +334,7 @@ export function SymbolLab({ premium }: { premium: boolean }) {
         {trackedStock ? (
           <>
             Based on app strategy, the optimized parameters for <span className={tickerClass(trackedStock)}>{trackedStock.symbol}</span>: {trackedStock.shortSMA}-day average,
-            rebuy {trackedStock.dynamicFactor}% lower.{" "}
+            rebuy {formatRebuyDrop(trackedStock, trackedStock.dynamicFactor)} lower.{" "}
           </>
         ) : typed && choices.length > 0 ? (
           `${typed} is not in your watchlist, so the replay uses standard rules. `
@@ -478,7 +480,7 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
           {criteria ? (
             <FactSection title="Rules used">
               <Fact label="Buys at average of">{criteria.shortSMA} days</Fact>
-              <Fact label="Rebuys lower by">{formatPct(criteria.dynamicFactor, false)}</Fact>
+              <Fact label="Rebuys lower by">{criteria.rebuyDrop}</Fact>
               <Fact label="Max investment">{formatCurrency(criteria.stockLimit)}</Fact>
               <Fact label="Most per trade">{formatCurrency(criteria.transactionLimit)}</Fact>
               <Fact label={target ? SELL_TARGET_LABEL[target.source] : "Sell target"}>

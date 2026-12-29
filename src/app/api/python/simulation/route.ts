@@ -5,6 +5,7 @@ import {
   computeIosRecommendation,
   computeRiskReturnScore,
   estimateReduceQty,
+  formatRebuyDrop,
   scaledEntryShares,
   selectedAnalystTarget,
   type IosStockInput,
@@ -206,6 +207,7 @@ export async function POST(request: NextRequest) {
     dividendYield: optionalNumber(payload.dividendYield) ?? optionalNumber(tickerRow?.dividend_yield),
     payoutRatio: optionalNumber(payload.payoutRatio) ?? optionalNumber(tickerRow?.payout_ratio),
   };
+  const rebuyDrop = formatRebuyDrop({ beta, isETF }, dynamicFactor);
   const aiSentimentScore =
     sentimentRow?.sentiment_score != null ? Number(sentimentRow.sentiment_score) : undefined;
   const sellTargetReference = resolveSellTargetReference({
@@ -357,12 +359,13 @@ export async function POST(request: NextRequest) {
     criteriaUsed: {
       shortSMA,
       dynamicFactor,
+      rebuyDrop,
       stockLimit,
       transactionLimit,
       sellTargetReference,
       impactingSettings: [
         `Buy@Moving Avg: ${shortSMA} days`,
-        `Rebuy factor: ${dynamicFactor.toFixed(2)}%`,
+        `Rebuy drop: ${rebuyDrop}`,
         `Stock limit: $${stockLimit.toFixed(2)}`,
         `Transaction limit: $${transactionLimit.toFixed(2)}`,
         `Lab RSI gate: ${
