@@ -122,6 +122,7 @@ export function ReplayHero({
   holdNote,
   lines,
   notes,
+  dollars = false,
 }: {
   from: number;
   to: number;
@@ -132,6 +133,8 @@ export function ReplayHero({
   lines: ReplayLines | null;
   /** Trades by date, marked on the line. */
   notes?: Map<string, DayNote[]>;
+  /** `lines` hold dollar values. An empty `hold` leaves the comparison out. */
+  dollars?: boolean;
 }) {
   const { marks, zero } = useMemo(() => {
     const out: ChartMark[] = [];
@@ -146,19 +149,20 @@ export function ReplayHero({
       if (room) labelled = index;
       out.push({ index, label: room ? last.label : "", tone: last.sell ? "sell" : "buy" });
     });
-    return { marks: out, zero: [{ value: 0, label: "", tone: "quiet" as const, dashed: true }] };
-  }, [lines, notes]);
+    return { marks: out, zero: [{ value: dollars ? from : 0, label: "", tone: "quiet" as const, dashed: true }] };
+  }, [lines, notes, dollars, from]);
   const series = useMemo(
     () =>
       lines
         ? [
             { name: "Strategy", values: lines.strategy, tone: "you" as const, area: true },
-            { name: holdNote, values: lines.hold, tone: "market" as const },
+            ...(lines.hold.length ? [{ name: holdNote, values: lines.hold, tone: "market" as const }] : []),
           ]
         : [],
     [lines, holdNote],
   );
-  const holdEnd = lines ? lines.hold[lines.hold.length - 1] : null;
+  const holdEnd = lines?.hold.length ? lines.hold[lines.hold.length - 1] : null;
+  const value = (n: number) => (dollars ? `$${formatCurrency(n)}` : formatPct(n));
 
   return (
     <div className="min-w-0">
@@ -170,38 +174,46 @@ export function ReplayHero({
       </p>
       <p className="mt-2 flex flex-wrap gap-x-7 gap-y-1 text-[15px]">
         <LegendItem color="var(--chart-you)" label="Strategy">
-          <Change value={returnPct}>{formatPct(returnPct)}</Change>
+          <Change value={returnPct}>{dollars ? value(to) : formatPct(returnPct)}</Change>
         </LegendItem>
         {holdEnd != null ? (
           <LegendItem color="var(--chart-market)" label={holdNote}>
-            {formatPct(holdEnd)}
+            {value(holdEnd)}
           </LegendItem>
         ) : null}
       </p>
       {lines ? (
         <LineChart
           className="mt-7"
-          label={`${what}: strategy compared with ${holdNote.toLowerCase()}`}
+          label={
+            dollars
+              ? `${what}: strategy${holdEnd != null ? ` compared with ${holdNote}` : ""} in dollars`
+              : `${what}: strategy compared with ${holdNote.toLowerCase()}`
+          }
           dates={lines.dates}
           series={series}
           levels={zero}
           marks={marks}
           height="clamp(260px, 42vh, 400px)"
           dateTicks={5}
-          format={(n) => formatPct(n)}
-          formatTick={(n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatNumberMax2(Math.abs(n))}%`}
+          format={value}
+          formatTick={(n) =>
+            dollars ? `$${formatWholeCurrency(n)}` : `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatNumberMax2(Math.abs(n))}%`
+          }
           formatDate={(d, use) => (use === "tip" ? formatDay(d) : formatMonth(d))}
           tip={(i) => (
             <>
               <p className="mb-1 whitespace-nowrap text-xs text-subtle">{formatDay(lines.dates[i])}</p>
               <p className="flex justify-between gap-6 whitespace-nowrap">
                 <span>Strategy</span>
-                <span className="text-primary">{formatPct(lines.strategy[i])}</span>
+                <span className="text-primary">{value(lines.strategy[i])}</span>
               </p>
-              <p className="flex justify-between gap-6 whitespace-nowrap">
-                <span>{holdNote}</span>
-                <span className="text-gold">{formatPct(lines.hold[i])}</span>
-              </p>
+              {holdEnd != null ? (
+                <p className="flex justify-between gap-6 whitespace-nowrap">
+                  <span>{holdNote}</span>
+                  <span className="text-gold">{value(lines.hold[i])}</span>
+                </p>
+              ) : null}
               {notes?.get(lines.dates[i])?.map((n, k) => (
                 <p key={k} className={cn("mt-1 whitespace-nowrap", recommendationTextClass(n.sell ? "SELL" : "BUY"))}>
                   {n.text}

@@ -62,6 +62,29 @@ export function buildReplay(capital: number, runs: ReplayRun[], reportedFinal: n
   return matches ? { dates, strategy, hold, finalValue } : null;
 }
 
+/**
+ * The same replay in dollars, compared with putting all of `capital` into `benchmark` on the first day.
+ * `hold` is empty when the benchmark has no close on or before that first day.
+ */
+export function dollarReplay(lines: ReplayLines, capital: number, benchmark: PricePoint[]): ReplayLines {
+  const strategy = lines.strategy.map((pct) => capital * (1 + pct / 100));
+  const points = benchmark
+    .filter((p) => Number.isFinite(p.close) && p.close > 0)
+    .map((p) => ({ date: p.date.slice(0, 10), close: p.close }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const hold: number[] = [];
+  let at = 0;
+  let close = 0;
+  let shares = 0;
+  for (const date of lines.dates) {
+    while (at < points.length && points[at].date <= date) close = points[at++].close;
+    if (!close) return { ...lines, strategy, hold: [] };
+    if (!shares) shares = capital / close;
+    hold.push(shares * close);
+  }
+  return { ...lines, strategy, hold };
+}
+
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 

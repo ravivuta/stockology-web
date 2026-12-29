@@ -6,6 +6,12 @@ import { ManualProfitTargetMark } from "@/components/stock/ManualProfitTargetMar
 import { Change, EmptyState, SectionTitle } from "@/components/ui/kit";
 import { LineChart } from "@/components/ui/LineChart";
 import { loadHistoricalPayloadForSymbol } from "@/lib/historical-price-client";
+import {
+  calculateTradingLimits,
+  etfConcentrationFactorFromGuidance,
+  etfShareRangeForRisk,
+  recommendedWatchlistSize,
+} from "@/lib/ios-recommendation";
 import { formatCurrency, formatSignedCurrency } from "@/lib/numberFormat";
 import { recommendationTextClass } from "@/lib/recommendation";
 import type { PricePoint } from "@/lib/stock-chart";
@@ -30,6 +36,7 @@ import {
   MAX_CAPITAL,
   MIN_CAPITAL,
   buildReplay,
+  dollarReplay,
   fillsFromSymbolTrades,
   formatDay,
   formatMonth,
@@ -70,7 +77,7 @@ type SingleSimulationResponse = {
 };
 
 /** The inputs a finished run used, so editing the form never relabels an old result. */
-type Finished = { data: SingleSimulationResponse; symbol: string; capital: number; history: PricePoint[] };
+type Finished = { data: SingleSimulationResponse; symbol: string; capital: number; history: PricePoint[]; spy: PricePoint[] };
 
 const TRADES_SHOWN = 20;
 const SELL_TARGET_LABEL = { "Analyst Target": "Analyst target", "Manual Target": "Manual target", "Profit Target": "Profit target" };
@@ -86,13 +93,24 @@ function readableTrade(action: string): { label: string; detail: string; sell: b
 export function SymbolLab({ premium }: { premium: boolean }) {
   const listId = useId();
   const [symbol, setSymbol] = useState("TSLA");
-  const [capital, setCapital] = useState("10000");
+  const [editedCapital, setCapital] = useState<string | null>(null);
   const [years, setYears] = useState("1");
   const [finished, setFinished] = useState<Finished | null>(null);
   const [loading, setLoading] = useState(false);
   const [pricesLoaded, setPricesLoaded] = useState(false);
   const [preview, setPreview] = useState<{ symbol: string; points: PricePoint[] } | null>(null);
   const stocks = usePortfolioStore((s) => s.stocks);
+  const portfolioSize = usePortfolioStore((s) => s.portfolioSize);
+  const limitWatchlistSize = usePortfolioStore((s) => s.limitWatchlistSize);
+  const riskAppetite = usePortfolioStore((s) => s.riskAppetite);
+  const guideEtfShareByRisk = usePortfolioStore((s) => s.guideEtfShareByRisk);
+  const etfShareMinPctLow = usePortfolioStore((s) => s.etfShareMinPctLow);
+  const etfShareMaxPctLow = usePortfolioStore((s) => s.etfShareMaxPctLow);
+  const etfShareMinPctMedium = usePortfolioStore((s) => s.etfShareMinPctMedium);
+  const etfShareMaxPctMedium = usePortfolioStore((s) => s.etfShareMaxPctMedium);
+  const etfShareMinPctHigh = usePortfolioStore((s) => s.etfShareMinPctHigh);
+  const etfShareMaxPctHigh = usePortfolioStore((s) => s.etfShareMaxPctHigh);
+  const capital = editedCapital ?? (portfolioSize > 0 ? String(Math.round(usedCapital(portfolioSize))) : "10000");
   const etfProfitTarget = usePortfolioStore((s) => s.etfProfitTarget);
   const stockProfitTarget = usePortfolioStore((s) => s.stockProfitTarget);
   const useRSIGatingForRecommendations = usePortfolioStore((s) => s.useRSIGatingForRecommendations);
@@ -108,6 +126,57 @@ export function SymbolLab({ premium }: { premium: boolean }) {
   const typedCapital = parseFloat(capital) || 0;
   const capitalUsed = usedCapital(typedCapital);
   const days = (parseInt(years, 10) || 1) * 252 + (trackedStock?.shortSMA ?? 50) + 80;
+
+  // The same inputs the portfolio uses to size a holding, applied to the replay's starting money.
+  const limitInputs = useMemo(() => {
+    const guidance = {
+      riskAppetite,
+      guideEtfShareByRisk,
+      etfShareMinPctLow,
+      etfShareMaxPctLow,
+      etfShareMinPctMedium,
+      etfShareMaxPctMedium,
+      etfShareMinPctHigh,
+      etfShareMaxPctHigh,
+    };
+    const active = choices.filter((stock) => stock.excludeFromShortlist !== true);
+    const joins = trackedStock ? 0 : 1;
+    const etfCount = active.filter((stock) => stock.isETF === true).length + joins;
+    const range = etfShareRangeForRisk(riskAppetite, guidance);
+    return {
+      watchlistCount:
+        limitWatchlistSize || active.length === 0 ? recommendedWatchlistSize(capitalUsed) : active.length + joins,
+      etfCount,
+      etfConcentrationFactor: etfConcentrationFactorFromGuidance(etfCount, capitalUsed, guidance),
+      etfMinPortfolioRatio: guideEtfShareByRisk === false ? 0 : Math.round((range.min + range.max) / 2) / 100,
+    };
+  }, [
+    capitalUsed,
+    choices,
+    etfShareMaxPctHigh,
+    etfShareMaxPctLow,
+    etfShareMaxPctMedium,
+    etfShareMinPctHigh,
+    etfShareMinPctLow,
+    etfShareMinPctMedium,
+    guideEtfShareByRisk,
+    limitWatchlistSize,
+    riskAppetite,
+    trackedStock,
+  ]);
+  const trackedLimits = trackedStock
+    ? calculateTradingLimits(
+        capitalUsed,
+        trackedStock.isETF,
+        null,
+        limitInputs.watchlistCount,
+        trackedStock.marketCap,
+        trackedStock.beta,
+        trackedStock.isETF === true ? limitInputs.etfConcentrationFactor : 1,
+        trackedStock.isETF === true ? limitInputs.etfMinPortfolioRatio : 0,
+        trackedStock.isETF === true ? limitInputs.etfCount : 0,
+      )
+    : null;
 
   // Before a run, show the prices it will replay. The run then reads them from the same cache.
   const trackedSymbol = trackedStock && trackedStock.symbol !== "$CASH" ? trackedStock.symbol : null;
@@ -133,9 +202,13 @@ export function SymbolLab({ premium }: { premium: boolean }) {
     setFinished(null);
     const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
     let history: PricePoint[] = [];
+    let spy: PricePoint[] = [];
     try {
       const requestedYears = parseInt(years, 10) || 1;
-      history = await loadHistoricalPayloadForSymbol(typed, days);
+      [history, spy] = await Promise.all([
+        loadHistoricalPayloadForSymbol(typed, days),
+        loadHistoricalPayloadForSymbol("SPY", days + 60).catch(() => []),
+      ]);
       setPricesLoaded(true);
       const res = await fetch(`${basePath}/api/python/simulation`, {
         method: "POST",
@@ -147,8 +220,8 @@ export function SymbolLab({ premium }: { premium: boolean }) {
           years: requestedYears,
           shortSMA: trackedStock?.shortSMA,
           dynamicFactor: trackedStock?.dynamicFactor,
-          stockLimit: trackedStock?.stockLimit,
-          transactionLimit: trackedStock?.transactionLimit,
+          ...limitInputs,
+          beta: trackedStock?.beta,
           analystTarget: trackedStock?.analystTarget,
           analystTargetLow: trackedStock?.analystTargetLow,
           analystTargetMedian: trackedStock?.analystTargetMedian,
@@ -169,9 +242,9 @@ export function SymbolLab({ premium }: { premium: boolean }) {
           rsiMinRisingDays: rsiMinRisingDaysForRecommendations,
         }),
       });
-      setFinished({ data: await res.json(), symbol: typed, capital: capitalUsed, history });
+      setFinished({ data: await res.json(), symbol: typed, capital: capitalUsed, history, spy });
     } catch (e) {
-      setFinished({ data: { ok: false, error: String(e) }, symbol: typed, capital: capitalUsed, history });
+      setFinished({ data: { ok: false, error: String(e) }, symbol: typed, capital: capitalUsed, history, spy });
     } finally {
       setLoading(false);
     }
@@ -211,14 +284,14 @@ export function SymbolLab({ premium }: { premium: boolean }) {
         <PeriodPicker value={years} onChange={setYears} />
       </SetupForm>
       <p className="mt-4 text-sm text-subtle">
-        {trackedStock ? (
+        {trackedStock && trackedLimits ? (
           <>
             Uses your saved rules for <span className={tickerClass(trackedStock)}>{trackedStock.symbol}</span>: {trackedStock.shortSMA}-day average,
-            rebuy {trackedStock.dynamicFactor}% lower, up to {formatCurrency(trackedStock.transactionLimit)} a trade and{" "}
-            {formatCurrency(trackedStock.stockLimit)} in total.
+            rebuy {trackedStock.dynamicFactor}% lower. The strategy recommends up to {formatCurrency(trackedLimits.transactionLimit)} a trade and a{" "}
+            {formatCurrency(trackedLimits.stockLimit)} limit for this kind of stock in a portfolio of {formatCurrency(capitalUsed)}.
           </>
         ) : typed && choices.length > 0 ? (
-          `${typed} is not in your watchlist, so the replay uses standard rules.`
+          `${typed} is not in your watchlist, so the replay uses standard rules and the limits the strategy recommends for it.`
         ) : typed ? null : (
           "Enter a symbol to replay."
         )}
@@ -282,17 +355,18 @@ function PricePreview({ symbol, name, ticker, points }: { symbol: string; name?:
 
 function SymbolResult({ finished, result }: { finished: Finished; result: NonNullable<SingleSimulationResponse["result"]> }) {
   const [showAll, setShowAll] = useState(false);
-  const { symbol, capital, history } = finished;
+  const { symbol, capital, history, spy } = finished;
   const criteria = finished.data.criteriaUsed;
   const target = criteria?.sellTargetReference;
   const finalValue = capital * (1 + result.totalReturn / 100);
 
   const { lines, rows, notes } = useMemo(() => {
     const fills = criteria ? fillsFromSymbolTrades(result.trades, capital, criteria.transactionLimit) : [];
-    const lines: ReplayLines | null =
+    const replay: ReplayLines | null =
       criteria && history.length > criteria.shortSMA
         ? buildReplay(capital, [{ history, startIndex: criteria.shortSMA, fills }], capital * (1 + result.totalReturn / 100))
         : null;
+    const lines = replay ? dollarReplay(replay, capital, spy) : null;
     const rows = result.trades.map((trade, i) => ({
       ...trade,
       ...readableTrade(trade.action),
@@ -309,7 +383,8 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
       ]);
     }
     return { lines, rows, notes };
-  }, [capital, criteria, history, result]);
+  }, [capital, criteria, history, result, spy]);
+  const spyEnd = lines?.hold.length ? lines.hold[lines.hold.length - 1] : null;
 
   const visible = showAll ? rows : rows.slice(0, TRADES_SHOWN);
 
@@ -320,10 +395,11 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
           from={capital}
           to={finalValue}
           returnPct={result.totalReturn}
-          what={`in ${symbol}`}
-          holdNote="Buy and hold"
+          what={`trading ${symbol}`}
+          holdNote="SPY"
           lines={lines}
           notes={notes}
+          dollars
         />
         <div className={LAB_RAIL}>
           <FactSection title="Results">
@@ -333,6 +409,7 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
             <Fact label="Return">
               <Change value={result.totalReturn}>{formatPct(result.totalReturn)}</Change>
             </Fact>
+            <Fact label="Same money in SPY">{spyEnd != null ? formatCurrency(spyEnd) : "Unavailable"}</Fact>
             <Fact label="Finished trades">{result.totalTrades}</Fact>
             <Fact label="Buys and sells">
               {result.buySignals} and {result.sellSignals}
@@ -349,7 +426,7 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
             <FactSection title="Rules used">
               <Fact label="Buys at average of">{criteria.shortSMA} days</Fact>
               <Fact label="Rebuys lower by">{formatPct(criteria.dynamicFactor, false)}</Fact>
-              <Fact label="Most in this stock">{formatCurrency(criteria.stockLimit)}</Fact>
+              <Fact label="Recommended limit">{formatCurrency(criteria.stockLimit)}</Fact>
               <Fact label="Most per trade">{formatCurrency(criteria.transactionLimit)}</Fact>
               <Fact label={target ? SELL_TARGET_LABEL[target.source] : "Sell target"}>
                 <span className="inline-flex items-center gap-1.5">

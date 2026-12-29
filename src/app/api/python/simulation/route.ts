@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import {
+  calculateTradingLimits,
   computeIosRecommendation,
   computeRiskReturnScore,
+  recommendedWatchlistSize,
   selectedAnalystTarget,
   type IosStockInput,
 } from "@/lib/ios-recommendation";
@@ -106,8 +108,6 @@ export async function POST(request: NextRequest) {
   const capital = clampNumber(payload.capital ?? 10000, 10000, 1000, 10_000_000);
   const shortSMA = Math.trunc(clampNumber(payload.shortSMA ?? 50, 50, 2, 500));
   const dynamicFactor = clampNumber(payload.dynamicFactor ?? 20, 20, 0, 100);
-  const stockLimit = clampNumber(payload.stockLimit ?? capital / 2, capital / 2, 1, 10_000_000);
-  const transactionLimit = clampNumber(payload.transactionLimit ?? Math.min(2500, stockLimit), Math.min(2500, stockLimit), 1, 10_000_000);
   const etfProfitTargetPercent = clampNumber(payload.etfProfitTargetPercent ?? 50, 50, 0, 500);
   const stockProfitTargetPercent = clampNumber(payload.stockProfitTargetPercent ?? 50, 50, 0, 500);
   const rsiGate = rsiGateFromPayload(payload);
@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
       : supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: historyDays }),
     supabase
       .from("ticker_data")
-      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean, company_name, is_etf")
+      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean, company_name, is_etf, beta")
       .filter("symbol", "eq", postgrestEqValue(symbol))
       .maybeSingle(),
     supabase
@@ -180,6 +180,23 @@ export async function POST(request: NextRequest) {
     payload.peg != null ? Number(payload.peg) : tickerRow?.peg_ratio != null ? Number(tickerRow.peg_ratio) : undefined;
   const isETF =
     payload.isETF != null ? Boolean(payload.isETF) : tickerRow?.is_etf != null ? Boolean(tickerRow.is_etf) : false;
+  const beta =
+    payload.beta != null ? Number(payload.beta) : tickerRow?.beta != null ? Number(tickerRow.beta) : undefined;
+  // Size the position as the app's strategy would for this kind of stock in a portfolio of `capital`.
+  const idealWatchlistSize = recommendedWatchlistSize(capital);
+  const watchlistCount = Math.trunc(clampNumber(payload.watchlistCount ?? idealWatchlistSize, idealWatchlistSize, 1, 500));
+  const etfCount = Math.trunc(clampNumber(payload.etfCount ?? 1, 1, 0, 500));
+  const { stockLimit, transactionLimit } = calculateTradingLimits(
+    capital,
+    isETF,
+    null,
+    watchlistCount,
+    marketCap,
+    beta,
+    isETF ? clampNumber(payload.etfConcentrationFactor ?? 1, 1, 1, 50) : 1,
+    isETF ? clampNumber(payload.etfMinPortfolioRatio ?? 0, 0, 0, 1) : 0,
+    isETF ? etfCount : 0
+  );
   const aiSentimentScore =
     sentimentRow?.sentiment_score != null ? Number(sentimentRow.sentiment_score) : undefined;
   const sellTargetReference = resolveSellTargetReference({
@@ -371,7 +388,8 @@ export async function POST(request: NextRequest) {
         useRSIGating
           ? `RSI gate (${rsiGate.rsiPeriod}-day, oversold ${rsiGate.rsiOversoldThreshold}, overbought ${rsiGate.rsiOverboughtThreshold})`
           : "RSI gate off",
-        "Stock-level strategy parameters (SMA, dynamic factor, limits)",
+        "Stock-level strategy parameters (SMA, dynamic factor)",
+        "Limits the strategy recommends for this kind of stock",
       ],
       notConsidered: [
         "AI Sentiment (latest news digest)",
