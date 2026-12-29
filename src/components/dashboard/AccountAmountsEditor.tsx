@@ -31,6 +31,7 @@ export function AccountAmountsEditor({
   accounts,
   amountFor,
   check,
+  option,
   onSave,
 }: {
   open: boolean;
@@ -43,6 +44,8 @@ export function AccountAmountsEditor({
   amountFor: (account: string) => number;
   /** Says why these amounts can't be saved, or null. */
   check?: (amounts: Record<string, number>) => string | null;
+  /** An extra choice shown under the accounts; changing it clears a save error. */
+  option?: { label: string; note: string; checked: boolean; onChange: (checked: boolean) => void };
   onSave: (amounts: Record<string, number>) => Promise<{ error?: { message: string } | null; skipped?: boolean }>;
 }) {
   const [drafts, setDrafts] = useState<Record<string, string> | null>(null);
@@ -123,6 +126,24 @@ export function AccountAmountsEditor({
               </label>
             ))}
           </div>
+          {option ? (
+            <label className="mt-5 flex cursor-pointer items-start gap-3 border-t border-border pt-4">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+                checked={option.checked}
+                disabled={saving}
+                onChange={(e) => {
+                  setSaveError(null);
+                  option.onChange(e.target.checked);
+                }}
+              />
+              <span className="min-w-0">
+                <span className="block text-[15px]">{option.label}</span>
+                <span className="mt-0.5 block text-sm text-subtle">{option.note}</span>
+              </span>
+            </label>
+          ) : null}
         </div>
         <div className="border-t border-border px-6 py-4">
           <p className="flex justify-between text-[15px] font-semibold">
