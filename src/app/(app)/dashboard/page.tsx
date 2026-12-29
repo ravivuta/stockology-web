@@ -6,10 +6,12 @@ import { Accounts } from "@/components/dashboard/Accounts";
 import { Allocation } from "@/components/dashboard/Allocation";
 import { NextMoves } from "@/components/dashboard/NextMoves";
 import { Outlook, useOutlookRefresh } from "@/components/dashboard/Outlook";
+import { PerformanceChart } from "@/components/dashboard/PerformanceChart";
 import { Targets } from "@/components/dashboard/Targets";
 import { TotalValue } from "@/components/dashboard/TotalValue";
 import { usePortfolioSummary } from "@/components/dashboard/usePortfolioSummary";
 import { DashboardPageSkeleton } from "@/components/route-loading/page-skeletons/dashboard";
+import { SectionTitle } from "@/components/ui/kit";
 import { cn } from "@/lib/utils";
 
 function Dashboard() {
@@ -17,6 +19,13 @@ function Dashboard() {
   const summary = usePortfolioSummary();
   const refreshing = useOutlookRefresh();
   const { accountBreakdown: accounts, targets } = summary;
+  const todayNote = summary.showTodayChange
+    ? summary.quotesReady
+      ? "Today’s change compares live prices with each holding’s previous close."
+      : "Today’s change is the last live calculation, shown while prices refresh."
+    : summary.todayStatusLoading
+      ? "Today’s change is loading from live prices."
+      : "Today’s change appears on U.S. trading days from 8:00 AM ET, once live prices are available.";
 
   return (
     <div className="space-y-14">
@@ -31,6 +40,10 @@ function Dashboard() {
           </div>
         </div>
       </div>
+      <section>
+        <SectionTitle>Performance</SectionTitle>
+        <PerformanceChart className="mt-5" todayNote={todayNote} />
+      </section>
       <div className={cn("grid gap-x-14 gap-y-12", targets.length > 0 && "xl:grid-cols-[minmax(0,1fr)_320px]")}>
         <Allocation summary={summary} />
         {targets.length > 0 ? <Targets targets={targets} invested={summary.totalInvested} /> : null}
@@ -42,7 +55,7 @@ function Dashboard() {
 
 const never = () => () => {};
 
-/** Totals and today's change live in the browser, so the server draws the skeleton. */
+/** Totals, today's change and chart caches live in the browser, so the server draws the skeleton. */
 export default function DashboardPage() {
   const inBrowser = useSyncExternalStore(never, () => true, () => false);
   return inBrowser ? <Dashboard /> : <DashboardPageSkeleton />;

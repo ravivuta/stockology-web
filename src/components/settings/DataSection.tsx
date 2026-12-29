@@ -48,7 +48,7 @@ function snapshotCounts(holdings: unknown): string {
 const CHART_RESET_POINTS = [
   "Older portfolio snapshots will be deleted. Today’s snapshot stays.",
   "Older snapshots cannot be restored from backup.",
-  "Both performance charts on Portfolio will be cleared: vs S&P and Portfolio.",
+  "Both performance charts on Dashboard will be cleared: vs S&P 500 and Value.",
 ];
 
 export function DataSection({ userId }: { userId: string | undefined }) {
@@ -244,7 +244,7 @@ export function DataSection({ userId }: { userId: string | undefined }) {
         details={
           <p>
             Deletes older portfolio snapshots and keeps today’s. Older snapshots cannot be restored from backup afterwards, and both performance charts on
-            Portfolio are cleared.
+            Dashboard are cleared.
           </p>
         }
         control={

@@ -2,7 +2,7 @@
 
 import { routeBusy, Sk } from "@/components/route-loading/page-skeletons/_common";
 
-/** Same blocks as Dashboard: total with next moves beside it. */
+/** Same blocks as Dashboard: total with next moves beside it, then the performance chart. */
 export function DashboardPageSkeleton() {
   return (
     <div className="space-y-14" {...routeBusy}>
@@ -13,14 +13,6 @@ export function DashboardPageSkeleton() {
           </div>
           <Sk className="h-[46px] w-56 rounded-lg sm:h-[53px]" />
           <Sk className="mt-2 h-[22px] w-64 max-w-full rounded" />
-          <div className="mb-5 mt-6 flex flex-wrap justify-between gap-x-4 gap-y-1">
-            <Sk className="h-9 w-56 rounded-full" />
-            <Sk className="h-9 w-44 rounded-full" />
-          </div>
-          <Sk className="h-[clamp(250px,34vh,330px)] w-full rounded-lg" />
-          <div className="mt-8 flex h-11 items-center">
-            <Sk className="h-4 w-52 rounded" />
-          </div>
         </div>
         <div>
           <div className="mb-3 flex h-11 items-center">
@@ -35,6 +27,19 @@ export function DashboardPageSkeleton() {
               <Sk className="h-4 w-16 rounded" />
             </div>
           ))}
+        </div>
+      </div>
+      <div>
+        <div className="mb-5 flex h-9 items-center">
+          <Sk className="h-4 w-24 rounded" />
+        </div>
+        <div className="mb-5 flex flex-wrap justify-between gap-x-4 gap-y-1">
+          <Sk className="h-9 w-56 rounded-full" />
+          <Sk className="h-9 w-44 rounded-full" />
+        </div>
+        <Sk className="h-[clamp(250px,34vh,330px)] w-full rounded-lg" />
+        <div className="mt-8 flex h-11 items-center">
+          <Sk className="h-4 w-52 rounded" />
         </div>
       </div>
     </div>

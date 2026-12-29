@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { createPortal } from "react-dom";
 import { CHART_RANGE_LABEL, HOME_COMPARE_DURATION_ORDER, type ChartRangePreset } from "@/lib/chart-range-presets";
 import { formatCurrency, formatWholePercent } from "@/lib/numberFormat";
 import { Chevron, Collapse, Segmented } from "@/components/ui/kit";
@@ -30,16 +29,7 @@ function carry(values: (number | null | undefined)[]) {
   return values.map((v) => (last = v != null && Number.isFinite(v) ? v : last));
 }
 
-/** Pass `optionsHost` to draw the chart mode options in another element on the page. */
-export function PerformanceChart({
-  className,
-  todayNote,
-  optionsHost,
-}: {
-  className?: string;
-  todayNote: string;
-  optionsHost?: HTMLElement | null;
-}) {
+export function PerformanceChart({ className, todayNote }: { className?: string; todayNote: string }) {
   const { shown } = useMoney();
   const p = usePerformance();
   const { mode, rows, range, showSpyLine } = p;
@@ -106,27 +96,24 @@ export function PerformanceChart({
     } as CSSProperties;
   }, [mode]);
 
-  const modeOptions = p.canChooseMode ? (
-    <Segmented<HomeChartMode>
-      label="What the chart shows"
-      value={mode}
-      onChange={p.chooseMode}
-      options={[
-        { value: "vsSpy", label: "vs S&P 500" },
-        { value: "portfolio", label: "Value" },
-        { value: "spy", label: "SPY" },
-      ]}
-    />
-  ) : null;
-  const hostOptions = optionsHost !== undefined;
-
   return (
     <div className={className} style={chartSignals}>
-      {hostOptions && optionsHost && modeOptions ? createPortal(modeOptions, optionsHost) : null}
-      <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1">
-        {!modeOptions ? <h2 className="text-base font-semibold">S&amp;P 500 (SPY)</h2> : hostOptions ? null : modeOptions}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        {p.canChooseMode ? (
+          <Segmented<HomeChartMode>
+            label="What the chart shows"
+            value={mode}
+            onChange={p.chooseMode}
+            options={[
+              { value: "vsSpy", label: "vs S&P 500" },
+              { value: "portfolio", label: "Value" },
+              { value: "spy", label: "SPY" },
+            ]}
+          />
+        ) : (
+          <h2 className="text-base font-semibold">S&amp;P 500 (SPY)</h2>
+        )}
         <Segmented
-          className="ml-auto"
           label="Chart time range"
           value={range}
           onChange={p.setRange}
