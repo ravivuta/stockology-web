@@ -6,7 +6,7 @@ import { PageHeader, SectionTitle } from "@/components/ui/kit";
 
 const TOOLS = [
   { href: "/simulation", title: "Lab", text: "Replay the app’s rules on one stock or your watchlist, over one to five years." },
-  { href: "/dashboard", title: "Today", text: "Refresh quotes and see what to do next." },
+  { href: "/dashboard", title: "Dashboard", text: "Refresh quotes and see what to do next." },
   { href: "/portfolio", title: "Portfolio", text: "Refresh quotes and recommendations for everything you hold." },
 ];
 

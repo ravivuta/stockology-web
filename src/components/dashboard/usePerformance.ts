@@ -175,7 +175,7 @@ async function loadCapitalFlows(
   return flows;
 }
 
-/** History, benchmark and live quote behind the Today chart. */
+/** History, benchmark and live quote behind the performance chart. */
 export function usePerformance() {
   const stocks = usePortfolioStore((s) => s.stocks);
   const cash = usePortfolioStore((s) => s.cashBalance);

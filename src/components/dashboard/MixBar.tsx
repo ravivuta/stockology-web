@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 
-/** Diagonal lines mean ETF everywhere on Today. */
+/** Diagonal lines mean ETF everywhere on Dashboard. */
 export const ETF_HATCH =
   "repeating-linear-gradient(135deg, color-mix(in srgb, var(--theme-background) 55%, transparent) 0 1.5px, transparent 1.5px 5px)";
 

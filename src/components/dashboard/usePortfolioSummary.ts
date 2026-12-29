@@ -26,7 +26,7 @@ export type AccountRow = {
 
 export type Target = { key: "cash" | "etf" | "stocks"; label: string; actualPct: number; targetPct: number };
 
-/** Every total on Today. */
+/** Every total on Dashboard. */
 export function usePortfolioSummary() {
   const stocks = usePortfolioStore((s) => s.stocks);
   const portfolioSize = usePortfolioStore((s) => s.portfolioSize);
@@ -258,7 +258,6 @@ export function usePortfolioSummary() {
   ];
 
   return {
-    held,
     cash,
     fixedIncomeValue,
     holdingsValue,

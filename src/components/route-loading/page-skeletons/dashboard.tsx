@@ -2,7 +2,7 @@
 
 import { routeBusy, Sk } from "@/components/route-loading/page-skeletons/_common";
 
-/** Same blocks as Today: total and chart, next moves beside it, then holdings. */
+/** Same blocks as Dashboard: total with next moves beside it. */
 export function DashboardPageSkeleton() {
   return (
     <div className="space-y-14" {...routeBusy}>
@@ -36,17 +36,6 @@ export function DashboardPageSkeleton() {
             </div>
           ))}
         </div>
-      </div>
-      <div>
-        <div className="mb-3 flex h-9 items-center">
-          <Sk className="h-4 w-24 rounded" />
-        </div>
-        {Array.from({ length: 8 }, (_, i) => (
-          <div key={i} className="flex h-14 items-center justify-between gap-6 border-b border-border-subtle">
-            <Sk className="h-4 w-40 rounded" />
-            <Sk className="h-4 w-24 rounded" />
-          </div>
-        ))}
       </div>
     </div>
   );

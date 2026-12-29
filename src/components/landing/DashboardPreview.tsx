@@ -15,7 +15,7 @@ const RANGES = [
 ];
 
 const NAV = [
-  { name: "Today", Icon: AlignLeft },
+  { name: "Dashboard", Icon: AlignLeft },
   { name: "Portfolio", Icon: ChartPie },
   { name: "Watchlist", Icon: Eye },
   { name: "News", Icon: Newspaper },

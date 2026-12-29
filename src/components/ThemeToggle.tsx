@@ -37,7 +37,7 @@ function daylightTokens(): CSSProperties {
   return tokens as CSSProperties;
 }
 
-/** The Today screen, drawn small with the app's own colors. */
+/** The Dashboard screen, drawn small with the app's own colors. */
 function MiniApp() {
   const line = (y: number, w: number, x: number) => <rect key={`${x}-${y}`} x={x} y={y} width={w} height="3" rx="1.5" fill="var(--theme-border-strong)" />;
   return (

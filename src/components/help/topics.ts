@@ -33,7 +33,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
         title: "Getting started",
         body: [
           "Add stocks to your watchlist, set your portfolio size, and let the app analyze market data to provide personalized recommendations.",
-          "To bring in what you already own, use Import CSV in the top bar. Record each buy or sell with Record trade, also in the top bar. Today shows your total value and next moves.",
+          "To bring in what you already own, use Import CSV in the top bar. Record each buy or sell with Record trade, also in the top bar. Dashboard shows your total value and next moves.",
           "On the web, quotes refresh automatically about every 5 minutes while the app is open. iOS can also notify you when recommendations become actionable.",
         ],
       },
