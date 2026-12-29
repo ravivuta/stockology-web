@@ -29,21 +29,21 @@ function Dashboard() {
 
   return (
     <div className="space-y-14">
-      <div className="grid gap-x-14 gap-y-12 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0">
-          <TotalValue summary={summary} />
-        </div>
-        <div className="grid min-w-0 content-start gap-x-14 gap-y-8 md:max-xl:grid-cols-2">
-          <NextMoves stocks={stocks} refreshing={refreshing} />
-          <div className="border-t border-border pt-5 md:max-xl:border-0 md:max-xl:pt-0">
+      <div className="space-y-10">
+        <TotalValue summary={summary} />
+        <div className="grid gap-x-14 gap-y-12 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <section className="min-w-0">
+            <SectionTitle>Performance</SectionTitle>
+            <PerformanceChart className="mt-5" todayNote={todayNote} />
+          </section>
+          <div className="grid min-w-0 content-start gap-x-14 gap-y-8 md:max-xl:grid-cols-2">
             <Outlook cash={summary.cash} fixedIncome={summary.fixedIncomeValue} holdingsCost={summary.holdingsCostBasis} refreshing={refreshing} />
+            <div className="border-t border-border pt-5 md:max-xl:border-0 md:max-xl:pt-0">
+              <NextMoves stocks={stocks} refreshing={refreshing} />
+            </div>
           </div>
         </div>
       </div>
-      <section>
-        <SectionTitle>Performance</SectionTitle>
-        <PerformanceChart className="mt-5" todayNote={todayNote} />
-      </section>
       <div className={cn("grid gap-x-14 gap-y-12", targets.length > 0 && "xl:grid-cols-[minmax(0,1fr)_320px]")}>
         <Allocation summary={summary} />
         {targets.length > 0 ? <Targets targets={targets} invested={summary.totalInvested} /> : null}
