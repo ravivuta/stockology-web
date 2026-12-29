@@ -37,10 +37,6 @@ function parseYmdUtcNoon(ymd: string): number {
   return Date.UTC(p[0], p[1] - 1, p[2], 12, 0, 0);
 }
 
-function etYmdFromMs(ms: number): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ms));
-}
-
 export function mergeNetWorthOverlay(base: NetWorthPoint[], overlay: NetWorthPoint[]): NetWorthPoint[] {
   const byDay = new Map<string, NetWorthPoint>();
   for (const point of base) {
@@ -337,6 +333,13 @@ function snapshotEtYmd(value: unknown): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? ymd : null;
 }
 
+/** Stored snapshot component; zero is valid and only missing or invalid values are null. */
+function snapshotComponent(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
 function rowsToNetWorthPoints(rows: unknown[]): NetWorthPoint[] {
   const byDate = new Map<string, { value: number; cashBalance: number | null; costBasis: number | null; unrealizedGain: number | null; updated: string }>();
   for (const row of rows as {
@@ -351,12 +354,9 @@ function rowsToNetWorthPoints(rows: unknown[]): NetWorthPoint[] {
     if (!d) continue;
     const v = Number(row.total_portfolio_value);
     if (!Number.isFinite(v) || v <= 0) continue;
-    const cashRaw = Number(row.cash_balance);
-    const cashBalance = Number.isFinite(cashRaw) ? cashRaw : null;
-    const costBasisRaw = Number(row.total_cost_basis);
-    const costBasis = Number.isFinite(costBasisRaw) && costBasisRaw > 0 ? costBasisRaw : null;
-    const unrealizedRaw = Number(row.total_unrealized_gain);
-    const unrealizedGain = Number.isFinite(unrealizedRaw) ? unrealizedRaw : null;
+    const cashBalance = snapshotComponent(row.cash_balance);
+    const costBasis = snapshotComponent(row.total_cost_basis);
+    const unrealizedGain = snapshotComponent(row.total_unrealized_gain);
     const upd = typeof row.updated_at === "string" ? row.updated_at : "";
     const cur = byDate.get(d);
     if (!cur || upd > cur.updated) byDate.set(d, { value: v, cashBalance, costBasis, unrealizedGain, updated: upd });
@@ -371,33 +371,6 @@ function rowsToNetWorthPoints(rows: unknown[]): NetWorthPoint[] {
       costBasis,
       unrealizedGain,
     }));
-}
-
-function enrichNetWorthComponentCoverage(
-  primary: NetWorthPoint[],
-  componentSource: NetWorthPoint[]
-): NetWorthPoint[] {
-  if (primary.length === 0 || componentSource.length === 0) return primary;
-  const componentByDay = new Map<string, { cashBalance: number | null; costBasis: number | null; unrealizedGain: number | null }>();
-  for (const point of componentSource) {
-    componentByDay.set(etYmdFromMs(point.t), {
-      cashBalance: Number.isFinite(point.cashBalance ?? NaN) ? (point.cashBalance as number) : null,
-      costBasis: Number.isFinite(point.costBasis ?? NaN) ? (point.costBasis as number) : null,
-      unrealizedGain: Number.isFinite(point.unrealizedGain ?? NaN) ? (point.unrealizedGain as number) : null,
-    });
-  }
-  if (componentByDay.size === 0) return primary;
-  return primary.map((point) => {
-    const ymd = etYmdFromMs(point.t);
-    const components = componentByDay.get(ymd);
-    if (!components) return point;
-    return {
-      ...point,
-      cashBalance: components.cashBalance ?? point.cashBalance ?? null,
-      costBasis: components.costBasis ?? point.costBasis ?? null,
-      unrealizedGain: components.unrealizedGain ?? point.unrealizedGain ?? null,
-    };
-  });
 }
 
 function coerceLatestSnapshotRow(data: unknown): unknown | null {
@@ -423,31 +396,15 @@ export async function fetchCloudNetWorthHistory(
   since.setUTCDate(since.getUTCDate() - maxDays);
   const sinceStr = since.toISOString().slice(0, 10);
 
-  const chart = await supabase.rpc("get_portfolio_chart_history", {
+  // Light history RPC: total, cash, cost basis, and gain without decrypting holdings.
+  const chart = await supabase.rpc("get_portfolio_history_points", {
     p_user_id: dataUserId,
     p_start_et_date: sinceStr,
   });
-  const chartPts = rowsToNetWorthPoints(coerceRpcArray(chart.data));
-  if (chartPts.length > 0) {
-    const hasMissingComponents = chartPts.some(
-      (point) =>
-        !Number.isFinite(point.cashBalance ?? NaN) ||
-        !Number.isFinite(point.costBasis ?? NaN) ||
-        !Number.isFinite(point.unrealizedGain ?? NaN)
-    );
-    if (!hasMissingComponents) return chartPts;
+  const chartPts = chart.error ? [] : rowsToNetWorthPoints(coerceRpcArray(chart.data));
+  if (chartPts.length > 0) return chartPts;
 
-    const snapshots = await supabase.rpc("get_portfolio_snapshots", {
-      p_user_id: dataUserId,
-      p_start_et_date: sinceStr,
-    });
-    const snapshotPts = rowsToNetWorthPoints(coerceRpcArray(snapshots.data));
-    if (snapshotPts.length > 0) {
-      return enrichNetWorthComponentCoverage(chartPts, snapshotPts);
-    }
-    return chartPts;
-  }
-
+  // Fall back to full snapshots only when chart history is empty or unavailable.
   // Holdings are AES-256-CBC encrypted at rest; must read via RPC which decrypts server-side.
   const snapshots = await supabase.rpc("get_portfolio_snapshots", {
     p_user_id: dataUserId,

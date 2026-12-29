@@ -597,9 +597,12 @@ export function usePerformance() {
     const hasRequiredCoverage = (targetRange: ChartRangePreset) => {
       const rows = rowsForRange(targetRange, false);
       if (rows.length === 0) return false;
-      const currentRows = rows.filter((r) => Number.isFinite(r.value) && (r.value ?? 0) > 0.005);
-      const costRows = rows.filter((r) => Number.isFinite(r.equityCostBasis ?? NaN) && (r.equityCostBasis as number) > 0.005);
-      const cashRows = rows.filter((r) => Number.isFinite(r.cashValue ?? NaN) && (r.cashValue as number) > 0.005);
+      const currentRows = rows.filter(
+        (r) => Number.isFinite(r.value) && ((r.value ?? 0) > 0.005 || Number.isFinite(r.equityCostBasis ?? NaN))
+      );
+      // A present zero is a real value; only a missing value lacks coverage.
+      const costRows = rows.filter((r) => Number.isFinite(r.equityCostBasis ?? NaN));
+      const cashRows = rows.filter((r) => Number.isFinite(r.cashValue ?? NaN));
       if (targetRange === "max") return currentRows.length >= 1 && costRows.length >= 1 && cashRows.length >= 1;
       if (currentRows.length < 2 || costRows.length < 2 || cashRows.length < 2) return false;
       const endMs = rows[rows.length - 1]!.dateMs;
