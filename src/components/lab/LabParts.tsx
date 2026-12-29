@@ -162,7 +162,7 @@ export function ReplayHero({
     [lines, holdNote],
   );
   const holdEnd = lines?.hold.length ? lines.hold[lines.hold.length - 1] : null;
-  const value = (n: number) => (dollars ? `$${formatCurrency(n)}` : formatPct(n));
+  const value = (n: number) => (dollars ? `${n < 0 ? "−" : ""}$${formatCurrency(Math.abs(n))}` : formatPct(n));
 
   return (
     <div className="min-w-0">
@@ -198,7 +198,7 @@ export function ReplayHero({
           dateTicks={5}
           format={value}
           formatTick={(n) =>
-            dollars ? `$${formatWholeCurrency(n)}` : `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatNumberMax2(Math.abs(n))}%`
+            dollars ? `${n < 0 ? "−" : ""}$${formatWholeCurrency(Math.abs(n))}` : `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatNumberMax2(Math.abs(n))}%`
           }
           formatDate={(d, use) => (use === "tip" ? formatDay(d) : formatMonth(d))}
           tip={(i) => (

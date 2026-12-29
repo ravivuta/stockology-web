@@ -5,7 +5,7 @@ import type { PricePoint } from "@/lib/stock-chart";
 export type Fill = { date: string; price: number; sharesAfter: number };
 export type ReplayRun = { history: PricePoint[]; startIndex: number; fills: Fill[] };
 export type ReplayLines = { dates: string[]; strategy: number[]; hold: number[]; finalValue: number };
-export type SymbolTrade = { date: string; action: string; price: number; profit: number | null };
+export type SymbolTrade = { date: string; action: string; price: number; profit: number | null; sharesAfter: number };
 
 /** The simulation routes clamp the starting money to this range. */
 export const MIN_CAPITAL = 1_000;
@@ -14,18 +14,9 @@ export function usedCapital(amount: number): number {
   return Math.max(MIN_CAPITAL, Math.min(MAX_CAPITAL, amount));
 }
 
-/** The symbol route lists trades without share counts. Its sizing rule gives them back. */
-export function fillsFromSymbolTrades(trades: SymbolTrade[], capital: number, transactionLimit: number): Fill[] {
-  let cash = capital;
-  let shares = 0;
-  return trades.map(({ date, action, price }) => {
-    const before = shares;
-    if (action === "BUY" || action === "ADD") shares += Math.floor(Math.min(cash, transactionLimit) / price);
-    else if (action.startsWith("REDUCE")) shares -= Number(action.slice(7)) || 0;
-    else shares = 0;
-    cash += (before - shares) * price;
-    return { date, price, sharesAfter: shares };
-  });
+/** The one-stock replay accepts any positive max investment. */
+export function usedMaxInvestment(amount: number): number {
+  return Math.max(1, Math.min(MAX_CAPITAL, amount));
 }
 
 /**

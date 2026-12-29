@@ -85,16 +85,16 @@ export default function SimulationPage() {
         <Disclosure title="How a replay works">
           <p>
             A replay walks through past closing prices one day at a time and trades whenever the app would have told you to. One stock uses its own
-            saved average and RSI settings, and the limits the strategy recommends for that kind of stock in a portfolio the size of your starting
-            money. Money it has not invested stays in cash and counts toward the total. Your watchlist uses the same shortlist and risk rules as the iOS app and shares one pot of cash.
-            When the size limit is on, only the top list and ETFs take part.
+            saved average and the app&apos;s buy, add and trim rules, with its own RSI gate switch. Its max investment is the stock limit, and each
+            trade takes the share of it the strategy recommends for that kind of stock. Your watchlist uses the same shortlist and risk rules as the
+            iOS app and shares one pot of cash. When the size limit is on, only the top list and ETFs take part.
           </p>
           <p className="mt-3">
-            One stock is compared with putting the same starting money into SPY on the first day. For your watchlist, buy and hold is the same
+            One stock is plotted as its max investment plus what the trades have gained or lost, and compared with putting that whole max investment into SPY on the first day. For your watchlist, buy and hold is the same
             money spread evenly over the same stocks on the first day and left alone.
           </p>
           <p className="mt-3">
-            Score, AI sentiment, wash-sale and long-term-only rules are left out on purpose, as in the iOS app. Past results do not predict future
+            Score checks for new buys, AI sentiment, wash-sale and long-term-only rules are left out on purpose, as in the iOS app. Past results do not predict future
             ones.
           </p>
         </Disclosure>

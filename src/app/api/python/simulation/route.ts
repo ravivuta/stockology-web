@@ -4,7 +4,8 @@ import {
   calculateTradingLimits,
   computeIosRecommendation,
   computeRiskReturnScore,
-  recommendedWatchlistSize,
+  estimateReduceQty,
+  scaledEntryShares,
   selectedAnalystTarget,
   type IosStockInput,
 } from "@/lib/ios-recommendation";
@@ -22,6 +23,7 @@ type TradeRecord = {
   action: string;
   price: number;
   profit: number | null;
+  sharesAfter: number;
 };
 
 type SellTargetReference =
@@ -80,15 +82,21 @@ function resolveSellTargetReference(args: {
   };
 }
 
-function rsiGateFromPayload(payload: Record<string, unknown>) {
-  return {
-    useRSIGating: payload.useRSIGating == null ? false : Boolean(payload.useRSIGating),
-    rsiPeriod: Math.trunc(clampNumber(payload.rsiPeriod, 14, 2, 30)),
-    rsiOversoldThreshold: clampNumber(payload.rsiOversoldThreshold, 30, 10, 50),
-    rsiOverboughtThreshold: clampNumber(payload.rsiOverboughtThreshold, 70, 50, 90),
-    rsiHysteresisPoints: clampNumber(payload.rsiHysteresisPoints, 5, 0, 20),
-    rsiMinRisingDays: Math.trunc(clampNumber(payload.rsiMinRisingDays, 2, 1, 5)),
-  };
+/** The RSI settings the live recommendations use. */
+const RSI_GATE = {
+  rsiPeriod: 14,
+  rsiOversoldThreshold: 30,
+  rsiOverboughtThreshold: 70,
+  rsiHysteresisPoints: 5,
+  rsiMinRisingDays: 2,
+};
+/** Enough history for the RSI average to settle, as it does in the live recommendations. */
+const RSI_HISTORY_DAYS = 252;
+
+function optionalNumber(value: unknown): number | undefined {
+  if (value == null || value === "") return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
 }
 
 export async function POST(request: NextRequest) {
@@ -105,13 +113,15 @@ export async function POST(request: NextRequest) {
   }
 
   const years = Math.trunc(clampNumber(payload.years ?? 1, 1, 1, 5));
-  const capital = clampNumber(payload.capital ?? 10000, 10000, 1000, 10_000_000);
+  // The max investment is the stock limit.
+  const capital = clampNumber(payload.capital ?? 10000, 10000, 1, 10_000_000);
   const shortSMA = Math.trunc(clampNumber(payload.shortSMA ?? 50, 50, 2, 500));
   const dynamicFactor = clampNumber(payload.dynamicFactor ?? 20, 20, 0, 100);
   const etfProfitTargetPercent = clampNumber(payload.etfProfitTargetPercent ?? 50, 50, 0, 500);
   const stockProfitTargetPercent = clampNumber(payload.stockProfitTargetPercent ?? 50, 50, 0, 500);
-  const rsiGate = rsiGateFromPayload(payload);
-  const useRSIGating = rsiGate.useRSIGating;
+  const rsiGate = RSI_GATE;
+  const useRSIGating = payload.useRSIGating == null ? true : Boolean(payload.useRSIGating);
+  const useTraderMode = payload.useTraderMode === true;
   const manualTarget = payload.targetPrice != null ? Number(payload.targetPrice) : undefined;
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -132,7 +142,7 @@ export async function POST(request: NextRequest) {
       : supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: historyDays }),
     supabase
       .from("ticker_data")
-      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean, company_name, is_etf, beta")
+      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean, company_name, is_etf, beta, trailing_pe, return_on_equity, profit_margin, debt_to_equity, moat_score, dividend_yield, payout_ratio")
       .filter("symbol", "eq", postgrestEqValue(symbol))
       .maybeSingle(),
     supabase
@@ -180,23 +190,22 @@ export async function POST(request: NextRequest) {
     payload.peg != null ? Number(payload.peg) : tickerRow?.peg_ratio != null ? Number(tickerRow.peg_ratio) : undefined;
   const isETF =
     payload.isETF != null ? Boolean(payload.isETF) : tickerRow?.is_etf != null ? Boolean(tickerRow.is_etf) : false;
-  const beta =
-    payload.beta != null ? Number(payload.beta) : tickerRow?.beta != null ? Number(tickerRow.beta) : undefined;
-  // Size the position as the app's strategy would for this kind of stock in a portfolio of `capital`.
-  const idealWatchlistSize = recommendedWatchlistSize(capital);
-  const watchlistCount = Math.trunc(clampNumber(payload.watchlistCount ?? idealWatchlistSize, idealWatchlistSize, 1, 500));
-  const etfCount = Math.trunc(clampNumber(payload.etfCount ?? 1, 1, 0, 500));
-  const { stockLimit, transactionLimit } = calculateTradingLimits(
-    capital,
-    isETF,
-    null,
-    watchlistCount,
-    marketCap,
+  const beta = optionalNumber(payload.beta) ?? optionalNumber(tickerRow?.beta);
+  const stockLimit = capital;
+  // Keep the strategy's own per-trade share of the stock limit for this kind of stock.
+  const recommended = calculateTradingLimits(capital, isETF, null, 10, marketCap, beta);
+  const transactionLimit = stockLimit * (recommended.transactionLimit / recommended.stockLimit);
+  const escalatingEntry = payload.escalatingEntry === true || isETF;
+  const fundamentals = {
     beta,
-    isETF ? clampNumber(payload.etfConcentrationFactor ?? 1, 1, 1, 50) : 1,
-    isETF ? clampNumber(payload.etfMinPortfolioRatio ?? 0, 0, 0, 1) : 0,
-    isETF ? etfCount : 0
-  );
+    trailingPE: optionalNumber(payload.trailingPE) ?? optionalNumber(tickerRow?.trailing_pe),
+    returnOnEquity: optionalNumber(payload.returnOnEquity) ?? optionalNumber(tickerRow?.return_on_equity),
+    profitMargin: optionalNumber(payload.profitMargin) ?? optionalNumber(tickerRow?.profit_margin),
+    debtToEquity: optionalNumber(payload.debtToEquity) ?? optionalNumber(tickerRow?.debt_to_equity),
+    moatScore: optionalNumber(payload.moatScore) ?? optionalNumber(tickerRow?.moat_score),
+    dividendYield: optionalNumber(payload.dividendYield) ?? optionalNumber(tickerRow?.dividend_yield),
+    payoutRatio: optionalNumber(payload.payoutRatio) ?? optionalNumber(tickerRow?.payout_ratio),
+  };
   const aiSentimentScore =
     sentimentRow?.sentiment_score != null ? Number(sentimentRow.sentiment_score) : undefined;
   const sellTargetReference = resolveSellTargetReference({
@@ -207,6 +216,7 @@ export async function POST(request: NextRequest) {
     stockProfitTargetPercent,
   });
 
+  // Cash may go below zero: the engine can add up to twice the stock limit.
   let cash = capital;
   let shares = 0;
   let positionAvg: number | null = null;
@@ -218,16 +228,21 @@ export async function POST(request: NextRequest) {
   let maxDrawdown = 0;
   const returns: number[] = [];
   const trades: TradeRecord[] = [];
+  const closes = history.map((row) => row.close);
+  const lookback = Math.max(shortSMA, RSI_HISTORY_DAYS);
 
   for (let index = shortSMA; index < history.length; index += 1) {
     const current = history[index];
     if (!current) continue;
-    const recentCloses = history.slice(Math.max(0, index - shortSMA), index).map((row) => row.close);
+    const price = current.close;
+    // Ending on this day's close keeps the RSI reading the same whatever time the replay runs.
+    const recentCloses = closes.slice(Math.max(0, index + 1 - lookback), index + 1);
+    const averageCost = positionAvg ?? 0;
     const stock: IosStockInput = {
       symbol,
       quantity: shares,
-      averageCost: positionAvg ?? 0,
-      lastPrice: current.close,
+      averageCost,
+      lastPrice: price,
       shortSMA,
       dynamicFactor,
       stockLimit,
@@ -241,14 +256,10 @@ export async function POST(request: NextRequest) {
       analystAvg,
       marketCap,
       peg,
+      ...fundamentals,
       aiSentimentScore,
-      enableRSIReversalGate:
-        payload.enableRSIReversalGate == null ? true : Boolean(payload.enableRSIReversalGate),
-      rsiPeriod: payload.rsiPeriod != null ? Number(payload.rsiPeriod) : 14,
-      rsiOversoldThreshold: payload.rsiOversoldThreshold != null ? Number(payload.rsiOversoldThreshold) : 30,
-      rsiOverboughtThreshold: payload.rsiOverboughtThreshold != null ? Number(payload.rsiOverboughtThreshold) : 70,
-      rsiHysteresisPoints: payload.rsiHysteresisPoints != null ? Number(payload.rsiHysteresisPoints) : 5,
-      rsiMinRisingDays: payload.rsiMinRisingDays != null ? Number(payload.rsiMinRisingDays) : 2,
+      enableRSIReversalGate: useRSIGating,
+      ...rsiGate,
     };
     stock.score = stock.isETF ? undefined : computeRiskReturnScore(stock);
 
@@ -260,71 +271,52 @@ export async function POST(request: NextRequest) {
       relaxScoreRequirement: true,
       useAISentiment: false,
       useRSIGating,
-      rsiPeriod: rsiGate.rsiPeriod,
-      rsiOversoldThreshold: rsiGate.rsiOversoldThreshold,
-      rsiOverboughtThreshold: rsiGate.rsiOverboughtThreshold,
-      rsiHysteresisPoints: rsiGate.rsiHysteresisPoints,
-      rsiMinRisingDays: rsiGate.rsiMinRisingDays,
+      ...rsiGate,
+      useTraderMode,
+      escalatingEntry,
       sellOnlyLongTermQualified: false,
     });
 
     const selectedTargetForUpside = selectedAnalystTarget(stock).value;
     const hasEnoughUpside =
-      selectedTargetForUpside != null && selectedTargetForUpside > 0 && current.close > 0
-        ? ((selectedTargetForUpside - current.close) / current.close) * 100 >= 25
+      selectedTargetForUpside != null && selectedTargetForUpside > 0 && price > 0
+        ? ((selectedTargetForUpside - price) / price) * 100 >= 25
         : true;
+    const costBasis = shares * averageCost;
 
-    if (rec.action === "BUY" && positionAvg == null) {
-      const sharesToBuy = Math.floor(Math.min(cash, transactionLimit) / current.close);
-      if (sharesToBuy > 0 && hasEnoughUpside) {
-        shares = sharesToBuy;
-        cash -= sharesToBuy * current.close;
-        positionAvg = current.close;
-        buySignals += 1;
-        trades.push({ date: current.date, action: rec.action, price: current.close, profit: null });
-      }
-    } else if (rec.action === "ADD" && positionAvg != null && hasEnoughUpside) {
-      const sharesToBuy = Math.floor(Math.min(cash, transactionLimit) / current.close);
+    if ((rec.action === "BUY" || rec.action === "ADD") && hasEnoughUpside) {
+      const priorPurchases = transactionLimit > 0 && shares > 0 ? Math.round(costBasis / transactionLimit) : 0;
+      const sharesToBuy = scaledEntryShares(transactionLimit, priorPurchases, costBasis, stockLimit, price, escalatingEntry);
       if (sharesToBuy > 0) {
-        const totalCost: number = shares * positionAvg + sharesToBuy * current.close;
         shares += sharesToBuy;
-        positionAvg = totalCost / shares;
-        cash -= sharesToBuy * current.close;
+        positionAvg = (costBasis + sharesToBuy * price) / shares;
+        cash -= sharesToBuy * price;
         buySignals += 1;
-        trades.push({ date: current.date, action: rec.action, price: current.close, profit: null });
+        trades.push({ date: current.date, action: rec.action, price, profit: null, sharesAfter: shares });
       }
     } else if (rec.action === "SELL" && positionAvg != null && shares > 0) {
-      const profit = (current.close - positionAvg) * shares;
-      cash += shares * current.close;
+      const profit = (price - positionAvg) * shares;
+      cash += shares * price;
       sellSignals += 1;
       totalTrades += 1;
       if (profit > 0) wins += 1;
-      trades.push({ date: current.date, action: rec.action, price: current.close, profit });
-      returns.push(((current.close - positionAvg) / positionAvg) * 100);
+      trades.push({ date: current.date, action: rec.action, price, profit, sharesAfter: 0 });
+      returns.push(((price - positionAvg) / positionAvg) * 100);
       shares = 0;
       positionAvg = null;
     } else if (rec.action === "REDUCE" && positionAvg != null && shares > 0) {
-      const costBasis = shares * positionAvg;
-      const unrealizedGain = (current.close - positionAvg) * shares;
-      const moneyToFree = costBasis - stockLimit;
-      const sharesToReduce =
-        moneyToFree > transactionLimit && unrealizedGain > moneyToFree
-          ? Math.floor(moneyToFree / current.close)
-          : 0;
-      if (sharesToReduce > 0 && sharesToReduce < shares) {
-        const profit = (current.close - positionAvg) * sharesToReduce;
-        cash += sharesToReduce * current.close;
+      const unrealizedGain = (price - positionAvg) * shares;
+      const sharesToReduce = Math.min(shares, estimateReduceQty(price, costBasis, stockLimit, transactionLimit, unrealizedGain));
+      if (sharesToReduce > 0) {
+        const profit = (price - positionAvg) * sharesToReduce;
+        cash += sharesToReduce * price;
         shares -= sharesToReduce;
-        trades.push({
-          date: current.date,
-          action: `${rec.action} ${sharesToReduce}`,
-          price: current.close,
-          profit,
-        });
+        if (shares <= 0) positionAvg = null;
+        trades.push({ date: current.date, action: rec.action, price, profit, sharesAfter: shares });
       }
     }
 
-    const value = cash + shares * current.close;
+    const value = cash + shares * price;
     if (value > maxValue) maxValue = value;
     maxDrawdown = Math.max(maxDrawdown, ((maxValue - value) / Math.max(maxValue, 0.0001)) * 100);
   }
@@ -373,11 +365,12 @@ export async function POST(request: NextRequest) {
         `Rebuy factor: ${dynamicFactor.toFixed(2)}%`,
         `Stock limit: $${stockLimit.toFixed(2)}`,
         `Transaction limit: $${transactionLimit.toFixed(2)}`,
-        `RSI gate: ${
+        `Lab RSI gate: ${
           useRSIGating
             ? `on (${rsiGate.rsiPeriod}-day, oversold ${rsiGate.rsiOversoldThreshold}, overbought ${rsiGate.rsiOverboughtThreshold}, hysteresis ${rsiGate.rsiHysteresisPoints}, rising days ${rsiGate.rsiMinRisingDays})`
             : "off"
         }`,
+        `Mode: ${useTraderMode ? "trader" : "investor"}`,
         isETF
           ? `ETF profit target setting: ${etfProfitTargetPercent.toFixed(0)}%`
           : `Stock profit target setting: ${stockProfitTargetPercent.toFixed(0)}%`,
@@ -386,10 +379,10 @@ export async function POST(request: NextRequest) {
       considered: [
         "ETF/Stock profit target settings",
         useRSIGating
-          ? `RSI gate (${rsiGate.rsiPeriod}-day, oversold ${rsiGate.rsiOversoldThreshold}, overbought ${rsiGate.rsiOverboughtThreshold})`
-          : "RSI gate off",
+          ? `Lab RSI gate (${rsiGate.rsiPeriod}-day, oversold ${rsiGate.rsiOversoldThreshold}, overbought ${rsiGate.rsiOverboughtThreshold})`
+          : "Lab RSI gate off",
         "Stock-level strategy parameters (SMA, dynamic factor)",
-        "Limits the strategy recommends for this kind of stock",
+        "The app's own buy, add and trim sizes, with the per-trade share it recommends for this kind of stock",
       ],
       notConsidered: [
         "AI Sentiment (latest news digest)",

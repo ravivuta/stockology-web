@@ -791,7 +791,7 @@ export function sentimentLabelForScore(score: number): string {
   return "Bearish";
 }
 
-function estimateReduceQty(
+export function estimateReduceQty(
   currentPrice: number,
   costBasis: number,
   stockLimit: number,
@@ -2991,7 +2991,7 @@ export function scoreBreakdownRows(stock: IosStockInput): {
   };
 }
 
-function scaledEntryShares(
+export function scaledEntryShares(
   transactionLimit: number,
   priorPurchases: number,
   costBasis: number,
