@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { scoreTextClass } from "@/app/(app)/watchlist/tiers";
 import { useShortlist } from "@/hooks/useShortlist";
 import { Change, SectionTitle } from "@/components/ui/kit";
-import { loadHistoricalPayloadBySymbol, loadHistoricalPayloadForSymbol } from "@/lib/historical-price-client";
+import { applyLabFundamentals, loadLabFundamentals, loadLabPrices, loadLabPricesBySymbol } from "@/lib/lab-session-cache";
 import { INDEX_WARMUP_DAYS, strategyIndexes, type LabIndex, type LabStrategyId } from "@/lib/lab-strategies";
 import { labHistoryDays, labReplayStartIndex } from "@/lib/lab-replay-window";
 import { formatCurrency, formatSignedCurrency } from "@/lib/numberFormat";
@@ -83,7 +83,7 @@ export type LabStrategyChoice = { labStrategy: LabStrategyId; labIndex: LabIndex
 /** The strategy fields both replay routes read, with the index history it needs. */
 export async function strategyPayload(choice: LabStrategyChoice, days: number) {
   const indexes = strategyIndexes(choice.labStrategy, choice.labIndex);
-  const indexHistories = indexes.length ? await loadHistoricalPayloadBySymbol(indexes, days + INDEX_WARMUP_DAYS).catch(() => ({})) : {};
+  const indexHistories = indexes.length ? await loadLabPricesBySymbol(indexes, days + INDEX_WARMUP_DAYS).catch(() => ({})) : {};
   return { ...choice, indexHistories };
 }
 
@@ -108,20 +108,27 @@ export function useShortlistReplay() {
       const requestedYears = parseInt(years, 10) || 1;
       const maxSMA = Math.max(...stocks.map((stock) => Math.max(2, Math.trunc(stock.shortSMA || 50))), 50);
       const days = labHistoryDays(requestedYears, maxSMA);
-      const [spyPoints] = await Promise.all([
-        loadHistoricalPayloadForSymbol("SPY", days + 60).catch(() => []),
+      const symbols = stocks.map((stock) => stock.symbol);
+      const spyLoad = loadLabPrices("SPY", days + 60).catch(() => [] as PricePoint[]);
+      const fundLoad = loadLabFundamentals(symbols);
+      await Promise.all([
+        spyLoad,
+        fundLoad,
         ...stocks.map(async ({ symbol }) => {
-          const points = await loadHistoricalPayloadForSymbol(symbol, days);
+          const points = await loadLabPrices(symbol, days);
           if (points.length > 0) histories[symbol] = points;
           setPricesLoaded((n) => n + 1);
         }),
       ]);
-      spy = spyPoints;
+      spy = await spyLoad;
+      const funds = await fundLoad;
+      const labSession = symbols.every((symbol) => funds[symbol]?.complete === true);
       const res = await fetch(`${basePath}/api/python/watchlist-simulation`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           years: requestedYears,
+          labSession,
           histories,
           portfolioSize: capital,
           shortlistOnly: true,
@@ -135,7 +142,7 @@ export function useShortlistReplay() {
           stockProfitTargetPercent: state.stockProfitTarget,
           useRSIGating,
           monthlyFunding,
-          stocks: stocks.map((stock) => ({ ...stock, recommendation: undefined })),
+          stocks: stocks.map((stock) => ({ ...applyLabFundamentals(stock, funds[stock.symbol]), recommendation: undefined })),
         }),
       });
       finish(await res.json());

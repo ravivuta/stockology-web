@@ -120,20 +120,25 @@ export async function POST(request: NextRequest) {
 
   const historyDays = labHistoryDays(years, shortSMA);
   const providedHistory = sanitizeProvidedHistory(payload.history);
+  const labSession = payload.labSession === true;
   const [{ data: historyData, error: historyError }, { data: tickerRow }, { data: sentimentRow }] = await Promise.all([
     providedHistory.length > shortSMA
       ? Promise.resolve({ data: providedHistory, error: null })
       : supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: historyDays }),
-    supabase
-      .from("ticker_data")
-      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean, company_name, is_etf, beta, trailing_pe, return_on_equity, profit_margin, debt_to_equity, moat_score, dividend_yield, payout_ratio")
-      .filter("symbol", "eq", postgrestEqValue(symbol))
-      .maybeSingle(),
-    supabase
-      .from("ai_sentiment_scores")
-      .select("symbol, sentiment_score")
-      .filter("symbol", "eq", postgrestEqValue(symbol))
-      .maybeSingle(),
+    labSession
+      ? Promise.resolve({ data: null })
+      : supabase
+          .from("ticker_data")
+          .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean, company_name, is_etf, beta, trailing_pe, return_on_equity, profit_margin, debt_to_equity, moat_score, dividend_yield, payout_ratio")
+          .filter("symbol", "eq", postgrestEqValue(symbol))
+          .maybeSingle(),
+    labSession
+      ? Promise.resolve({ data: null })
+      : supabase
+          .from("ai_sentiment_scores")
+          .select("symbol, sentiment_score")
+          .filter("symbol", "eq", postgrestEqValue(symbol))
+          .maybeSingle(),
   ]);
 
   if (historyError) {
@@ -199,8 +204,11 @@ export async function POST(request: NextRequest) {
     payoutRatio: optionalNumber(payload.payoutRatio) ?? optionalNumber(tickerRow?.payout_ratio),
   };
   const rebuyDrop = formatRebuyDrop({ beta, isETF }, dynamicFactor);
-  const aiSentimentScore =
-    sentimentRow?.sentiment_score != null ? Number(sentimentRow.sentiment_score) : undefined;
+  const aiSentimentScore = labSession
+    ? optionalNumber(payload.sentimentScore)
+    : sentimentRow?.sentiment_score != null
+      ? Number(sentimentRow.sentiment_score)
+      : undefined;
   const sellTargetReference = resolveSellTargetReference({
     analystTarget,
     manualTarget,

@@ -200,6 +200,7 @@ export async function POST(request: NextRequest) {
     return !stock || !provided || provided.length <= Math.max(2, Math.trunc(stock.shortSMA || 50));
   });
 
+  const labSession = payload.labSession === true;
   const [historyResults, { data: tickerRows, error: tickerError }] = await Promise.all([
     Promise.all(
       symbolsNeedingFetch.map(async (symbol) => {
@@ -210,10 +211,12 @@ export async function POST(request: NextRequest) {
         return { symbol, data: data as HistoryRow[] | null, error };
       })
     ),
-    supabase
-      .from("ticker_data")
-      .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean, beta, moat_score, company_name, is_etf")
-      .filter("symbol", "in", postgrestInList(symbols)),
+    labSession
+      ? Promise.resolve({ data: [], error: null })
+      : supabase
+          .from("ticker_data")
+          .select("symbol, analyst_average, market_cap, peg_ratio, analyst_target, analyst_target_low, analyst_target_median, analyst_target_high, analyst_target_mean, beta, moat_score, company_name, is_etf")
+          .filter("symbol", "in", postgrestInList(symbols)),
   ]);
 
   if (tickerError) {

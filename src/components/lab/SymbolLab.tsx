@@ -5,7 +5,7 @@ import { useShortlist } from "@/hooks/useShortlist";
 import { ManualProfitTargetMark } from "@/components/stock/ManualProfitTargetMark";
 import { Change, EmptyState, SectionTitle, Switch } from "@/components/ui/kit";
 import { LineChart } from "@/components/ui/LineChart";
-import { loadHistoricalPayloadForSymbol } from "@/lib/historical-price-client";
+import { loadLabFundamentals, loadLabPrices, loadLabSymbolProfile } from "@/lib/lab-session-cache";
 import {
   calculateTradingLimits,
   etfConcentrationFactorFromGuidance,
@@ -26,9 +26,8 @@ import {
 import { labHistoryDays } from "@/lib/lab-replay-window";
 import { formatCurrency, formatSignedCurrency } from "@/lib/numberFormat";
 import { recommendationTextClass } from "@/lib/recommendation";
-import { postgrestEqValue } from "@/lib/postgrest-symbol";
 import type { PricePoint } from "@/lib/stock-chart";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
+import { hasSupabaseConfig } from "@/lib/supabase/client";
 import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
 import {
   Fact,
@@ -147,7 +146,7 @@ export function SymbolLab({
   useEffect(() => {
     if (!needsIndex) return;
     let cancelled = false;
-    loadHistoricalPayloadForSymbol("QQQ", INDEX_WARMUP_DAYS)
+    loadLabPrices("QQQ", INDEX_WARMUP_DAYS)
       .then((points) => {
         if (!cancelled) setHasQqq(points.length >= 200);
       })
@@ -225,17 +224,13 @@ export function SymbolLab({
     if (!untracked || !hasSupabaseConfig()) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const { data } = await createClient()
-        .from("ticker_data")
-        .select("market_cap, beta, is_etf")
-        .filter("symbol", "eq", postgrestEqValue(untracked))
-        .maybeSingle();
+      const data = await loadLabSymbolProfile(untracked);
       if (cancelled) return;
       setProfile({
         symbol: untracked,
-        marketCap: data?.market_cap != null ? Number(data.market_cap) : undefined,
-        beta: data?.beta != null ? Number(data.beta) : undefined,
-        isETF: data?.is_etf === true,
+        marketCap: data?.marketCap,
+        beta: data?.beta,
+        isETF: data?.isETF === true,
       });
     }, 300);
     return () => {
@@ -300,7 +295,7 @@ export function SymbolLab({
   useEffect(() => {
     if (!trackedSymbol) return;
     let cancelled = false;
-    loadHistoricalPayloadForSymbol(trackedSymbol, days)
+    loadLabPrices(trackedSymbol, days)
       .then((points) => {
         if (!cancelled) setPreview({ symbol: trackedSymbol, points });
       })
@@ -328,42 +323,48 @@ export function SymbolLab({
     const requestedYears = parseInt(years, 10) || 1;
     try {
       [history, spy] = await Promise.all([
-        loadHistoricalPayloadForSymbol(typed, days),
-        loadHistoricalPayloadForSymbol("SPY", days + 60).catch(() => []),
+        loadLabPrices(typed, days),
+        loadLabPrices("SPY", days + 60).catch(() => []),
       ]);
-      const strategyFields = await strategyPayload({ labStrategy: strategyId, labIndex: indexChoice }, days);
+      const [strategyFields, funds] = await Promise.all([
+        strategyPayload({ labStrategy: strategyId, labIndex: indexChoice }, days),
+        loadLabFundamentals([typed]),
+      ]);
+      const fund = funds[typed];
       setPricesLoaded(true);
       const res = await fetch(`${basePath}/api/python/simulation`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...strategyFields,
+          labSession: fund?.complete === true,
           symbol: typed,
           history,
           capital: capitalUsed,
           years: requestedYears,
           shortSMA: trackedStock?.shortSMA,
           dynamicFactor: trackedStock?.dynamicFactor,
-          beta: limitProfile?.beta,
-          marketCap: limitProfile?.marketCap,
-          isETF: limitProfile?.isETF,
+          beta: trackedStock?.beta ?? fund?.beta ?? limitProfile?.beta,
+          marketCap: trackedStock?.marketCap ?? fund?.marketCap ?? limitProfile?.marketCap,
+          isETF: trackedStock?.isETF ?? fund?.isETF ?? limitProfile?.isETF,
           escalatingEntry: trackedStock ? isShortlisted(trackedStock) : false,
           useRSIGating: labRsi,
           monthlyFunding: labMonthly,
-          trailingPE: trackedStock?.trailingPE,
-          returnOnEquity: trackedStock?.returnOnEquity,
-          profitMargin: trackedStock?.profitMargin,
-          debtToEquity: trackedStock?.debtToEquity,
-          moatScore: trackedStock?.moatScore,
-          dividendYield: trackedStock?.dividendYield,
-          payoutRatio: trackedStock?.payoutRatio,
-          analystTarget: trackedStock?.analystTarget,
-          analystTargetLow: trackedStock?.analystTargetLow,
-          analystTargetMedian: trackedStock?.analystTargetMedian,
-          analystTargetHigh: trackedStock?.analystTargetHigh,
-          analystTargetMean: trackedStock?.analystTargetMean,
-          analystAvg: trackedStock?.analystAvg,
-          peg: trackedStock?.peg,
+          trailingPE: trackedStock?.trailingPE ?? fund?.trailingPE,
+          returnOnEquity: trackedStock?.returnOnEquity ?? fund?.returnOnEquity,
+          profitMargin: trackedStock?.profitMargin ?? fund?.profitMargin,
+          debtToEquity: trackedStock?.debtToEquity ?? fund?.debtToEquity,
+          moatScore: trackedStock?.moatScore ?? fund?.moatScore,
+          dividendYield: trackedStock?.dividendYield ?? fund?.dividendYield,
+          payoutRatio: trackedStock?.payoutRatio ?? fund?.payoutRatio,
+          analystTarget: trackedStock?.analystTarget ?? fund?.analystTarget,
+          analystTargetLow: trackedStock?.analystTargetLow ?? fund?.analystTargetLow,
+          analystTargetMedian: trackedStock?.analystTargetMedian ?? fund?.analystTargetMedian,
+          analystTargetHigh: trackedStock?.analystTargetHigh ?? fund?.analystTargetHigh,
+          analystTargetMean: trackedStock?.analystTargetMean ?? fund?.analystTargetMean,
+          analystAvg: trackedStock?.analystAvg ?? fund?.analystAvg,
+          peg: trackedStock?.peg ?? fund?.peg,
+          sentimentScore: trackedStock?.aiSentimentScore ?? fund?.sentimentScore,
           etfProfitTargetPercent: etfProfitTarget,
           stockProfitTargetPercent: stockProfitTarget,
           targetPrice: trackedStock?.targetPrice,
