@@ -8,11 +8,11 @@ import { useMemo } from "react";
 import { BrandMark } from "@/components/landing/BrandMark";
 import { NAV_ITEMS } from "@/components/nav/navItems";
 import { useSignOut } from "@/components/nav/useSignOut";
-import { Figure, IconButton } from "@/components/ui/kit";
-import { accountBalances } from "@/lib/account-balances";
+import { Change, Figure, IconButton } from "@/components/ui/kit";
 import { normalizeAppPathname } from "@/lib/base-path";
 import { isCashSymbol } from "@/lib/cash-accounts";
-import { formatWholeCurrency } from "@/lib/numberFormat";
+import { isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
+import { formatCurrency, formatNumberMax2, formatWholeCurrency } from "@/lib/numberFormat";
 import { cn } from "@/lib/utils";
 import { usePortfolioStore } from "@/store/portfolioStore";
 
@@ -48,15 +48,23 @@ export default function Sidebar({ userDisplayName, userEmail, planLabel }: Sideb
   const pathname = normalizeAppPathname(usePathname());
   const signOut = useSignOut();
   const stocks = usePortfolioStore((s) => s.stocks);
-  const lotsBySymbol = usePortfolioStore((s) => s.lotsBySymbol);
-  const fixedIncomeByAccount = usePortfolioStore((s) => s.fixedIncomeByAccount);
   const showAmounts = usePortfolioStore((s) => s.homeShowsAmountValues);
-  const accounts = useMemo(
-    () => accountBalances(stocks, lotsBySymbol, fixedIncomeByAccount),
-    [stocks, lotsBySymbol, fixedIncomeByAccount]
-  );
-  const total = accounts.reduce((sum, a) => sum + a.value, 0);
+  const holdings = useMemo(() => {
+    return stocks
+      .filter((stock) => stock.quantity > 0 && !isCashSymbol(stock.symbol) && !isFixedIncomeSymbol(stock.symbol))
+      .map((stock) => {
+        const price = stock.lastPrice ?? 0;
+        const costBasis = stock.quantity * stock.averageCost;
+        const value = stock.quantity * price;
+        const gain = value - costBasis;
+        const gainPct = costBasis > 0.0001 ? (gain / costBasis) * 100 : null;
+        return { symbol: stock.symbol, quantity: stock.quantity, price, value, gain, gainPct, costBasis };
+      })
+      .sort((a, b) => b.costBasis - a.costBasis || a.symbol.localeCompare(b.symbol))
+      .slice(0, 5);
+  }, [stocks]);
   const watched = stocks.filter((s) => !isCashSymbol(s.symbol)).length;
+  const hidden = "••••";
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col border-r border-border bg-background px-3.5 pb-4 pt-6 lg:flex">
@@ -74,20 +82,38 @@ export default function Sidebar({ userDisplayName, userEmail, planLabel }: Sideb
           />
         ))}
       </nav>
-      {accounts.length ? (
-        <section className="mt-8 min-h-0 overflow-y-auto px-3" aria-label="Accounts">
-          <h2 className="mb-2 text-xs text-subtle">Accounts</h2>
+      {holdings.length ? (
+        <section className="mt-8 min-h-0 overflow-y-auto px-3" aria-label="Holdings">
+          <h2 className="mb-2 text-xs text-subtle">Holdings</h2>
           <ul>
-            {accounts.map((a) => (
-              <li key={a.name} className="flex min-h-[34px] items-center justify-between gap-3 text-sm">
-                <span className="truncate" title={a.name}>
-                  {a.name}
-                </span>
-                <span className="text-subtle">
-                  {showAmounts ? <Figure value={a.value} format={formatWholeCurrency} /> : `${Math.round((a.value / total) * 100)}%`}
-                </span>
-              </li>
-            ))}
+            {holdings.map((holding) => {
+              const pct =
+                holding.gainPct == null
+                  ? null
+                  : `${Math.round(holding.gainPct) >= 0 ? "+" : "−"}${Math.abs(Math.round(holding.gainPct))}%`;
+              return (
+                <li key={holding.symbol} className="py-1.5 text-sm">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="truncate font-medium" title={holding.symbol}>
+                      {holding.symbol}
+                    </span>
+                    <span className="shrink-0 text-subtle">
+                      {showAmounts ? <Figure value={holding.price} format={formatCurrency} /> : hidden}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-subtle">
+                    {formatNumberMax2(holding.quantity)}
+                    {" · "}
+                    {showAmounts ? formatWholeCurrency(holding.value) : hidden}
+                    {" · "}
+                    <Change value={holding.gain}>
+                      {showAmounts ? `${holding.gain >= 0 ? "+" : ""}${formatWholeCurrency(holding.gain)}` : hidden}
+                      {pct ? ` (${pct})` : ""}
+                    </Change>
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}
