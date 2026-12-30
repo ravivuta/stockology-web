@@ -4,6 +4,7 @@ import { computeRiskReturnScore, recommendedWatchlistSize, symbolsForSimulation,
 import { createLabStrategy, LAB_RSI_HISTORY_DAYS } from "@/lib/lab-strategy-engine";
 import { resolveHistoryClose, sanitizeProvidedHistoryMap } from "@/lib/historical-price-server";
 import { monthlyReleasesByDate } from "@/lib/lab-monthly-funding";
+import { labHistoryDays, labReplayStartIndex } from "@/lib/lab-replay-window";
 import { postgrestInList } from "@/lib/postgrest-symbol";
 import type { StockHolding } from "@/store/portfolioStore";
 
@@ -190,7 +191,7 @@ export async function POST(request: NextRequest) {
   });
 
   const maxSMA = Math.max(...universe.map((stock) => Math.max(2, Math.trunc(stock.shortSMA || 50))), 50);
-  const historyDays = years * 252 + maxSMA + 80;
+  const historyDays = labHistoryDays(years, maxSMA);
   const symbols = universe.map((stock) => stock.symbol);
   const providedHistories = sanitizeProvidedHistoryMap(payload.histories);
   const symbolsNeedingFetch = symbols.filter((symbol) => {
@@ -303,7 +304,6 @@ export async function POST(request: NextRequest) {
   const peakInvested = new Map<string, number>();
   const historyLookup = new Map(validStocks.map((stock) => [stock.symbol, histories.get(stock.symbol) ?? []]));
   const closesBySymbol = new Map(validStocks.map((stock) => [stock.symbol, (historyLookup.get(stock.symbol) ?? []).map((row) => row.close)]));
-  const requestedTradingDays = years * 252;
   // Walk the calendar in order, so every stock draws on the shared cash on the same day.
   const timeline: { stock: (typeof validStocks)[number]; absIndex: number; date: string }[] = [];
   for (const stock of validStocks) {
@@ -312,7 +312,12 @@ export async function POST(request: NextRequest) {
     stockTotalTrades.set(stock.symbol, 0);
     peakInvested.set(stock.symbol, 0);
     const history = historyLookup.get(stock.symbol) ?? [];
-    for (let absIndex = Math.max(stock.shortSMA, history.length - requestedTradingDays); absIndex < history.length; absIndex += 1) {
+    const startIndex = labReplayStartIndex(
+      history.map((row) => row.date),
+      years,
+      stock.shortSMA,
+    );
+    for (let absIndex = startIndex; absIndex < history.length; absIndex += 1) {
       timeline.push({ stock, absIndex, date: history[absIndex].date });
     }
   }

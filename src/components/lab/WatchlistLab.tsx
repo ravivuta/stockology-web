@@ -7,6 +7,7 @@ import { useShortlist } from "@/hooks/useShortlist";
 import { Change, SectionTitle } from "@/components/ui/kit";
 import { loadHistoricalPayloadBySymbol, loadHistoricalPayloadForSymbol } from "@/lib/historical-price-client";
 import { INDEX_WARMUP_DAYS, strategyIndexes, type LabIndex, type LabStrategyId } from "@/lib/lab-strategies";
+import { labHistoryDays, labReplayStartIndex } from "@/lib/lab-replay-window";
 import { formatCurrency, formatSignedCurrency } from "@/lib/numberFormat";
 import { formatScore } from "@/lib/marketFormat";
 import type { PricePoint } from "@/lib/stock-chart";
@@ -106,7 +107,7 @@ export function useShortlistReplay() {
     try {
       const requestedYears = parseInt(years, 10) || 1;
       const maxSMA = Math.max(...stocks.map((stock) => Math.max(2, Math.trunc(stock.shortSMA || 50))), 50);
-      const days = requestedYears * 252 + maxSMA + 80;
+      const days = labHistoryDays(requestedYears, maxSMA);
       const [spyPoints] = await Promise.all([
         loadHistoricalPayloadForSymbol("SPY", days + 60).catch(() => []),
         ...stocks.map(async ({ symbol }) => {
@@ -222,14 +223,20 @@ function WatchlistResult({
   const years = finished.data.years ?? (Number.parseInt(finished.years, 10) || 1);
 
   const lines = useMemo(() => {
-    const runs = result.stockContributions.map((c) => {
+    const runs = result.stockContributions.flatMap((c) => {
       const history = histories[c.symbol] ?? [];
       const sma = Math.min(500, Math.max(2, Math.trunc(stocks.find((s) => s.symbol === c.symbol)?.shortSMA || 50)));
-      return {
+      const startIndex = labReplayStartIndex(
+        history.map((point) => point.date),
+        years,
+        sma,
+      );
+      if (history.length <= startIndex) return [];
+      return [{
         history,
-        startIndex: Math.max(sma, history.length - years * 252),
+        startIndex,
         fills: (c.tradeLog ?? []).map((t) => ({ date: t.date, price: t.price, sharesAfter: t.totalQty ?? 0 })),
-      };
+      }];
     });
     const replay = buildReplay(capital, runs, result.finalPortfolioValue, { monthly, years });
     return replay ? dollarReplay(replay, capital, spy, { monthly, years }) : null;

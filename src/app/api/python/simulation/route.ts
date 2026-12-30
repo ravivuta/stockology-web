@@ -4,6 +4,7 @@ import { calculateTradingLimits, formatRebuyDrop, type IosStockInput } from "@/l
 import { createLabStrategy, LAB_RSI_GATE, LAB_RSI_HISTORY_DAYS } from "@/lib/lab-strategy-engine";
 import { resolveHistoryClose, sanitizeProvidedHistory } from "@/lib/historical-price-server";
 import { monthlyReleasesByDate } from "@/lib/lab-monthly-funding";
+import { labHistoryDays, labReplayStartIndex } from "@/lib/lab-replay-window";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
 
 type HistoryRow = {
@@ -117,7 +118,7 @@ export async function POST(request: NextRequest) {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const historyDays = years * 252 + shortSMA + 80;
+  const historyDays = labHistoryDays(years, shortSMA);
   const providedHistory = sanitizeProvidedHistory(payload.history);
   const [{ data: historyData, error: historyError }, { data: tickerRow }, { data: sentimentRow }] = await Promise.all([
     providedHistory.length > shortSMA
@@ -149,6 +150,14 @@ export async function POST(request: NextRequest) {
 
   if (history.length <= shortSMA) {
     return jsonError(`Insufficient historical data for ${symbol}. Need more than ${shortSMA} daily closes.`);
+  }
+  const startIndex = labReplayStartIndex(
+    history.map((row) => row.date),
+    years,
+    shortSMA,
+  );
+  if (startIndex >= history.length) {
+    return jsonError(`No ${symbol} closes fall inside the selected Lab window.`);
   }
 
   const analystTarget =
@@ -204,7 +213,7 @@ export async function POST(request: NextRequest) {
   // Monthly funding releases cash over the replay and cannot spend more than has been released.
   const releases = monthlyFunding
     ? monthlyReleasesByDate(
-        history.slice(shortSMA).map((row) => row.date),
+        history.slice(startIndex).map((row) => row.date),
         capital,
         years,
       )
@@ -225,7 +234,7 @@ export async function POST(request: NextRequest) {
   let lab: Awaited<ReturnType<typeof createLabStrategy>>;
   try {
     lab = await createLabStrategy(supabase, payload, {
-      startDate: history[shortSMA].date,
+      startDate: history[startIndex].date,
       historyDays,
       useRSIGating,
       etfProfitTargetPercent,
@@ -235,7 +244,7 @@ export async function POST(request: NextRequest) {
     return jsonError(error instanceof Error ? error.message : String(error));
   }
 
-  for (let index = shortSMA; index < history.length; index += 1) {
+  for (let index = startIndex; index < history.length; index += 1) {
     const current = history[index];
     if (!current) continue;
     if (releases) cash += releases.get(current.date) ?? 0;
@@ -344,6 +353,7 @@ export async function POST(request: NextRequest) {
       labStrategy: lab.id,
       strategyLabel: lab.label,
       shortSMA,
+      startIndex,
       dynamicFactor,
       rebuyDrop,
       stockLimit,

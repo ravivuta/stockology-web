@@ -23,6 +23,7 @@ import {
   type LabIndex,
   type LabStrategyId,
 } from "@/lib/lab-strategies";
+import { labHistoryDays } from "@/lib/lab-replay-window";
 import { formatCurrency, formatSignedCurrency } from "@/lib/numberFormat";
 import { recommendationTextClass } from "@/lib/recommendation";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
@@ -65,6 +66,7 @@ type SingleSimulationResponse = {
     labStrategy: LabStrategyId;
     strategyLabel: string;
     shortSMA: number;
+    startIndex?: number;
     dynamicFactor: number;
     rebuyDrop: string;
     stockLimit: number;
@@ -215,7 +217,7 @@ export function SymbolLab({
   const group = selected === ETF_CHOICE ? etfs : selected === ALL_CHOICE ? choices : shortlist;
   const typed = wholeList ? "" : selected === OTHER_CHOICE ? otherSymbol.trim().toUpperCase() : selected;
   const trackedStock = useMemo(() => stocks.find((stock) => stock.symbol === typed), [stocks, typed]);
-  const days = (parseInt(years, 10) || 1) * 252 + (trackedStock?.shortSMA ?? 50) + 80;
+  const days = labHistoryDays(parseInt(years, 10) || 1, trackedStock?.shortSMA ?? 50);
 
   // An untracked symbol still needs its size and risk to get a recommended limit.
   const untracked = !trackedStock && /^[A-Z0-9.^-]{1,10}$/.test(typed) ? typed : null;
@@ -542,7 +544,7 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
     const fills = result.trades;
     const replay: ReplayLines | null =
       criteria && history.length > criteria.shortSMA
-        ? buildReplay(capital, [{ history, startIndex: criteria.shortSMA, fills }], capital * (1 + result.totalReturn / 100), { monthly, years })
+        ? buildReplay(capital, [{ history, startIndex: criteria.startIndex ?? criteria.shortSMA, fills }], capital * (1 + result.totalReturn / 100), { monthly, years })
         : null;
     const lines = replay ? dollarReplay(replay, capital, spy, { monthly, years }) : null;
     const rows = result.trades.map((trade, i) => ({
