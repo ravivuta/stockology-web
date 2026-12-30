@@ -580,6 +580,14 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
           lines={lines}
           notes={notes}
           dollars
+          price={
+            lines
+              ? lines.dates.map((date) => {
+                  const point = history.find((row) => row.date.slice(0, 10) === date);
+                  return point && point.close > 0 ? point.close : null;
+                })
+              : undefined
+          }
         />
         <div className={LAB_RAIL}>
           <FactSection title="Results">

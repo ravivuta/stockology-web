@@ -123,6 +123,7 @@ export function ReplayHero({
   lines,
   notes,
   dollars = false,
+  price,
 }: {
   from: number;
   to: number;
@@ -135,6 +136,8 @@ export function ReplayHero({
   notes?: Map<string, DayNote[]>;
   /** `lines` hold dollar values. An empty `hold` leaves the comparison out. */
   dollars?: boolean;
+  /** One-stock close on each replay date. Drawn on the left axis; dollar lines move to the right. */
+  price?: (number | null)[];
 }) {
   const { marks, zero } = useMemo(() => {
     const out: ChartMark[] = [];
@@ -155,14 +158,17 @@ export function ReplayHero({
     () =>
       lines
         ? [
-            { name: "Strategy", values: lines.strategy, tone: "you" as const, area: true },
-            ...(lines.hold.length ? [{ name: holdNote, values: lines.hold, tone: "market" as const }] : []),
+            ...(price?.length === lines.dates.length ? [{ name: "Price", values: price, tone: "buy" as const }] : []),
+            { name: "Strategy", values: lines.strategy, tone: "you" as const, area: true, ...(price?.length === lines.dates.length ? { axis: "right" as const } : {}) },
+            ...(lines.hold.length ? [{ name: holdNote, values: lines.hold, tone: "market" as const, ...(price?.length === lines.dates.length ? { axis: "right" as const } : {}) }] : []),
           ]
         : [],
-    [lines, holdNote],
+    [lines, holdNote, price],
   );
   const holdEnd = lines?.hold.length ? lines.hold[lines.hold.length - 1] : null;
+  const priceEnd = price?.length ? price[price.length - 1] : null;
   const value = (n: number) => (dollars ? `${n < 0 ? "−" : ""}$${formatCurrency(Math.abs(n))}` : formatPct(n));
+  const priceLabel = (n: number) => `$${formatCurrency(n)}`;
 
   return (
     <div className="min-w-0">
@@ -173,6 +179,11 @@ export function ReplayHero({
         <RollingMoney from={from} to={to} />
       </p>
       <p className="mt-2 flex flex-wrap gap-x-7 gap-y-1 text-[15px]">
+        {priceEnd != null ? (
+          <LegendItem color="var(--rec-buy)" label="Price">
+            {priceLabel(priceEnd)}
+          </LegendItem>
+        ) : null}
         <LegendItem color="var(--chart-you)" label="Strategy">
           <Change value={returnPct}>{dollars ? value(to) : formatPct(returnPct)}</Change>
         </LegendItem>
@@ -196,14 +207,28 @@ export function ReplayHero({
           marks={marks}
           height="clamp(260px, 42vh, 400px)"
           dateTicks={5}
-          format={value}
-          formatTick={(n) =>
-            dollars ? `${n < 0 ? "−" : ""}$${formatWholeCurrency(Math.abs(n))}` : `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatNumberMax2(Math.abs(n))}%`
+          format={price?.length === lines.dates.length ? priceLabel : value}
+          formatTick={
+            price?.length === lines.dates.length
+              ? (n) => `$${formatWholeCurrency(n)}`
+              : (n) => (dollars ? `${n < 0 ? "−" : ""}$${formatWholeCurrency(Math.abs(n))}` : `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatNumberMax2(Math.abs(n))}%`)
+          }
+          formatRight={price?.length === lines.dates.length ? value : undefined}
+          formatRightTick={
+            price?.length === lines.dates.length
+              ? (n) => (dollars ? `${n < 0 ? "−" : ""}$${formatWholeCurrency(Math.abs(n))}` : `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatNumberMax2(Math.abs(n))}%`)
+              : undefined
           }
           formatDate={(d, use) => (use === "tip" ? formatDay(d) : formatMonth(d))}
           tip={(i) => (
             <>
               <p className="mb-1 whitespace-nowrap text-xs text-subtle">{formatDay(lines.dates[i])}</p>
+              {price?.[i] != null ? (
+                <p className="flex justify-between gap-6 whitespace-nowrap">
+                  <span>Price</span>
+                  <span style={{ color: "var(--rec-buy)" }}>{priceLabel(price[i] as number)}</span>
+                </p>
+              ) : null}
               <p className="flex justify-between gap-6 whitespace-nowrap">
                 <span>Strategy</span>
                 <span className="text-primary">{value(lines.strategy[i])}</span>

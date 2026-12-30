@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { paddedValueDomain } from "@/lib/chart-y-domain";
 
 export type ChartTone = "you" | "market" | "price" | "quiet" | "loss" | "buy" | "sell" | "fixed";
-export type ChartSeries = { name: string; values: (number | null)[]; tone: ChartTone; area?: boolean; dashed?: boolean };
+export type ChartSeries = { name: string; values: (number | null)[]; tone: ChartTone; area?: boolean; dashed?: boolean; axis?: "right" };
 /** A horizontal price level. `fill` shades the side where the level applies. */
 export type ChartLevel = { value: number; label: string; tone: ChartTone; fill?: "below" | "above"; dashed?: boolean; labelInFill?: boolean };
 export type ChartMark = { index: number; label: string; tone?: ChartTone };
@@ -67,6 +67,8 @@ export function LineChart({
   series,
   format,
   formatTick = format,
+  formatRight,
+  formatRightTick = formatRight,
   formatDate = (d) => d,
   levels = [],
   marks = [],
@@ -84,6 +86,9 @@ export function LineChart({
   series: ChartSeries[];
   format: (n: number) => string;
   formatTick?: (n: number) => string;
+  /** Formats a series marked `axis: "right"`. Those series use their own scale. */
+  formatRight?: (n: number) => string;
+  formatRightTick?: (n: number) => string;
   formatDate?: (date: string, use: "tip" | "axis") => string;
   levels?: ChartLevel[];
   marks?: ChartMark[];
@@ -105,14 +110,23 @@ export function LineChart({
   const end = dates.length - 1;
   const index = at == null ? end : Math.min(at, end);
 
+  const dual = series.some((s) => s.axis === "right");
   const [lo, hi] = useMemo(() => {
     if (domain) return domain;
-    const all = [...series.flatMap((s) => s.values), ...levels.map((l) => l.value)].filter((v): v is number => v != null && Number.isFinite(v));
+    const left = dual ? series.filter((s) => s.axis !== "right") : series;
+    const all = [...left.flatMap((s) => s.values), ...(dual ? [] : levels.map((l) => l.value))].filter((v): v is number => v != null && Number.isFinite(v));
     return paddedValueDomain(all, 0.1);
-  }, [domain, series, levels]);
+  }, [domain, series, levels, dual]);
+  const [rightLo, rightHi] = useMemo(() => {
+    if (!dual) return [lo, hi] as [number, number];
+    const all = [...series.filter((s) => s.axis === "right").flatMap((s) => s.values), ...levels.map((l) => l.value)].filter(
+      (v): v is number => v != null && Number.isFinite(v),
+    );
+    return paddedValueDomain(all, 0.1);
+  }, [dual, series, levels, lo, hi]);
 
   const target = useMemo(() => series.map((s) => resample(s.values)), [series]);
-  const frame = useMemo(() => ({ values: target, lo, hi }), [target, lo, hi]);
+  const frame = useMemo(() => ({ values: target, lo, hi, rightLo, rightHi }), [target, lo, hi, rightLo, rightHi]);
   const [drawn, setDrawn] = useState(frame);
   const from = useRef(frame);
 
@@ -134,6 +148,8 @@ export function LineChart({
         const next = {
           lo: mix(start.lo, frame.lo),
           hi: mix(start.hi, frame.hi),
+          rightLo: mix(start.rightLo, frame.rightLo),
+          rightHi: mix(start.rightHi, frame.rightHi),
           values: frame.values.map((v, s) =>
             v.map((b, i) => {
               const a = start.values[s][i];
@@ -149,6 +165,11 @@ export function LineChart({
   }, [frame, reduce]);
 
   const y = (v: number) => (1 - (v - drawn.lo) / (drawn.hi - drawn.lo)) * 100;
+  const yRight = (v: number) => (1 - (v - drawn.rightLo) / (drawn.rightHi - drawn.rightLo)) * 100;
+  const yFor = (seriesIndex: number, v: number) => (series[seriesIndex]?.axis === "right" ? yRight(v) : y(v));
+  const scaleFor = (seriesIndex: number) =>
+    series[seriesIndex]?.axis === "right" ? ([drawn.rightLo, drawn.rightHi] as const) : ([drawn.lo, drawn.hi] as const);
+  const show = (seriesIndex: number, v: number) => (series[seriesIndex]?.axis === "right" && formatRight ? formatRight(v) : format(v));
   const x = (i: number) => (end > 0 ? (i / end) * 100 : 0);
   const scrub = (i: number | null) => {
     setAt(i);
@@ -179,6 +200,15 @@ export function LineChart({
   return (
     <div className={className}>
       <div className="flex" style={{ height }}>
+        {dual ? (
+          <div className="relative w-14 shrink-0" aria-hidden="true">
+            {niceTicks(lo, hi, ticks).map((t) => (
+              <span key={t} className="absolute right-3 -translate-y-1/2 whitespace-nowrap text-xs text-subtle" style={{ top: `${y(t)}%` }}>
+                {formatTick(t)}
+              </span>
+            ))}
+          </div>
+        ) : null}
         <div
           className="relative min-w-0 flex-1 cursor-crosshair touch-pan-y rounded-sm outline-offset-4"
           role="slider"
@@ -189,7 +219,7 @@ export function LineChart({
           aria-valuenow={index}
           aria-valuetext={`${formatDate(dates[index], "tip")}: ${series
             .filter((s) => s.values[index] != null)
-            .map((s) => `${s.name} ${format(s.values[index] as number)}`)
+            .map((s) => `${s.name} ${show(series.indexOf(s), s.values[index] as number)}`)
             .join(", ")}`}
           onPointerMove={follow}
           onPointerDown={follow}
@@ -206,21 +236,21 @@ export function LineChart({
                 <span
                   className="absolute inset-x-0"
                   style={{
-                    ...(l.fill === "below" ? { top: `${y(l.value)}%`, bottom: 0 } : { top: 0, bottom: `${100 - y(l.value)}%` }),
+                    ...(l.fill === "below" ? { top: `${dual ? yRight(l.value) : y(l.value)}%`, bottom: 0 } : { top: 0, bottom: `${100 - (dual ? yRight(l.value) : y(l.value))}%` }),
                     background: `linear-gradient(${l.fill === "below" ? 180 : 0}deg, color-mix(in srgb, ${CHART_INK[l.tone]} 20%, transparent), color-mix(in srgb, ${CHART_INK[l.tone]} 4%, transparent))`,
                   }}
                 />
               ) : null}
               <span
                 className={cn("absolute inset-x-0 border-t", l.dashed && "border-dashed")}
-                style={{ top: `${y(l.value)}%`, borderColor: CHART_INK[l.tone] }}
+                style={{ top: `${dual ? yRight(l.value) : y(l.value)}%`, borderColor: CHART_INK[l.tone] }}
               />
               {l.label ? (
                 l.fill && l.labelInFill ? (
                   <span
                     className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-sm px-1 text-xs"
                     style={{
-                      top: `${l.fill === "below" ? (y(l.value) + 100) / 2 : y(l.value) / 2}%`,
+                      top: `${l.fill === "below" ? ((dual ? yRight(l.value) : y(l.value)) + 100) / 2 : (dual ? yRight(l.value) : y(l.value)) / 2}%`,
                       color: CHART_INK[l.tone],
                       background: "color-mix(in srgb, var(--theme-background) 72%, transparent)",
                     }}
@@ -228,7 +258,7 @@ export function LineChart({
                     {l.label}
                   </span>
                 ) : (
-                  <span className="absolute left-0 -translate-y-full pb-0.5 text-xs" style={{ top: `${y(l.value)}%`, color: CHART_INK[l.tone] }}>
+                  <span className="absolute left-0 -translate-y-full pb-0.5 text-xs" style={{ top: `${dual ? yRight(l.value) : y(l.value)}%`, color: CHART_INK[l.tone] }}>
                     {l.label}
                   </span>
                 )
@@ -250,16 +280,16 @@ export function LineChart({
               </defs>
               {series.map((s, i) =>
                 s.area ? (
-                  <path key={`${s.name}-area`} d={`${toPath(drawn.values[i] ?? [], drawn.lo, drawn.hi)}L1000 1000L0 1000Z`} fill={`url(#${gradient})`} />
+                  <path key={`${s.name}-area`} d={`${toPath(drawn.values[i] ?? [], ...scaleFor(i))}L1000 1000L0 1000Z`} fill={`url(#${gradient})`} />
                 ) : null
               )}
               {[...series.keys()].reverse().map((i) => (
                 <path
                   key={series[i].name}
-                  d={toPath(drawn.values[i] ?? [], drawn.lo, drawn.hi)}
+                  d={toPath(drawn.values[i] ?? [], ...scaleFor(i))}
                   fill="none"
                   stroke={CHART_INK[series[i].tone]}
-                  strokeWidth={i === 0 ? 2 : 1.5}
+                  strokeWidth={series[i].name === "Strategy" || (!dual && i === 0) ? 2 : 1.5}
                   strokeDasharray={series[i].dashed ? dashedPattern : undefined}
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
@@ -268,10 +298,11 @@ export function LineChart({
             </svg>
           </motion.div>
           {marks.map((m) => {
-            const v = series[0]?.values[m.index];
+            const markAt = Math.max(0, series.findIndex((s) => s.name === "Strategy"));
+            const v = series[markAt]?.values[m.index];
             if (v == null) return null;
             return (
-              <span key={`${m.index}-${m.label}`} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(m.index)}%`, top: `${y(v)}%` }}>
+              <span key={`${m.index}-${m.label}`} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(m.index)}%`, top: `${yFor(markAt, v)}%` }}>
                 <span className="block h-2.5 w-2.5 rounded-full border-2 bg-background" style={{ borderColor: CHART_INK[m.tone ?? "you"] }} />
                 <span className="absolute left-1/2 top-3.5 -translate-x-1/2 whitespace-nowrap text-xs" style={{ color: CHART_INK[m.tone ?? "you"] }}>
                   {m.label}
@@ -280,14 +311,14 @@ export function LineChart({
             );
           })}
           {at != null ? <span className="pointer-events-none absolute inset-y-0 w-px bg-border-strong" style={{ left: `${x(index)}%` }} /> : null}
-          {series.map((s) => {
+          {series.map((s, i) => {
             const v = s.values[index];
             if (v == null) return null;
             return (
               <span
                 key={s.name}
                 className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-4 ring-background"
-                style={{ left: `${x(index)}%`, top: `${y(v)}%`, background: CHART_INK[s.tone] }}
+                style={{ left: `${x(index)}%`, top: `${yFor(i, v)}%`, background: CHART_INK[s.tone] }}
               />
             );
           })}
@@ -305,7 +336,7 @@ export function LineChart({
                     s.values[index] == null ? null : (
                       <p key={s.name} className="flex justify-between gap-6 whitespace-nowrap">
                         <span>{s.name}</span>
-                        <span style={{ color: CHART_INK[s.tone] }}>{format(s.values[index] as number)}</span>
+                        <span style={{ color: CHART_INK[s.tone] }}>{show(series.indexOf(s), s.values[index] as number)}</span>
                       </p>
                     )
                   )}
@@ -315,14 +346,14 @@ export function LineChart({
           ) : null}
         </div>
         <div className="relative w-14 shrink-0" aria-hidden="true">
-          {niceTicks(lo, hi, ticks).map((t) => (
-            <span key={t} className="absolute left-3 -translate-y-1/2 whitespace-nowrap text-xs text-subtle" style={{ top: `${y(t)}%` }}>
-              {formatTick(t)}
+          {niceTicks(dual ? rightLo : lo, dual ? rightHi : hi, ticks).map((t) => (
+            <span key={t} className="absolute left-3 -translate-y-1/2 whitespace-nowrap text-xs text-subtle" style={{ top: `${dual ? yRight(t) : y(t)}%` }}>
+              {dual && formatRightTick ? formatRightTick(t) : formatTick(t)}
             </span>
           ))}
         </div>
       </div>
-      <div className="mr-14 mt-3 flex justify-between text-xs text-subtle" aria-hidden="true">
+      <div className={cn("mt-3 flex justify-between text-xs text-subtle", dual ? "mx-14" : "mr-14")} aria-hidden="true">
         {axis.map((i, n) => (
           <span key={n} className={cn(n % 2 === 1 && n < axis.length - 1 && "max-sm:hidden", axis.length % 2 === 0 && n === axis.length - 2 && "max-sm:hidden")}>
             {formatDate(dates[i], "axis")}
