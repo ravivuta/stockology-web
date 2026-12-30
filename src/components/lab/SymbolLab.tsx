@@ -325,8 +325,8 @@ export function SymbolLab({
     const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
     let history: PricePoint[] = [];
     let spy: PricePoint[] = [];
+    const requestedYears = parseInt(years, 10) || 1;
     try {
-      const requestedYears = parseInt(years, 10) || 1;
       [history, spy] = await Promise.all([
         loadHistoricalPayloadForSymbol(typed, days),
         loadHistoricalPayloadForSymbol("SPY", days + 60).catch(() => []),
