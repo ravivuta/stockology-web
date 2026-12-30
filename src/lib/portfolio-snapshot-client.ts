@@ -43,6 +43,7 @@ const lastPushedFingerprintByUser = new Map<string, string>();
 const pendingLocalMutationAtByUser = new Map<string, string>();
 const DURABLE_PENDING_KEY = "stocks-pm-pending-portfolio-snapshots:v1";
 const SAVED_LOCAL_MUTATION_KEY = "stocks-pm-saved-local-mutation:v1";
+const APPLIED_CLOUD_SNAPSHOT_KEY = "stocks-pm-applied-cloud-snapshot:v1";
 const durableRetryTimersByUser = new Map<string, number>();
 let accountDeletionBlocksSnapshotPush = false;
 
@@ -307,6 +308,90 @@ function markSnapshotSavedLocalMutation(dataUserId: string, localMutationAt: str
   }
 }
 
+function readAppliedCloudSnapshots(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(APPLIED_CLOUD_SNAPSHOT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const saved: Record<string, string> = {};
+    for (const [userId, value] of Object.entries(parsed)) {
+      if (typeof value === "string" && value) saved[userId] = value;
+    }
+    return saved;
+  } catch {
+    return {};
+  }
+}
+
+/** Remember the cloud snapshot this browser last applied or saved. */
+export function rememberAppliedCloudSnapshot(dataUserId: string, updatedAt: string | null | undefined): void {
+  if (!dataUserId || !updatedAt || typeof window === "undefined") return;
+  if (!Number.isFinite(Date.parse(updatedAt))) return;
+  const saved = readAppliedCloudSnapshots();
+  saved[dataUserId] = updatedAt;
+  try {
+    window.localStorage.setItem(APPLIED_CLOUD_SNAPSHOT_KEY, JSON.stringify(saved));
+  } catch {
+    // A missing marker only makes the next save re-check the cloud timestamp.
+  }
+}
+
+function snapshotUpdatedAt(data: unknown): string | null {
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row !== "object") return null;
+  const updated = (row as { updated_at?: unknown }).updated_at;
+  return typeof updated === "string" && updated ? updated : null;
+}
+
+async function fetchLatestCloudSnapshotUpdatedAt(
+  dataUserId: string,
+  supabase: ReturnType<typeof createClient>
+): Promise<string | null> {
+  const { data, error } = await supabase.rpc("get_latest_portfolio_snapshot", { p_user_id: dataUserId });
+  if (error) {
+    console.warn("[snapshot] Could not read the latest cloud timestamp.", error.message);
+    return null;
+  }
+  return snapshotUpdatedAt(data);
+}
+
+/**
+ * True when the cloud book moved forward after this browser last applied it,
+ * and this browser does not have a newer unsaved edit.
+ */
+export async function cloudSnapshotIsNewerThanLocalBook(
+  dataUserId: string,
+  localMutationAt?: string | null,
+  supabase = createClient()
+): Promise<boolean> {
+  if (!dataUserId) return false;
+  const cloudUpdatedAt = await fetchLatestCloudSnapshotUpdatedAt(dataUserId, supabase);
+  const cloudMs = Date.parse(cloudUpdatedAt ?? "");
+  if (!Number.isFinite(cloudMs)) return false;
+
+  const unsaved = localPortfolioMutationIsUnsaved(dataUserId);
+  const mutationMs = Date.parse(localMutationAt ?? pendingLocalMutationAtByUser.get(dataUserId) ?? "");
+  if (unsaved && Number.isFinite(mutationMs) && cloudMs < mutationMs) {
+    return false;
+  }
+
+  const appliedMs = Date.parse(readAppliedCloudSnapshots()[dataUserId] ?? "");
+  if (Number.isFinite(appliedMs) && cloudMs <= appliedMs) {
+    return false;
+  }
+  return true;
+}
+
+async function rememberLatestCloudSnapshotUpdatedAt(
+  dataUserId: string,
+  supabase: ReturnType<typeof createClient>
+): Promise<void> {
+  const updatedAt = await fetchLatestCloudSnapshotUpdatedAt(dataUserId, supabase);
+  rememberAppliedCloudSnapshot(dataUserId, updatedAt);
+}
+
 /** True when this browser has a portfolio edit that has not been confirmed in the snapshot. */
 export function localPortfolioMutationIsUnsaved(dataUserId: string): boolean {
   if (!dataUserId) return false;
@@ -365,12 +450,18 @@ async function executePortfolioSnapshotSlice(
     return { error: null, skipped: true, fingerprint };
   }
 
+  const supabase = options?.supabase ?? createClient();
+  if (await cloudSnapshotIsNewerThanLocalBook(dataUserId, options?.localMutationAt, supabase)) {
+    console.warn("[pushPortfolioSnapshotSlice] Skipping save; cloud snapshot is newer than this browser's book.");
+    clearDurablePendingSnapshot(dataUserId);
+    return { error: null, skipped: true, fingerprint };
+  }
+
   // Kept until the save lands, so closing the page midway does not lose the edit.
   const earlier = readDurablePendingSnapshots()[dataUserId];
   const failedBefore = earlier?.fingerprint === fingerprint ? earlier : undefined;
   rememberDurablePendingSnapshot(dataUserId, slice, options, fingerprint, failedBefore?.retryCount ?? 0, failedBefore?.notified);
 
-  const supabase = options?.supabase ?? createClient();
   let saved = await upsertPortfolioSnapshotForCloudUser(supabase, dataUserId, slice, {
     allowEmptyHoldings: options?.allowEmptyHoldings,
   });
@@ -396,6 +487,7 @@ async function executePortfolioSnapshotSlice(
     markLastPushedPortfolioFingerprint(dataUserId, fingerprint);
     markSnapshotSavedLocalMutation(dataUserId, options?.localMutationAt);
     clearDurablePendingSnapshot(dataUserId);
+    await rememberLatestCloudSnapshotUpdatedAt(dataUserId, supabase);
     await flushCapitalFlows(dataUserId, options);
   } else {
     const pending = readDurablePendingSnapshots()[dataUserId];
@@ -506,7 +598,15 @@ export async function flushCurrentPortfolioSnapshotNow(
 
   const state = usePortfolioStore.getState();
   const slice = portfolioSliceFromStore(state);
-  noteUnsavedLocalPortfolioMutation(dataUserId, state.lastLocalMutationAt);
+  const fingerprint = portfolioSyncFingerprint(slice);
+  // Hiding the page is not itself an edit. Saving an unchanged book can overwrite a newer cloud snapshot.
+  if (
+    !force &&
+    !localPortfolioMutationIsUnsaved(dataUserId) &&
+    getLastPushedPortfolioFingerprint(dataUserId) === fingerprint
+  ) {
+    return { error: null, skipped: true };
+  }
 
   const result = await pushPortfolioSnapshotSlice(dataUserId, slice, {
     force,
@@ -533,6 +633,9 @@ export async function patchCurrentPortfolioSnapshotCash(
 
   const state = usePortfolioStore.getState();
   const supabase = createClient();
+  if (await cloudSnapshotIsNewerThanLocalBook(dataUserId, state.lastLocalMutationAt, supabase)) {
+    return { error: null, patched: false };
+  }
   const result = await patchPortfolioSnapshotCashForCloudUser(
     supabase,
     dataUserId,
@@ -566,6 +669,9 @@ export async function patchCurrentPortfolioSnapshotHoldings(
   const state = usePortfolioStore.getState();
   const slice = portfolioSliceFromStore(state);
   const supabase = createClient();
+  if (await cloudSnapshotIsNewerThanLocalBook(dataUserId, state.lastLocalMutationAt, supabase)) {
+    return { error: null, patched: false };
+  }
   const flowIds = pendingCapitalFlows(dataUserId).map((flow) => flow.id);
   const result = await patchPortfolioSnapshotHoldingsForCloudUser(supabase, dataUserId, slice, removedSymbols);
   if (!result.error && result.patched) {

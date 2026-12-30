@@ -5,6 +5,7 @@ import { parseCloudSnapshotForStore } from "@/lib/cloud-snapshot-hydration";
 import {
   portfolioHoldingsIdentityFingerprint,
   portfolioOptimizationFingerprint,
+  portfolioSyncFingerprint,
   loadGlobalSettingsForUser,
   patchFromCloudGlobalSettings,
   saveGlobalSettingsForUser,
@@ -21,8 +22,10 @@ import {
 } from "@/lib/clear-portfolio-client-state";
 import {
   flushCurrentPortfolioSnapshotNow,
+  markLastPushedPortfolioFingerprint,
   noteUnsavedLocalPortfolioMutation,
   pushPortfolioSnapshotSlice,
+  rememberAppliedCloudSnapshot,
   retryPendingPortfolioSnapshot,
   unsavedPortfolioSlice,
 } from "@/lib/portfolio-snapshot-client";
@@ -166,6 +169,7 @@ export function PortfolioCloudBridge({
         const unsaved = unsavedPortfolioSlice(dataUserId, cloudSnapshot.updated_at);
         if (unsaved) {
           usePortfolioStore.getState().replaceFromCloudSync({ ...unsaved, onboardingComplete: true });
+          rememberAppliedCloudSnapshot(dataUserId, cloudSnapshot.updated_at);
           sessionStorage.setItem(key, "1");
           setSyncReady(true);
           return;
@@ -190,6 +194,17 @@ export function PortfolioCloudBridge({
             Object.values(parsedCloud.fixedIncomeByAccount).some((value) => Number(value) > 0.005) ||
             mergedStocks.length > 0,
         });
+        const applied = usePortfolioStore.getState();
+        markLastPushedPortfolioFingerprint(
+          dataUserId,
+          portfolioSyncFingerprint({
+            cashBalance: applied.cashBalance,
+            fixedIncomeByAccount: applied.fixedIncomeByAccount,
+            stocks: applied.stocks,
+            lotsBySymbol: applied.lotsBySymbol,
+          })
+        );
+        rememberAppliedCloudSnapshot(dataUserId, cloudSnapshot.updated_at);
         sessionStorage.setItem(key, "1");
         setSyncReady(true);
         return;

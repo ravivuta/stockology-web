@@ -12,6 +12,7 @@ import {
   flushCurrentPortfolioSnapshotNow,
   localPortfolioMutationIsUnsaved,
   markLastPushedPortfolioFingerprint,
+  rememberAppliedCloudSnapshot,
 } from "@/lib/portfolio-snapshot-client";
 import { localCalendarDay } from "@/lib/ios-recommendation";
 import { recordLiveHistoricalPrice } from "@/lib/historical-price-cache";
@@ -296,6 +297,7 @@ export async function runRefreshPipeline(
               lotsBySymbol: applied.lotsBySymbol,
             })
           );
+          rememberAppliedCloudSnapshot(dataUserId, data.snapshot.updated_at);
         }
         snapshotWritten = true;
       }

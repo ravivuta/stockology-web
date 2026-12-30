@@ -27,7 +27,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // Holdings are AES-256-CBC encrypted at rest; must read via RPC which decrypts server-side.
     supabase.rpc("get_latest_portfolio_snapshot", { p_user_id: dataUserId }),
   ]);
-  const latestSnapshot = snapRes.data as { holdings: unknown; cash_balance: unknown; total_portfolio_value: unknown } | null;
+  const latestSnapshot = snapRes.data as {
+    holdings: unknown;
+    cash_balance: unknown;
+    total_portfolio_value: unknown;
+    updated_at?: string | null;
+  } | null;
   const snapErr = snapRes.error;
 
   let hasCloudPortfolio = false;
