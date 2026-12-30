@@ -72,6 +72,7 @@ type Finished = {
   spy: PricePoint[];
   groupLabel: string;
   stocks: StockHolding[];
+  monthly: boolean;
 };
 
 const STOCKS_SHOWN = 8;
@@ -92,7 +93,7 @@ export function useShortlistReplay() {
   const [pricesLoaded, setPricesLoaded] = useState(0);
   const [total, setTotal] = useState(0);
 
-  async function run(stocks: StockHolding[], capital: number, years: string, useRSIGating: boolean, choice: LabStrategyChoice, groupLabel: string) {
+  async function run(stocks: StockHolding[], capital: number, years: string, useRSIGating: boolean, monthlyFunding: boolean, choice: LabStrategyChoice, groupLabel: string) {
     setLoading(true);
     setPricesLoaded(0);
     setTotal(stocks.length);
@@ -101,7 +102,7 @@ export function useShortlistReplay() {
     const state = usePortfolioStore.getState();
     const histories: Record<string, PricePoint[]> = {};
     let spy: PricePoint[] = [];
-    const finish = (data: WatchlistSimulationResponse) => setFinished({ data, years, capital, histories, spy, stocks, groupLabel });
+    const finish = (data: WatchlistSimulationResponse) => setFinished({ data, years, capital, histories, spy, stocks, groupLabel, monthly: monthlyFunding });
     try {
       const requestedYears = parseInt(years, 10) || 1;
       const maxSMA = Math.max(...stocks.map((stock) => Math.max(2, Math.trunc(stock.shortSMA || 50))), 50);
@@ -132,6 +133,7 @@ export function useShortlistReplay() {
           etfProfitTargetPercent: state.etfProfitTarget,
           stockProfitTargetPercent: state.stockProfitTarget,
           useRSIGating,
+          monthlyFunding,
           stocks: stocks.map((stock) => ({ ...stock, recommendation: undefined })),
         }),
       });
@@ -216,7 +218,7 @@ function WatchlistResult({
 }) {
   const [showAll, setShowAll] = useState(false);
   const { tickerClass } = useShortlist();
-  const { capital, histories, spy, stocks } = finished;
+  const { capital, histories, spy, stocks, monthly } = finished;
   const years = finished.data.years ?? (Number.parseInt(finished.years, 10) || 1);
 
   const lines = useMemo(() => {
@@ -229,9 +231,9 @@ function WatchlistResult({
         fills: (c.tradeLog ?? []).map((t) => ({ date: t.date, price: t.price, sharesAfter: t.totalQty ?? 0 })),
       };
     });
-    const replay = buildReplay(capital, runs, result.finalPortfolioValue);
-    return replay ? dollarReplay(replay, capital, spy) : null;
-  }, [capital, histories, result, spy, stocks, years]);
+    const replay = buildReplay(capital, runs, result.finalPortfolioValue, { monthly, years });
+    return replay ? dollarReplay(replay, capital, spy, { monthly, years }) : null;
+  }, [capital, histories, monthly, result, spy, stocks, years]);
   const spyEnd = lines?.hold.length ? lines.hold[lines.hold.length - 1] : null;
 
   const rows = showAll ? result.stockContributions : result.stockContributions.slice(0, STOCKS_SHOWN);

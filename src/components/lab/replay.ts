@@ -1,3 +1,4 @@
+import { monthlyReleasesByDate, type LabFunding } from "@/lib/lab-monthly-funding";
 import { formatDecimal } from "@/lib/numberFormat";
 import type { PricePoint } from "@/lib/stock-chart";
 
@@ -23,15 +24,18 @@ export function usedMaxInvestment(amount: number): number {
  * Day by day value, in percent, of the replayed strategy and of splitting the same money evenly and holding.
  * Returns null unless the last day lands on the total the server reported, so a wrong line is never drawn.
  */
-export function buildReplay(capital: number, runs: ReplayRun[], reportedFinal: number): ReplayLines | null {
+export function buildReplay(capital: number, runs: ReplayRun[], reportedFinal: number, funding?: LabFunding): ReplayLines | null {
   const live = runs.map((r) => ({ ...r, at: r.startIndex, nextFill: 0, cash: 0, shares: 0, close: 0, first: 0 }));
   if (live.length === 0 || live.some((r) => r.history.length <= r.startIndex)) return null;
   const dates = [...new Set(live.flatMap((r) => r.history.slice(r.startIndex).map((p) => p.date.slice(0, 10))))].sort();
   const strategy: number[] = [];
   const hold: number[] = [];
   let finalValue = capital;
+  const releases = funding?.monthly ? monthlyReleasesByDate(dates, capital, funding.years) : null;
+  let released = 0;
 
   for (const date of dates) {
+    released += releases?.get(date) ?? 0;
     let gain = 0;
     let holdGrowth = 0;
     for (const r of live) {
@@ -45,8 +49,9 @@ export function buildReplay(capital: number, runs: ReplayRun[], reportedFinal: n
       gain += r.cash + r.shares * r.close;
       if (r.first) holdGrowth += r.close / r.first - 1;
     }
-    finalValue = capital + gain;
-    strategy.push((gain / capital) * 100);
+    // Monthly funding leaves unreleased cash out of the total, so the line rises as cash is released.
+    finalValue = (releases ? released : capital) + gain;
+    strategy.push(((finalValue - capital) / capital) * 100);
     hold.push((holdGrowth / live.length) * 100);
   }
   const matches = Math.abs(finalValue - reportedFinal) <= Math.max(1, capital * 0.0001);
@@ -57,7 +62,7 @@ export function buildReplay(capital: number, runs: ReplayRun[], reportedFinal: n
  * The same replay in dollars, compared with putting all of `capital` into `benchmark` on the first day.
  * `hold` is empty when the benchmark has no close on or before that first day.
  */
-export function dollarReplay(lines: ReplayLines, capital: number, benchmark: PricePoint[]): ReplayLines {
+export function dollarReplay(lines: ReplayLines, capital: number, benchmark: PricePoint[], funding?: LabFunding): ReplayLines {
   const strategy = lines.strategy.map((pct) => capital * (1 + pct / 100));
   const points = benchmark
     .filter((p) => Number.isFinite(p.close) && p.close > 0)
@@ -67,10 +72,14 @@ export function dollarReplay(lines: ReplayLines, capital: number, benchmark: Pri
   let at = 0;
   let close = 0;
   let shares = 0;
+  const releases = funding?.monthly ? monthlyReleasesByDate(lines.dates, capital, funding.years) : null;
   for (const date of lines.dates) {
     while (at < points.length && points[at].date <= date) close = points[at++].close;
     if (!close) return { ...lines, strategy, hold: [] };
-    if (!shares) shares = capital / close;
+    if (releases) {
+      const slice = releases.get(date) ?? 0;
+      if (slice > 0) shares += slice / close;
+    } else if (!shares) shares = capital / close;
     hold.push(shares * close);
   }
   return { ...lines, strategy, hold };

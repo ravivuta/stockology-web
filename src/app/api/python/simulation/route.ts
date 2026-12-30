@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { calculateTradingLimits, formatRebuyDrop, type IosStockInput } from "@/lib/ios-recommendation";
 import { createLabStrategy, LAB_RSI_GATE, LAB_RSI_HISTORY_DAYS } from "@/lib/lab-strategy-engine";
 import { resolveHistoryClose, sanitizeProvidedHistory } from "@/lib/historical-price-server";
+import { monthlyReleasesByDate } from "@/lib/lab-monthly-funding";
 import { postgrestEqValue } from "@/lib/postgrest-symbol";
 
 type HistoryRow = {
@@ -103,6 +104,7 @@ export async function POST(request: NextRequest) {
   const stockProfitTargetPercent = clampNumber(payload.stockProfitTargetPercent ?? 50, 50, 0, 500);
   const rsiGate = LAB_RSI_GATE;
   const useRSIGating = payload.useRSIGating == null ? true : Boolean(payload.useRSIGating);
+  const monthlyFunding = payload.monthlyFunding == null ? true : Boolean(payload.monthlyFunding);
   const manualTarget = payload.targetPrice != null ? Number(payload.targetPrice) : undefined;
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -198,8 +200,16 @@ export async function POST(request: NextRequest) {
     stockProfitTargetPercent,
   });
 
-  // Cash may go below zero: the engine can add up to twice the stock limit.
-  let cash = capital;
+  // All-at-once cash may go below zero: the engine can add up to twice the stock limit.
+  // Monthly funding releases cash over the replay and cannot spend more than has been released.
+  const releases = monthlyFunding
+    ? monthlyReleasesByDate(
+        history.slice(shortSMA).map((row) => row.date),
+        capital,
+        years,
+      )
+    : null;
+  let cash = monthlyFunding ? 0 : capital;
   let shares = 0;
   let positionAvg: number | null = null;
   let wins = 0;
@@ -228,6 +238,7 @@ export async function POST(request: NextRequest) {
   for (let index = shortSMA; index < history.length; index += 1) {
     const current = history[index];
     if (!current) continue;
+    if (releases) cash += releases.get(current.date) ?? 0;
     const price = current.close;
     // Ending on this day's close keeps the RSI reading the same whatever time the replay runs.
     const recentCloses = closes.slice(Math.max(0, index + 1 - lookback), index + 1);
@@ -262,7 +273,7 @@ export async function POST(request: NextRequest) {
       closes: recentCloses,
       escalatingEntry,
       cash,
-      limitToCash: false,
+      limitToCash: monthlyFunding,
     });
 
     if (decision?.action === "BUY" || decision?.action === "ADD") {

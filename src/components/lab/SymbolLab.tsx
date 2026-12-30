@@ -92,13 +92,15 @@ type SingleSimulationResponse = {
 };
 
 /** The inputs a finished run used, so editing the form never relabels an old result. */
-type Finished = { data: SingleSimulationResponse; symbol: string; capital: number; history: PricePoint[]; spy: PricePoint[] };
+type Finished = { data: SingleSimulationResponse; symbol: string; capital: number; history: PricePoint[]; spy: PricePoint[]; monthly: boolean; years: number };
 
 const TRADES_SHOWN = 20;
 /** Default portfolio size for Lab replays only. */
 const LAB_PORTFOLIO = 100_000;
 /** Kept apart from the recommendations' RSI setting, which this never changes. */
 const LAB_RSI_KEY = "stockology-lab-rsi-gate";
+/** Kept apart from the RSI switch. On releases cash month by month; off keeps all cash available on the first day. */
+const LAB_MONTHLY_KEY = "stockology-lab-monthly-cash";
 
 export const SHORTLIST_CHOICE = "__shortlist";
 const ETF_CHOICE = "__etfs";
@@ -164,6 +166,22 @@ export function SymbolLab({
     setLabRsi(on);
     try {
       localStorage.setItem(LAB_RSI_KEY, on ? "on" : "off");
+    } catch {
+      // The choice still applies until the page reloads.
+    }
+  }
+  const [labMonthly, setLabMonthly] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(LAB_MONTHLY_KEY) === "off") setLabMonthly(false);
+    } catch {
+      // Storage is unavailable, so the default stays.
+    }
+  }, []);
+  function changeLabMonthly(on: boolean) {
+    setLabMonthly(on);
+    try {
+      localStorage.setItem(LAB_MONTHLY_KEY, on ? "on" : "off");
     } catch {
       // The choice still applies until the page reloads.
     }
@@ -296,7 +314,7 @@ export function SymbolLab({
     if (!premium) return;
     if (wholeList) {
       const sized = group.map((stock) => ({ ...stock, ...limitsFor(stock, capitalUsed, 0) }));
-      await shortlistReplay.run(sized, capitalUsed, years, labRsi, { labStrategy: strategyId, labIndex: indexChoice }, GROUPS[selected]);
+      await shortlistReplay.run(sized, capitalUsed, years, labRsi, labMonthly, { labStrategy: strategyId, labIndex: indexChoice }, GROUPS[selected]);
       return;
     }
     setLoading(true);
@@ -329,6 +347,7 @@ export function SymbolLab({
           isETF: limitProfile?.isETF,
           escalatingEntry: trackedStock ? isShortlisted(trackedStock) : false,
           useRSIGating: labRsi,
+          monthlyFunding: labMonthly,
           trailingPE: trackedStock?.trailingPE,
           returnOnEquity: trackedStock?.returnOnEquity,
           profitMargin: trackedStock?.profitMargin,
@@ -348,9 +367,9 @@ export function SymbolLab({
           targetPrice: trackedStock?.targetPrice,
         }),
       });
-      setFinished({ data: await res.json(), symbol: typed, capital: capitalUsed, history, spy });
+      setFinished({ data: await res.json(), symbol: typed, capital: capitalUsed, history, spy, monthly: labMonthly, years: requestedYears });
     } catch (e) {
-      setFinished({ data: { ok: false, error: String(e) }, symbol: typed, capital: capitalUsed, history, spy });
+      setFinished({ data: { ok: false, error: String(e) }, symbol: typed, capital: capitalUsed, history, spy, monthly: labMonthly, years: requestedYears });
     } finally {
       setLoading(false);
     }
@@ -426,6 +445,9 @@ export function SymbolLab({
         <div title="Applies only to this replay. Your recommendations keep their own RSI setting.">
           <Switch checked={usesRsi(strategyId) && labRsi} onChange={changeLabRsi} label="RSI gate" disabled={!usesRsi(strategyId)} />
         </div>
+        <div title="On, cash is released month by month. Off, all cash is available on the first day.">
+          <Switch checked={labMonthly} onChange={changeLabMonthly} label="Monthly cash" />
+        </div>
       </SetupForm>
       <p className="mt-4 text-sm text-subtle">{strategy.summary}</p>
       <p className="mt-2 text-sm text-subtle">
@@ -445,6 +467,9 @@ export function SymbolLab({
           ? `Each trade is about ${formatCurrency(transactionLimit)}. The app recommends a ${formatCurrency(recommended.stockLimit)} max investment for this kind of stock.`
           : null}
         {usesRsi(strategyId) ? " The RSI gate here applies only to this replay." : " This strategy does not use the RSI gate."}
+        {labMonthly
+          ? " Monthly cash releases the first share on the first replay day, then on the first trading day of each later month. SPY receives cash the same way. Unreleased cash is left out of both lines."
+          : " All cash is available on the first day."}
         {typedCapital < 1 || typedCapital > MAX_CAPITAL ? ` The replay will use ${formatCurrency(capitalUsed)}.` : null}
       </p>
 
@@ -508,7 +533,7 @@ function PricePreview({ symbol, name, ticker, points }: { symbol: string; name?:
 
 function SymbolResult({ finished, result }: { finished: Finished; result: NonNullable<SingleSimulationResponse["result"]> }) {
   const [showAll, setShowAll] = useState(false);
-  const { symbol, capital, history, spy } = finished;
+  const { symbol, capital, history, spy, monthly, years } = finished;
   const criteria = finished.data.criteriaUsed;
   const target = criteria?.sellTargetReference;
   const finalValue = capital * (1 + result.totalReturn / 100);
@@ -517,9 +542,9 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
     const fills = result.trades;
     const replay: ReplayLines | null =
       criteria && history.length > criteria.shortSMA
-        ? buildReplay(capital, [{ history, startIndex: criteria.shortSMA, fills }], capital * (1 + result.totalReturn / 100))
+        ? buildReplay(capital, [{ history, startIndex: criteria.shortSMA, fills }], capital * (1 + result.totalReturn / 100), { monthly, years })
         : null;
-    const lines = replay ? dollarReplay(replay, capital, spy) : null;
+    const lines = replay ? dollarReplay(replay, capital, spy, { monthly, years }) : null;
     const rows = result.trades.map((trade, i) => ({
       ...trade,
       ...readableTrade(trade.action),
@@ -536,7 +561,7 @@ function SymbolResult({ finished, result }: { finished: Finished; result: NonNul
       ]);
     }
     return { lines, rows, notes };
-  }, [capital, criteria, history, result, spy]);
+  }, [capital, criteria, history, monthly, result, spy, years]);
   const spyEnd = lines?.hold.length ? lines.hold[lines.hold.length - 1] : null;
 
   const visible = showAll ? rows : rows.slice(0, TRADES_SHOWN);

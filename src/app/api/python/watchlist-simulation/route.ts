@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { computeRiskReturnScore, recommendedWatchlistSize, symbolsForSimulation, type IosStockInput } from "@/lib/ios-recommendation";
 import { createLabStrategy, LAB_RSI_HISTORY_DAYS } from "@/lib/lab-strategy-engine";
 import { resolveHistoryClose, sanitizeProvidedHistoryMap } from "@/lib/historical-price-server";
+import { monthlyReleasesByDate } from "@/lib/lab-monthly-funding";
 import { postgrestInList } from "@/lib/postgrest-symbol";
 import type { StockHolding } from "@/store/portfolioStore";
 
@@ -164,6 +165,7 @@ export async function POST(request: NextRequest) {
   const etfProfitTargetPercent = clampNumber(payload.etfProfitTargetPercent ?? 50, 50, 0, 500);
   const stockProfitTargetPercent = clampNumber(payload.stockProfitTargetPercent ?? 50, 50, 0, 500);
   const useRSIGating = payload.useRSIGating == null ? true : Boolean(payload.useRSIGating);
+  const monthlyFunding = payload.monthlyFunding == null ? true : Boolean(payload.monthlyFunding);
   const shortlistOnly = payload.shortlistOnly === true;
 
   const { idealWatchlistSize, universe } = buildUniverse(cleanedStocks, {
@@ -291,8 +293,9 @@ export async function POST(request: NextRequest) {
     return jsonError("No stocks have sufficient historical data for watchlist simulation");
   }
 
-  let cash = portfolioSize;
+  let cash = monthlyFunding ? 0 : portfolioSize;
   const initialCash = portfolioSize;
+  let releasedOn = "";
   const positions = new Map<string, SimPosition>();
   const stockTrades = new Map<string, TradeRecord[]>();
   const stockWins = new Map<string, number>();
@@ -317,6 +320,7 @@ export async function POST(request: NextRequest) {
     return jsonError("No stocks have sufficient historical data for the selected lookback");
   }
   timeline.sort((a, b) => a.date.localeCompare(b.date));
+  const releases = monthlyFunding ? monthlyReleasesByDate(timeline.map((step) => step.date), portfolioSize, years) : null;
 
   let lab: Awaited<ReturnType<typeof createLabStrategy>>;
   try {
@@ -332,6 +336,10 @@ export async function POST(request: NextRequest) {
   }
 
   for (const { stock, absIndex, date } of timeline) {
+    if (releases && date !== releasedOn) {
+      releasedOn = date;
+      cash += releases.get(date) ?? 0;
+    }
     const closes = closesBySymbol.get(stock.symbol) ?? [];
     const price = closes[absIndex] ?? 0;
     if (price <= 0) continue;
