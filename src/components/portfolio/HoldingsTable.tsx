@@ -41,8 +41,6 @@ export type HoldingRow = {
   metrics: ReturnType<typeof positionMetrics>;
   /** Part of everything in the chosen account, 0 to 100. */
   share: number;
-  /** The same, against the largest holding shown. Draws the small bar. */
-  shareBar: number;
   year: number | null;
   upside: number | null;
   /** Green for shortlisted, blue for pinned or removed by hand. */
@@ -173,14 +171,7 @@ const COLUMN: Record<ColumnKey, Column> = {
     key: "share",
     label: "Share of total",
     className: "hidden xl:table-cell",
-    cell: ({ share, shareBar }) => (
-      <span className="inline-flex items-center gap-2.5">
-        {formatWholePercent(share)}
-        <span className="h-1 w-12 rounded-full bg-border" aria-hidden="true">
-          <span className="grow-x block h-full rounded-full bg-foreground" style={{ width: `${shareBar}%` }} />
-        </span>
-      </span>
-    ),
+    cell: ({ share }) => formatWholePercent(share),
   },
   gainLoss: {
     key: "gainLoss",
@@ -253,7 +244,7 @@ const COLUMN: Record<ColumnKey, Column> = {
 };
 
 const VIEWS: Record<HoldingsView, Column[]> = {
-  position: [COLUMN.shares, COLUMN.lastPrice, COLUMN.today, COLUMN.averageCost, COLUMN.costBasis, COLUMN.value, COLUMN.share, COLUMN.gainLoss, COLUMN.signal],
+  position: [COLUMN.shares, COLUMN.lastPrice, COLUMN.today, COLUMN.averageCost, COLUMN.costBasis, COLUMN.value, COLUMN.share, COLUMN.gainLoss, COLUMN.score, COLUMN.signal],
   research: [COLUMN.lastPrice, COLUMN.today, COLUMN.year, COLUMN.yield, COLUMN.analyst, COLUMN.peg, COLUMN.debt, COLUMN.upside, COLUMN.score, COLUMN.signal],
   buyTarget: [COLUMN.buyTarget, COLUMN.gainLoss, COLUMN.upside, COLUMN.score],
 };

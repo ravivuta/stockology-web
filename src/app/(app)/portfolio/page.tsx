@@ -351,12 +351,10 @@ export default function PortfolioPage() {
 
   const tableRows: HoldingRow[] = useMemo(() => {
     const metrics = rows.map((stock) => positionMetrics(stock, lotsBySymbol[stock.symbol]?.open, selectedAccount));
-    const largest = metrics.reduce((max, m) => Math.max(max, m.value), 0) || 1;
     return rows.map((stock, i) => ({
       stock,
       metrics: metrics[i],
       share: split.total > 0 ? (metrics[i].value / split.total) * 100 : 0,
-      shareBar: (metrics[i].value / largest) * 100,
       year: yearChangeBySymbol[stock.symbol] ?? null,
       upside: analystTargetUpsidePct(stock.lastPrice, selectedAnalystTarget(stock).value),
       tickerClass: symbolShortlistTextClass(stock, shortlistedSymbols, {
