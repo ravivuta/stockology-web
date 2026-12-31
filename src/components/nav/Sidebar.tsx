@@ -18,6 +18,36 @@ import { usePortfolioStore } from "@/store/portfolioStore";
 
 export type SidebarProps = { userDisplayName: string; userEmail: string; planLabel: string };
 
+function formatSidebarGain(value: number): string {
+  if (!Number.isFinite(value)) return "—";
+  const sign = value >= 0 ? "+" : "−";
+  const abs = Math.abs(value);
+  if (abs < 1000) return `${sign}${formatWholeCurrency(abs)}`;
+  const units = [
+    { size: 1_000_000_000, suffix: "b" },
+    { size: 1_000_000, suffix: "m" },
+    { size: 1_000, suffix: "k" },
+  ] as const;
+  for (const unit of units) {
+    if (abs < unit.size) continue;
+    const scaled = abs / unit.size;
+    const rounded = Math.round(scaled * 10) / 10;
+    if (rounded >= 1000 && unit.suffix === "k") {
+      const millions = Math.round((abs / 1_000_000) * 10) / 10;
+      const text = Number.isInteger(millions) ? String(millions) : millions.toFixed(1);
+      return `${sign}${text}m`;
+    }
+    if (rounded >= 1000 && unit.suffix === "m") {
+      const billions = Math.round((abs / 1_000_000_000) * 10) / 10;
+      const text = Number.isInteger(billions) ? String(billions) : billions.toFixed(1);
+      return `${sign}${text}b`;
+    }
+    const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return `${sign}${text}${unit.suffix}`;
+  }
+  return `${sign}${formatWholeCurrency(abs)}`;
+}
+
 function NavRow({ href, label, icon: Icon, active, count }: { href: string; label: string; icon: LucideIcon; active: boolean; count?: number }) {
   const reduce = useReducedMotion();
   return (
@@ -106,8 +136,8 @@ export default function Sidebar({ userDisplayName, userEmail, planLabel }: Sideb
                     {" · "}
                     {showAmounts ? formatWholeCurrency(holding.value) : hidden}
                     {" · "}
-                    <Change value={holding.gain}>
-                      {showAmounts ? `${holding.gain >= 0 ? "+" : ""}${formatWholeCurrency(holding.gain)}` : hidden}
+                    <Change value={holding.gain} className="whitespace-nowrap">
+                      {showAmounts ? formatSidebarGain(holding.gain) : hidden}
                       {pct ? ` (${pct})` : ""}
                     </Change>
                   </p>
