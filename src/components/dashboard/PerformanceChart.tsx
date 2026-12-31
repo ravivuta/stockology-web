@@ -34,6 +34,8 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
   const p = usePerformance();
   const { mode, rows, range, showSpyLine } = p;
   const [about, setAbout] = useState(false);
+  const [showCash, setShowCash] = useState(false);
+  const [showFixedAssets, setShowFixedAssets] = useState(false);
 
   const dates = useMemo(() => rows.map((r) => String(r.dateMs)), [rows]);
   const lines = useMemo<Line[]>(() => {
@@ -53,10 +55,10 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
       line("Current value", rows.map((r) => r.valueGain ?? null), "you"),
       ...(rows.some((r) => r.valueLoss != null) ? [line("Below what you paid", rows.map((r) => r.valueLoss ?? null), "loss")] : []),
       ...(has("equityCostBasis") ? [line("Paid", carry(rows.map((r) => r.equityCostBasis)), "price")] : []),
-      ...(has("cashValue") ? [line("Cash", carry(rows.map((r) => r.cashValue)), "market")] : []),
-      ...(has("fixedAssetsValue") ? [line("Bonds and CDs", carry(rows.map((r) => r.fixedAssetsValue)), "fixed")] : []),
+      ...(showCash && has("cashValue") ? [line("Cash", carry(rows.map((r) => r.cashValue)), "market")] : []),
+      ...(showFixedAssets && has("fixedAssetsValue") ? [line("Bonds and CDs", carry(rows.map((r) => r.fixedAssetsValue)), "fixed")] : []),
     ];
-  }, [mode, rows, showSpyLine]);
+  }, [mode, rows, showSpyLine, showCash, showFixedAssets]);
 
   const percent = mode === "vsSpy";
   const hide = mode === "portfolio" && !shown;
@@ -140,6 +142,19 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
         />
       )}
 
+      {mode === "portfolio" ? (
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={showCash} onChange={(e) => setShowCash(e.target.checked)} />
+            <span>Cash</span>
+          </label>
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={showFixedAssets} onChange={(e) => setShowFixedAssets(e.target.checked)} />
+            <span>Bonds and CDs</span>
+          </label>
+        </div>
+      ) : null}
+
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
         {!p.loading && rows.length > 0
           ? lines.map((l) => {
@@ -186,7 +201,7 @@ export function PerformanceChart({ className, todayNote }: { className?: string;
             </p>
           ) : (
             <p>
-              Current value covers your stocks and ETFs. What you paid, cash, and bonds and CDs are drawn separately. The value line turns red while it is below what you
+              Current value covers your stocks and ETFs. What you paid is drawn separately. Cash and bonds and CDs stay hidden until you turn them on. The value line turns red while it is below what you
               paid. This view starts on the first day your portfolio saved all of these figures.
             </p>
           )}
