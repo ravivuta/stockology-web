@@ -5,6 +5,7 @@ import {
   historicalPriceCacheGeneration,
   lastCompletedUSSessionDate,
   markHistoricalSplitPending,
+  markHistoricalWindowFetched,
   parseTickerTimestamp,
   markHistoricalPriceCacheFresh,
   setCachedHistoricalPricePoints,
@@ -147,22 +148,37 @@ async function loadFromRest(
   supabase: SupabaseClient,
   symbol: string,
   daysToLoad: number,
-  afterDate?: string
+  range?: { afterDate?: string; beforeDate?: string }
 ): Promise<{ rows: HistoryRow[]; error: string | null }> {
-  const fromStr = afterDate || fromDateIso(daysToLoad);
-  let query = supabase
-    .from("historical_prices")
-    .select("date, close, adjusted_close")
-    .eq("symbol", symbol)
-    .order("date", { ascending: false })
-    .limit(afterDate ? Math.min(40, daysToLoad) : daysToLoad);
-  query = afterDate ? query.gt("date", afterDate) : query.gte("date", fromStr);
-  const rest = await query;
+  const rows: HistoryRow[] = [];
+  const pageSize = 1000;
+  let afterDate = range?.afterDate;
+  let beforeDate = range?.beforeDate;
+  const fullFrom = fromDateIso(daysToLoad);
 
-  if (rest.error) {
-    return { rows: [], error: rest.error.message };
+  while (rows.length < daysToLoad) {
+    let query = supabase
+      .from("historical_prices")
+      .select("date, close, adjusted_close")
+      .eq("symbol", symbol)
+      .order("date", { ascending: false })
+      .limit(pageSize);
+    if (afterDate) query = query.gt("date", afterDate);
+    else if (!beforeDate) query = query.gte("date", fullFrom);
+    if (beforeDate) query = query.lt("date", beforeDate);
+    const rest = await query;
+    if (rest.error) return { rows, error: rest.error.message };
+    const page = (rest.data ?? []) as HistoryRow[];
+    if (page.length === 0) break;
+    rows.push(...page);
+    if (page.length < pageSize) break;
+    const dates = page.map((row) => rowDate(row.date)).filter((date) => date.length === 10).sort();
+    if (range?.afterDate && dates.length > 0) afterDate = dates[dates.length - 1];
+    else if (dates.length > 0) beforeDate = dates[0];
+    else break;
   }
-  return { rows: (rest.data ?? []) as HistoryRow[], error: null };
+
+  return { rows, error: null };
 }
 
 async function loadFromRpc(
@@ -211,6 +227,48 @@ async function fetchHistoricalPricePointsUnshared(
 ): Promise<HistoricalPricePointsResult> {
   const generation = historicalPriceCacheGeneration(sym);
   const cached = getCachedHistoricalPricePoints(sym, n);
+  const cachedAll = getCachedHistoricalPricePoints(sym, 0);
+  if (cachedAll?.points.length) {
+    const tail = cachedHistoryCanAppendTail(sym, n);
+    if (tail && !cachedAll.isFresh) {
+      const rest = await loadFromRest(supabase, sym, n, { afterDate: tail.newestDate });
+      if (historicalPriceCacheGeneration(sym) !== generation) {
+        return { points: getCachedHistoricalPricePoints(sym, n)?.points ?? [], error: null };
+      }
+      const added = pointsFromHistoryRows(rest.rows).filter((point) => point.date > tail.newestDate);
+      if (added.length === 0 && !rest.error) {
+        markHistoricalPriceCacheFresh(sym);
+      } else {
+        const lastCachedClose = tail.points.find((point) => point.date === tail.newestDate)?.close ?? 0;
+        const firstNew = added[0];
+        if (lastCachedClose > 0 && firstNew && storedCloseMovedSharply(lastCachedClose, firstNew.close)) {
+          markHistoricalSplitPending(sym);
+          await reloadAdjustedSplitHistory(supabase, sym).catch(() => false);
+          return { points: getCachedHistoricalPricePoints(sym, n)?.points ?? [], error: null };
+        }
+        if (added.length > 0) {
+          setCachedHistoricalPricePoints(sym, added, { replace: false, windowDays: n, expectedGeneration: generation });
+        }
+      }
+    }
+    const confirmed = getCachedHistoricalPricePoints(sym, 0, false);
+    const confirmedCount = confirmed?.points.length ?? 0;
+    const windowDays = confirmed?.fetchedWindowDays ?? confirmedCount;
+    const oldestDate = confirmed?.points[0]?.date;
+    if (confirmedCount < n && windowDays < n && oldestDate) {
+      const older = await loadFromRest(supabase, sym, n - confirmedCount, { beforeDate: oldestDate });
+      if (historicalPriceCacheGeneration(sym) !== generation) {
+        return { points: getCachedHistoricalPricePoints(sym, n)?.points ?? [], error: null };
+      }
+      const added = pointsFromHistoryRows(older.rows).filter((point) => point.date < oldestDate);
+      if (added.length > 0) {
+        setCachedHistoricalPricePoints(sym, added, { replace: false, windowDays: n, expectedGeneration: generation });
+      }
+      const updatedCount = getCachedHistoricalPricePoints(sym, 0, false)?.points.length ?? 0;
+      if (added.length === 0 || updatedCount < n) markHistoricalWindowFetched(sym, n);
+    }
+    return { points: getCachedHistoricalPricePoints(sym, n)?.points ?? cachedAll.points.slice(-n), error: null };
+  }
   if (cached?.isFresh && cached.points.length > 0) {
     return { points: cached.points, error: null };
   }
@@ -218,37 +276,9 @@ async function fetchHistoricalPricePointsUnshared(
   const missingAge = Date.now() - (missingCheck?.checkedAt ?? 0);
   if (missingCheck && missingCheck.days >= n &&
       missingCheck.session === lastCompletedUSSessionDate() && missingAge >= 0 && missingAge < 60 * 60 * 1000) {
-    return { points: cached?.points ?? [], error: cached?.points.length ? null : "No data available" };
+    return { points: [], error: "No data available" };
   }
 
-  const tail = cachedHistoryCanAppendTail(sym, n);
-  let splitSizedMove = false;
-  if (tail) {
-    const rest = await loadFromRest(supabase, sym, n, tail.newestDate);
-    if (historicalPriceCacheGeneration(sym) !== generation) {
-      return { points: getCachedHistoricalPricePoints(sym, n)?.points ?? [], error: null };
-    }
-    const added = pointsFromHistoryRows(rest.rows);
-    if (added.length === 0 && !rest.error) {
-      markHistoricalPriceCacheFresh(sym);
-      return { points: tail.points.slice(-n), error: null };
-    }
-    const lastCachedClose = tail.points.find((point) => point.date === tail.newestDate)?.close ?? 0;
-    const firstNew = added[0];
-    if (lastCachedClose > 0 && firstNew && storedCloseMovedSharply(lastCachedClose, firstNew.close)) {
-      splitSizedMove = true;
-    } else if (added.length > 0) {
-      setCachedHistoricalPricePoints(sym, added, { replace: false, windowDays: n, expectedGeneration: generation });
-      const merged = getCachedHistoricalPricePoints(sym, n);
-      if (merged?.points.length) return { points: merged.points, error: null };
-    }
-  }
-
-  if (splitSizedMove) {
-    markHistoricalSplitPending(sym);
-    await reloadAdjustedSplitHistory(supabase, sym).catch(() => false);
-    return { points: getCachedHistoricalPricePoints(sym, n)?.points ?? [], error: null };
-  }
   const reloadDays = n;
   const rest = await loadFromRest(supabase, sym, reloadDays);
   if (historicalPriceCacheGeneration(sym) !== generation) {

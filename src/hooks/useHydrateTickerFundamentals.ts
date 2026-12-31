@@ -7,7 +7,7 @@ import { hasFreshRecommendationHistory } from "@/lib/recommendation-history-cach
 import { runLivePriceRefresh, runRefreshPipeline } from "@/lib/refresh";
 import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
-import { supplementalFetchEtDay } from "@/lib/ticker-direct-hydration";
+import { DAILY_INDEX_SYMBOLS, nextTickerRetryAt, supplementalDue, tickerDue } from "@/lib/ticker-day-pull";
 import { subscribeHistoricalPriceUpdates } from "@/lib/historical-price-cache";
 import { isTabHidden, whenTabVisible } from "@/lib/tab-visibility";
 import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
@@ -17,8 +17,6 @@ const AUTO_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 const AUTO_REFRESH_CHECK_MS = 60 * 1000;
 const FOCUS_REFRESH_MIN_STALE_MS = 3 * 60 * 1000;
 const OPTIMIZE_DELAY_MS = 3 * 1000;
-/** Delays for the bounded retries after an incomplete or failed hydration. */
-const HYDRATION_RETRY_DELAYS_MS = [20 * 1000, 90 * 1000];
 /** Holdings + watchlist prefetch: ~1 trading year, enough for SMA(200). */
 const HISTORY_DAYS = 260;
 const HISTORY_FETCH_BATCH = 6;
@@ -65,10 +63,16 @@ function lacksPrice(stock: StockHolding): boolean {
 }
 
 function hasMissingData(mode: RefreshMode): boolean {
-  const todayEt = supplementalFetchEtDay();
   return usePortfolioStore.getState().stocks.some((stock) =>
-    isRefreshableSymbol(stock.symbol) && (lacksPrice(stock) || (mode === "full" && stock.supplementalDataFetchedOn !== todayEt))
+    isRefreshableSymbol(stock.symbol) && tickerDue(stock.symbol) && (mode === "full" || lacksPrice(stock) || supplementalDue(stock.symbol, stock.supplementalDataFetchedOn))
   );
+}
+
+function tickerWaitingSymbols(): string[] {
+  const holdings = usePortfolioStore.getState().stocks
+    .filter((stock) => isRefreshableSymbol(stock.symbol))
+    .map((stock) => normalizeSymbol(stock.symbol));
+  return [...new Set([...holdings, ...DAILY_INDEX_SYMBOLS])];
 }
 
 /** Time since the newest successful refresh or local attempt. */
@@ -179,14 +183,13 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
       try {
         if (mode === "full") {
           const store = usePortfolioStore.getState();
-          const todayEt = supplementalFetchEtDay();
           const hasPending = store.stocks.some((stock) => isRefreshableSymbol(stock.symbol) && stock.pendingOptimization);
           const result = await runRefreshPipeline(symbols, {
             optimizePending: hasPending,
             // Include snapshot so cross-device optimization changes (e.g. SMA 200 set on iOS) are picked up.
             includeSnapshot: true,
             supplementalSymbols: store.stocks
-              .filter((stock) => isRefreshableSymbol(stock.symbol) && stock.supplementalDataFetchedOn !== todayEt)
+              .filter((stock) => isRefreshableSymbol(stock.symbol) && tickerDue(stock.symbol) && supplementalDue(stock.symbol, stock.supplementalDataFetchedOn))
               .map((stock) => normalizeSymbol(stock.symbol)),
           });
           ok = result.ok;
@@ -202,17 +205,24 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
         if (mode === "full") {
           // Symbols that arrived during this load are covered by a bounded retry, never an immediate rerun.
           arrived.forEach((symbol) => hydration.knownSymbols.add(symbol));
-          const delay = HYDRATION_RETRY_DELAYS_MS[hydration.retriesUsed];
-          if (delay !== undefined && (!ok || arrived.length > 0 || hasMissingData("full"))) {
-            hydration.retryMode = "full";
-            hydration.retryDueAt = Date.now() + delay;
+          if (arrived.length > 0) {
+            hydration.fullPending = true;
+          } else {
+            const retryAt = nextTickerRetryAt(tickerWaitingSymbols());
+            if (retryAt != null) {
+              hydration.retryMode = "full";
+              hydration.retryDueAt = retryAt;
+            }
           }
         } else if (arrived.length > 0) {
           // A holding added while prices were loading still gets its full load.
           hydration.fullPending = true;
-        } else if (!ok && HYDRATION_RETRY_DELAYS_MS[hydration.retriesUsed] !== undefined) {
-          hydration.retryMode = "prices";
-          hydration.retryDueAt = Date.now() + HYDRATION_RETRY_DELAYS_MS[hydration.retriesUsed]!;
+        } else {
+          const retryAt = nextTickerRetryAt(tickerWaitingSymbols());
+          if (retryAt != null) {
+            hydration.retryMode = "full";
+            hydration.retryDueAt = retryAt;
+          }
         }
         if (!disposed) {
           if (hydration.fullPending) void refresh("full");

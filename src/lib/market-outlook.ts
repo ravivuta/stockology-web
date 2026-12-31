@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { fetchTickerHydrationFromTables } from "@/lib/ticker-direct-hydration";
+import { tickerQuoteToday } from "@/lib/ticker-day-pull";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
 import {
   passesIndexOversoldRecovery,
@@ -162,9 +162,8 @@ async function applyIntradayMarketOutlookNowcast(
   supabase: SupabaseClient,
   snapshot: MarketOutlook
 ): Promise<MarketOutlook> {
-  const hydration = await fetchTickerHydrationFromTables(supabase, ["SPY", "IWM"]);
-  const spyLive = hydration.prices.SPY?.last_price;
-  const iwmLive = hydration.prices.IWM?.last_price;
+  const spyLive = tickerQuoteToday("SPY")?.price;
+  const iwmLive = tickerQuoteToday("IWM")?.price;
   const [spyMetrics, iwmMetrics] = await Promise.all([
     fetchIntradayIndexMetrics(supabase, "SPY", spyLive),
     fetchIntradayIndexMetrics(supabase, "IWM", iwmLive),

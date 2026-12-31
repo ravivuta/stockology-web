@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
   const providedHistory = sanitizeProvidedHistory(payload.history);
   const labSession = payload.labSession === true;
   const [{ data: historyData, error: historyError }, { data: tickerRow }, { data: sentimentRow }] = await Promise.all([
-    providedHistory.length > shortSMA
+    providedHistory.length > 0
       ? Promise.resolve({ data: providedHistory, error: null })
       : supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: historyDays }),
     labSession

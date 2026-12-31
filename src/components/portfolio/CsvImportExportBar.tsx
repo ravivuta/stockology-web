@@ -11,6 +11,7 @@ import { globalSettingsFromStore, snapshotSaveBlockReason, type PortfolioSlice }
 import { syncStocksPmAuthUser } from "@/lib/stocks-pm-account";
 import { pushPortfolioSnapshotSlice } from "@/lib/portfolio-snapshot-client";
 import { fetchTickerHydrationFromTables, supplementalFetchEtDay, type TickerHydrationPriceRow } from "@/lib/ticker-direct-hydration";
+import { recordIndexQuotes, recordSupplementalSuccess, recordTickerSuccess } from "@/lib/ticker-day-pull";
 import { reimportDetectedSplitHistory } from "@/lib/supabase-stock-history";
 import { recordLiveHistoricalPrice } from "@/lib/historical-price-cache";
 import { getSupabaseEnv } from "@/lib/supabase/config";
@@ -329,6 +330,8 @@ export function CsvImportExportBar({
         if (!priceRow) continue;
         if (priceRow.last_price != null && Number(priceRow.last_price) > 0) {
           recordLiveHistoricalPrice(sym, Number(priceRow.last_price), priceRow.last_updated);
+          recordIndexQuotes({ [sym]: priceRow });
+          if (supplementalFetched.includes(sym)) recordTickerSuccess([sym]);
         }
         const patch = mapHydrationRowToPatch(priceRow);
         const sent = sentiment[sym];
@@ -340,6 +343,7 @@ export function CsvImportExportBar({
         }
         if (supplementalFetched.includes(sym)) {
           patch.supplementalDataFetchedOn = supplementalFetchEtDay();
+          recordSupplementalSuccess([sym]);
         }
         if (Object.keys(patch).length > 0) {
           updateStock(sym, patch);

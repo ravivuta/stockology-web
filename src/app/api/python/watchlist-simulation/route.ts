@@ -195,9 +195,8 @@ export async function POST(request: NextRequest) {
   const symbols = universe.map((stock) => stock.symbol);
   const providedHistories = sanitizeProvidedHistoryMap(payload.histories);
   const symbolsNeedingFetch = symbols.filter((symbol) => {
-    const stock = universe.find((candidate) => candidate.symbol === symbol);
     const provided = providedHistories[symbol];
-    return !stock || !provided || provided.length <= Math.max(2, Math.trunc(stock.shortSMA || 50));
+    return !provided || provided.length === 0;
   });
 
   const labSession = payload.labSession === true;

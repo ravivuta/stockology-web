@@ -196,7 +196,11 @@ export function setCachedHistoricalPricePoints(
   if (!normalized || (options?.expectedGeneration != null && options.expectedGeneration !== historicalPriceCacheGeneration(normalized))) return false;
 
   const previous = readEntry(normalized);
-  const merged = sanitizePoints([...(options?.replace ? [] : previous?.points ?? []), ...points]);
+  const provisional = new Set(previous?.provisionalDates ?? []);
+  const kept = options?.replace ? [] : (previous?.points ?? []);
+  const keptDates = new Set(kept.filter((point) => !provisional.has(point.date)).map((point) => point.date));
+  const incoming = options?.replace ? points : points.filter((point) => !keptDates.has(point.date.slice(0, 10)));
+  const merged = sanitizePoints([...kept, ...incoming]);
   if (merged.length === 0) return false;
 
   const entry: HistoricalPriceCacheEntry = {
@@ -271,24 +275,28 @@ export function markHistoricalPriceCacheFresh(symbol: string): void {
   setLocalStorageItem(storageKey(normalized), JSON.stringify(entry));
 }
 
-function calendarDaysSinceEt(day: string): number {
-  const match = day.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return 999;
-  const then = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  const today = currentEtDay();
-  const todayMatch = today.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!todayMatch) return 999;
-  const now = Date.UTC(Number(todayMatch[1]), Number(todayMatch[2]) - 1, Number(todayMatch[3]));
-  return Math.round((now - then) / 86_400_000);
+export function cachedHistoryCanAppendTail(symbol: string, _days: number): {
+  newestDate: string;
+  oldestDate: string;
+  points: PricePoint[];
+  fetchedWindowDays: number;
+} | null {
+  const cached = getCachedHistoricalPricePoints(symbol, 0);
+  const oldestDate = cached?.points[0]?.date;
+  if (!cached || !cached.newestDate || !oldestDate) return null;
+  return { newestDate: cached.newestDate, oldestDate, points: cached.points, fetchedWindowDays: cached.fetchedWindowDays };
 }
 
-export function cachedHistoryCanAppendTail(symbol: string, days: number): {
-  newestDate: string;
-  points: PricePoint[];
-} | null {
-  const cached = getCachedHistoricalPricePoints(symbol, days);
-  if (!cached || cached.isFresh || !cached.newestDate) return null;
-  if (cached.fetchedWindowDays < days && cached.points.length < days) return null;
-  if (calendarDaysSinceEt(cached.newestDate) > 14) return null;
-  return { newestDate: cached.newestDate, points: cached.points };
+export function markHistoricalWindowFetched(symbol: string, days: number): void {
+  const normalized = normalizeSymbol(symbol);
+  const previous = readEntry(normalized);
+  if (!normalized || !previous || previous.points.length === 0) return;
+  const entry: HistoricalPriceCacheEntry = {
+    ...previous,
+    fetchedAt: Date.now(),
+    etDay: currentEtDay(),
+    fetchedWindowDays: Math.max(previous.fetchedWindowDays ?? 0, days),
+  };
+  historyBySymbol.set(normalized, entry);
+  if (typeof window !== "undefined") setLocalStorageItem(storageKey(normalized), JSON.stringify(entry));
 }

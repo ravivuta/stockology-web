@@ -9,9 +9,9 @@ import { sentimentLabelForScore } from "@/lib/ios-recommendation";
 import { sentimentDotClass, type NewsFeedItem } from "@/lib/news-feed";
 import { formatCurrency } from "@/lib/numberFormat";
 import { appendOrReplaceIntradayPricePoint, type PricePoint } from "@/lib/stock-chart";
-import { createClient, hasSupabaseConfig } from "@/lib/supabase/client";
+import { tickerQuoteToday } from "@/lib/ticker-day-pull";
 import { cn } from "@/lib/utils";
-import type { StockHolding } from "@/store/portfolioStore";
+import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
 import { SentimentMark, sentimentShortLabel, type Tone } from "./NewsStory";
 
 /** Always open beside the headlines on wide screens. Above them on small ones, where it starts as one row. */
@@ -39,26 +39,14 @@ function SideSection({ title, summary, children }: { title: string; summary: Rea
 
 export function MarketPanel() {
   const [spyLivePrice, setSpyLivePrice] = useState<number | null>(null);
+  const lastRefreshAt = usePortfolioStore((s) => s.lastRefreshAt);
   const { points: spyPoints, loading: spyLoading, error: spyError } = useSupabaseStockHistory("SPY", 2000);
 
-  // Fetch current SPY price to append to the historical chart
+  // Latest SPY price comes from the shared stock price fetch.
   useEffect(() => {
-    if (!hasSupabaseConfig()) return;
-    (async () => {
-      try {
-        const supabase = createClient();
-        const { data } = await supabase
-          .from("ticker_prices")
-          .select("last_price")
-          .eq("symbol", "SPY")
-          .gt("last_price", 0)
-          .single();
-        if (data?.last_price) setSpyLivePrice(data.last_price as number);
-      } catch {
-        // non-critical
-      }
-    })();
-  }, []);
+    const stored = tickerQuoteToday("SPY");
+    setSpyLivePrice(stored ? stored.price : null);
+  }, [lastRefreshAt]);
 
   const points = useMemo<PricePoint[] | null>(() => {
     if (!spyPoints) return null;

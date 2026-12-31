@@ -5,8 +5,7 @@ import { setLocalStorageItem, shouldPersistRegenerableCache } from "@/lib/local-
 import { usePortfolioStore, type StockHolding } from "@/store/portfolioStore";
 import { hasSupabaseConfig, createClient } from "@/lib/supabase/client";
 import { resolveStocksPmDataUserId } from "@/lib/resolve-stocks-pm-data-user-id";
-import { isTabHidden, whenTabVisible } from "@/lib/tab-visibility";
-import { isIosAlignedAutoRefreshWindowOpen } from "@/lib/market-hours";
+import { whenTabVisible } from "@/lib/tab-visibility";
 import {
   coerceRpcArray,
   computeLivePortfolioTotal,
@@ -24,6 +23,7 @@ import {
   filterDataByRange,
 } from "@/lib/chart-range-presets";
 import { appendOrReplaceIntradayPricePoint } from "@/lib/stock-chart";
+import { tickerQuoteToday } from "@/lib/ticker-day-pull";
 import {
   toReturnIndex,
   isCapitalFlow,
@@ -144,9 +144,6 @@ function lsSet(key: string, value: unknown) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const HISTORY_RELOAD_DELAY_MS = 400;
-const SPY_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
-const SPY_REFRESH_CHECK_MS = 60 * 1000;
-const SPY_VISIBLE_MIN_STALE_MS = 3 * 60 * 1000;
 
 function heldStocks(stocks: StockHolding[]): StockHolding[] {
   return stocks.filter(
@@ -408,51 +405,11 @@ export function usePerformance() {
     };
   }, []);
 
+  const lastRefreshAt = usePortfolioStore((s) => s.lastRefreshAt);
   useEffect(() => {
-    let cancelled = false;
-    let lastAttemptAt = 0;
-    setSpyLiveQuote(null);
-
-    async function run() {
-      lastAttemptAt = Date.now();
-      if (!hasSupabaseConfig()) {
-        if (!cancelled) setSpyLiveQuote(null);
-        return;
-      }
-      try {
-        const supabase = createClient();
-        const { data, error } = await supabase
-          .from("ticker_prices")
-          .select("last_price")
-          .eq("symbol", "SPY")
-          .eq("skip", false)
-          .gt("last_price", 0)
-          .maybeSingle();
-        if (cancelled) return;
-        const lastPrice = error ? Number.NaN : Number(data?.last_price);
-        setSpyLiveQuote(Number.isFinite(lastPrice) && lastPrice > 0 ? { lastPrice } : null);
-      } catch {
-        if (!cancelled) setSpyLiveQuote(null);
-      }
-    }
-
-    if (!isTabHidden()) void run();
-    const intervalId = window.setInterval(() => {
-      if (isTabHidden() || Date.now() - lastAttemptAt < SPY_REFRESH_INTERVAL_MS) return;
-      if (!isIosAlignedAutoRefreshWindowOpen()) return;
-      void run();
-    }, SPY_REFRESH_CHECK_MS);
-    const onVisibilityChange = () => {
-      if (!isTabHidden() && Date.now() - lastAttemptAt >= SPY_VISIBLE_MIN_STALE_MS) void run();
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, []);
+    const stored = tickerQuoteToday("SPY");
+    setSpyLiveQuote(stored ? { lastPrice: stored.price } : null);
+  }, [lastRefreshAt]);
 
   const liveOverlay = useMemo(() => {
     const todayEt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());

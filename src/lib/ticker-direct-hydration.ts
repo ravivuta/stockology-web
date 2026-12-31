@@ -171,19 +171,6 @@ export async function fetchSectorsBySymbol(
     }
   }
 
-  const missing = upper.filter((symbol) => !out[symbol]);
-  if (missing.length === 0) return out;
-
-  const profileRes = await supabase
-    .from("stock_event_profiles")
-    .select("symbol, sector")
-    .filter("symbol", "in", postgrestInList(missing));
-  if (profileRes.error) return out;
-  for (const row of (profileRes.data ?? []) as Array<{ symbol?: string; sector?: string | null }>) {
-    const symbol = String(row.symbol ?? "").trim().toUpperCase();
-    const sector = typeof row.sector === "string" ? row.sector.trim() : "";
-    if (symbol && sector && !out[symbol]) out[symbol] = sector;
-  }
   return out;
 }
 

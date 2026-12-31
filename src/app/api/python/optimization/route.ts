@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
   const historyDays = 252 * 5 + 280;
   const providedHistory = sanitizeProvidedHistory(payload.history);
   const [{ data: historyData, error: historyError }, { data: tickerRow }, { data: sentimentRow }] = await Promise.all([
-    providedHistory.length >= 252
+    providedHistory.length > 0
       ? Promise.resolve({ data: providedHistory, error: null })
       : supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: historyDays }),
     supabase

@@ -14,10 +14,6 @@ export async function loadHistoricalPayloadForSymbol(symbol: string, days: numbe
   if (!normalized) return [];
 
   const cached = getCachedHistoricalPricePoints(normalized, days, false);
-  if (cached?.isFresh && cached.points.length) {
-    return cached.points;
-  }
-
   if (!hasSupabaseConfig()) return cached?.points ?? [];
 
   const supabase = createClient();

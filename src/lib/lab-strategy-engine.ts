@@ -80,7 +80,7 @@ export async function createLabStrategy(
 
   for (const symbol of strategyIndexes(id, indexSymbol)) {
     let points: Point[] = (provided[symbol] ?? []).map((row) => ({ date: String(row.date).slice(0, 10), close: resolveHistoryClose(row) }));
-    if (points.length < 200) {
+    if (points.length === 0) {
       const { data } = await supabase.rpc("get_historical_prices", { p_symbol: symbol, p_days: options.historyDays + INDEX_WARMUP_DAYS });
       points = ((data ?? []) as { date: string; close: number | null; adjusted_close?: number | null }[])
         .map((row) => ({ date: String(row.date).slice(0, 10), close: resolveHistoryClose(row) }))

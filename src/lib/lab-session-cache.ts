@@ -72,7 +72,7 @@ export async function loadLabPrices(symbol: string, days: number): Promise<Price
   const normalized = normalize(symbol);
   if (!normalized) return [];
   const cached = cachedPrices(normalized);
-  if (cached && (cached.days >= days || cached.points.length < cached.days)) return cached.points.slice(-days);
+  if (cached && cached.points.length >= days) return cached.points.slice(-days);
 
   if (!hasSupabaseConfig()) return cached?.points ?? [];
   const points = await loadHistoricalPayloadForSymbol(normalized, days);
