@@ -167,6 +167,7 @@ export async function refreshNewsSentimentFromSupabase(
     body: {
       symbols,
       limit: Math.min(100, symbols.length),
+      incremental_news: true,
     },
   });
 

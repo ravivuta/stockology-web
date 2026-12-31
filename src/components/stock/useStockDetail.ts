@@ -644,7 +644,7 @@ export function useStockDetail(symbol: string) {
         // The edge function internally skips heavy work when cached sentiment is still fresh.
         try {
           await supabase.functions.invoke("refresh-ai-sentiment", {
-            body: { symbols: [stockSymbol], limit: 1 },
+            body: { symbols: [stockSymbol], limit: 1, incremental_news: true },
           });
         } catch (refreshError) {
           console.warn("[stock ai sentiment refresh]", refreshError);

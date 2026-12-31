@@ -80,7 +80,7 @@ function writeTicker(records: Record<string, SupplementalRecord>) {
   localStorage.setItem(TICKER_KEY, JSON.stringify(records));
 }
 
-/** Prices and supplemental data for one stock are pulled once per Eastern day on this device. */
+/** Leftover price-day stamp. Refresh no longer gates current price, daily change, or SPY/IWM quotes on it. */
 export function tickerDue(symbol: string): boolean {
   const record = readTicker()[normalize(symbol)];
   const day = supplementalFetchEtDay();
@@ -130,7 +130,7 @@ export function nextTickerRetryAt(symbols: string[]): number | null {
   return earliest;
 }
 
-/** Once per Eastern day on this device. A failed or empty pull may retry once, after at least one hour. */
+/** Supplemental fundamentals and sentiment stay once per Eastern day on this device. A failed or empty pull may retry once, after at least one hour. */
 export function supplementalDue(symbol: string, fetchedOn?: string): boolean {
   const upper = normalize(symbol);
   const day = supplementalFetchEtDay();
