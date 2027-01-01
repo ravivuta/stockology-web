@@ -12,7 +12,7 @@ import { Change, Figure, IconButton } from "@/components/ui/kit";
 import { normalizeAppPathname } from "@/lib/base-path";
 import { isCashSymbol } from "@/lib/cash-accounts";
 import { isFixedIncomeSymbol } from "@/lib/fixed-income-accounts";
-import { formatCurrency, formatNumberMax2, formatWholeCurrency } from "@/lib/numberFormat";
+import { formatCurrency, formatNumberMax2, formatPercent, formatWholeCurrency } from "@/lib/numberFormat";
 import { cn } from "@/lib/utils";
 import { usePortfolioStore } from "@/store/portfolioStore";
 
@@ -46,6 +46,11 @@ function formatSidebarMoney(value: number, signed = false): string {
     return `${sign}${text}${unit.suffix}`;
   }
   return `${sign}${formatWholeCurrency(abs)}`;
+}
+
+function formatDailyPercent(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return formatPercent(value, true).replace("-", "−");
 }
 
 function NavRow({ href, label, icon: Icon, active, count }: { href: string; label: string; icon: LucideIcon; active: boolean; count?: number }) {
@@ -88,7 +93,7 @@ export default function Sidebar({ userDisplayName, userEmail, planLabel }: Sideb
         const value = stock.quantity * price;
         const gain = value - costBasis;
         const gainPct = costBasis > 0.0001 ? (gain / costBasis) * 100 : null;
-        return { symbol: stock.symbol, quantity: stock.quantity, price, value, gain, gainPct, costBasis };
+        return { symbol: stock.symbol, quantity: stock.quantity, price, value, gain, gainPct, costBasis, dailyChangePercent: stock.dailyChangePercent };
       })
       .sort((a, b) => b.costBasis - a.costBasis || a.symbol.localeCompare(b.symbol))
       .slice(0, 5);
@@ -127,8 +132,11 @@ export default function Sidebar({ userDisplayName, userEmail, planLabel }: Sideb
                     <span className="truncate font-medium" title={holding.symbol}>
                       {holding.symbol}
                     </span>
-                    <span className="shrink-0 text-subtle">
+                    <span className="flex shrink-0 items-baseline gap-1 text-subtle">
                       {showAmounts ? <Figure value={holding.price} format={formatCurrency} /> : hidden}
+                      <Change value={holding.dailyChangePercent} className="text-xs">
+                        {formatDailyPercent(holding.dailyChangePercent)}
+                      </Change>
                     </span>
                   </div>
                   <p className="mt-0.5 text-xs text-subtle">
