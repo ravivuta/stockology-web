@@ -18,9 +18,9 @@ import { usePortfolioStore } from "@/store/portfolioStore";
 
 export type SidebarProps = { userDisplayName: string; userEmail: string; planLabel: string };
 
-function formatSidebarGain(value: number): string {
+function formatSidebarMoney(value: number, signed = false): string {
   if (!Number.isFinite(value)) return "—";
-  const sign = value >= 0 ? "+" : "−";
+  const sign = signed ? (value >= 0 ? "+" : "−") : value < 0 ? "−" : "";
   const abs = Math.abs(value);
   if (abs < 1000) return `${sign}${formatWholeCurrency(abs)}`;
   const units = [
@@ -134,10 +134,10 @@ export default function Sidebar({ userDisplayName, userEmail, planLabel }: Sideb
                   <p className="mt-0.5 text-xs text-subtle">
                     {formatNumberMax2(holding.quantity)}
                     {" · "}
-                    {showAmounts ? formatWholeCurrency(holding.value) : hidden}
+                    {showAmounts ? formatSidebarMoney(holding.value) : hidden}
                     {" · "}
                     <Change value={holding.gain} className="whitespace-nowrap">
-                      {showAmounts ? formatSidebarGain(holding.gain) : hidden}
+                      {showAmounts ? formatSidebarMoney(holding.gain, true) : hidden}
                       {pct ? ` (${pct})` : ""}
                     </Change>
                   </p>
