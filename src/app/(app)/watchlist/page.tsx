@@ -26,6 +26,7 @@ import {
 import { CandidatePicker, type CandidatePickerMode } from "./CandidatePicker";
 import { ReadyToBuy } from "./ReadyToBuy";
 import { WatchlistTable, type WatchView } from "./WatchlistTable";
+import { compareRecommendationOrder } from "@/lib/recommendation-list-sort";
 import { SORTS, buyRange, compareRows, isActionable, targetUpside, type SortKey, type WatchRow } from "./watchlistRows";
 
 type AssetFilter = "all" | "etfs" | "companies";
@@ -271,7 +272,7 @@ export default function WatchlistPage() {
         if (showActionable && !isActionable(s.recommendation?.action)) return false;
         return !q || s.symbol.includes(q) || (s.name ?? "").toUpperCase().includes(q);
       })
-      .sort((a, b) => compareRows(a, b, sort, sortDirection));
+      .sort((a, b) => (showActionable ? compareRecommendationOrder(a.stock, b.stock) : compareRows(a, b, sort, sortDirection)));
   }, [allRows, assetFilter, holdingsFilter, query, shortlistFilter, shortlistedSymbols, showActionable, sort, sortDirection]);
 
   /** Sector shares of the rows on screen. */

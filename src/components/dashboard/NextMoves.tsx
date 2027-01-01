@@ -7,6 +7,7 @@ import { Chevron, Collapse, SectionTitle } from "@/components/ui/kit";
 import { useMoney } from "@/components/dashboard/amounts";
 import { useShortlist } from "@/hooks/useShortlist";
 import { moveOf, startMove, type Move } from "@/components/dashboard/moves";
+import { compareRecommendationOrder } from "@/lib/recommendation-list-sort";
 
 const MAX_VISIBLE = 4;
 
@@ -52,7 +53,7 @@ export function NextMoves({ stocks, refreshing }: { stocks: StockHolding[]; refr
         const move = moveOf(stock);
         return move ? [{ stock, move }] : [];
       })
-      .sort((a, b) => Number(b.stock.quantity > 0) - Number(a.stock.quantity > 0) || a.stock.symbol.localeCompare(b.stock.symbol));
+      .sort((a, b) => compareRecommendationOrder(a.stock, b.stock));
     return { items: all, destination: all.length > 0 && all.every((r) => r.stock.quantity > 0) ? "/portfolio" : "/watchlist" };
   }, [stocks]);
   const rest = items.slice(MAX_VISIBLE);

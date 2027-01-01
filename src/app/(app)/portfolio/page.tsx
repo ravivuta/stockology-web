@@ -22,6 +22,7 @@ import { accountKey, cashByAccount, displayAccount, preferredAccountLabel } from
 import { dividendYieldPercent, preferredSymbolsForShortlistIndicator, recommendedWatchlistSize, selectedAnalystTarget, symbolShortlistTextClass } from "@/lib/ios-recommendation";
 import { analystTargetUpsidePct } from "@/lib/marketFormat";
 import { formatWholeCurrency } from "@/lib/numberFormat";
+import { compareRecommendationOrder } from "@/lib/recommendation-list-sort";
 import { usePortfolioStore } from "@/store/portfolioStore";
 
 /** Matches iOS `PortfolioAssetFilter`: ETFs+Stocks / Stocks / ETFs via `isETF`. */
@@ -224,6 +225,10 @@ export default function PortfolioPage() {
     }
     if (showActionable) r = r.filter((s) => isActionable(s.recommendation?.action));
     if (q) r = r.filter((s) => s.symbol.includes(q));
+    if (showActionable) {
+      r.sort(compareRecommendationOrder);
+      return r;
+    }
     r.sort((a, b) => {
       if (sort === "score" && (a.isETF === true) !== (b.isETF === true)) {
         return sortDirection === "asc"
