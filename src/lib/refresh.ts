@@ -21,7 +21,7 @@ import {
   markLastPushedPortfolioFingerprint,
   rememberAppliedCloudSnapshot,
 } from "@/lib/portfolio-snapshot-client";
-import { localCalendarDay } from "@/lib/ios-recommendation";
+import { keepLocalScoreCache, scoreNeedsFundamentals } from "@/lib/local-score-cache";
 import { recordLiveHistoricalPrice } from "@/lib/historical-price-cache";
 import { reimportHistoryIfSplitSuspected } from "@/lib/supabase-stock-history";
 import { portfolioSyncFingerprint, loadGlobalSettingsForUser, patchFromCloudGlobalSettings } from "@/lib/portfolio-cloud-sync";
@@ -114,52 +114,6 @@ async function syncCloudSettingsIfChanged(): Promise<boolean> {
   }
 }
 
-function keepLocalMarketFields(local: StockHolding, incoming: StockHolding): StockHolding {
-  const next: StockHolding = { ...incoming };
-  next.supplementalDataFetchedOn = local.supplementalDataFetchedOn;
-  if ((next.lastPrice ?? 0) <= 0 && (local.lastPrice ?? 0) > 0) {
-    next.lastPrice = local.lastPrice;
-    next.dailyChangePercent = local.dailyChangePercent;
-  } else if ((next.lastPrice ?? 0) > 0 && next.dailyChangePercent == null) {
-    next.dailyChangePercent = 0;
-  }
-  if (next.analystTarget == null && local.analystTarget != null) next.analystTarget = local.analystTarget;
-  if (next.analystTargetLow == null && local.analystTargetLow != null) next.analystTargetLow = local.analystTargetLow;
-  if (next.analystTargetMedian == null && local.analystTargetMedian != null) next.analystTargetMedian = local.analystTargetMedian;
-  if (next.analystTargetHigh == null && local.analystTargetHigh != null) next.analystTargetHigh = local.analystTargetHigh;
-  if (next.analystTargetMean == null && local.analystTargetMean != null) next.analystTargetMean = local.analystTargetMean;
-  if (next.analystAvg == null && local.analystAvg != null) next.analystAvg = local.analystAvg;
-  if (next.marketCap == null && local.marketCap != null) next.marketCap = local.marketCap;
-  if (next.peg == null && local.peg != null) next.peg = local.peg;
-  if (next.beta == null && local.beta != null) next.beta = local.beta;
-  if (next.returnOnEquity == null && local.returnOnEquity != null) next.returnOnEquity = local.returnOnEquity;
-  if (next.profitMargin == null && local.profitMargin != null) next.profitMargin = local.profitMargin;
-  if (next.moatScore == null && local.moatScore != null) next.moatScore = local.moatScore;
-  if (next.trailingPE == null && local.trailingPE != null) next.trailingPE = local.trailingPE;
-  if (next.debtToEquity == null && local.debtToEquity != null) next.debtToEquity = local.debtToEquity;
-  if (next.dividendYield == null && local.dividendYield != null) next.dividendYield = local.dividendYield;
-  if (next.payoutRatio == null && local.payoutRatio != null) next.payoutRatio = local.payoutRatio;
-  if (next.aiSentimentScore == null && local.aiSentimentScore != null) {
-    next.aiSentimentScore = local.aiSentimentScore;
-    next.aiSentimentLastUpdated = local.aiSentimentLastUpdated;
-  }
-  if (!next.name && local.name) next.name = local.name;
-  if (next.isETF == null && local.isETF != null) next.isETF = local.isETF;
-  if ((next.sector == null || next.sector === "") && local.sector) next.sector = local.sector;
-  const today = localCalendarDay();
-  if (
-    local.movingAvgComputedOn === today &&
-    local.movingAvgPeriod === (local.shortSMA ?? 50) &&
-    (local.movingAvg ?? 0) > 0 &&
-    (local.shortSMA ?? 50) === (incoming.shortSMA ?? 50)
-  ) {
-    next.movingAvg = local.movingAvg;
-    next.movingAvgComputedOn = local.movingAvgComputedOn;
-    next.movingAvgPeriod = local.movingAvgPeriod;
-  }
-  return next;
-}
-
 function sanitizeSymbols(symbols: string[]): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
@@ -229,7 +183,10 @@ export async function runRefreshPipeline(
     const stocksBySymbol = new Map(usePortfolioStore.getState().stocks.map((stock) => [stock.symbol.trim().toUpperCase(), stock]));
     const supplemental = new Set((options?.supplementalSymbols ?? clean)
       .map((symbol) => symbol.trim().toUpperCase())
-      .filter((symbol) => supplementalDue(symbol, stocksBySymbol.get(symbol)?.supplementalDataFetchedOn)));
+      .filter((symbol) => {
+        const stock = stocksBySymbol.get(symbol);
+        return supplementalDue(symbol, stock?.supplementalDataFetchedOn) || (stock != null && scoreNeedsFundamentals(stock));
+      }));
     // Prices, including SPY and IWM, are requested on every refresh.
     const requestSymbols = withIndexSymbols(clean);
     if (supplemental.size > 0) noteSupplementalAttempts([...supplemental]);
@@ -299,7 +256,7 @@ export async function runRefreshPipeline(
         );
         const stocks = parsed.stocks.map((stock) => {
           const local = localBySymbol.get(stock.symbol.toUpperCase());
-          return local ? keepLocalMarketFields(local, stock) : stock;
+          return local ? keepLocalScoreCache(local, stock) : stock;
         });
         usePortfolioStore.getState().replaceFromCloudSync({
           ...parsed,

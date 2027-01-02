@@ -1,4 +1,3 @@
-import { computeRiskReturnScore } from "@/lib/ios-recommendation";
 import { parseStockPeg } from "@/lib/stock-metric-parse";
 import type { LotStatus, SoldLot, StockHolding, TradeLot } from "@/store/portfolioStore";
 import { CASH_SYMBOL, canonicalAccount, cashLotQuantity, hasCashLots, isCashSymbol, isSettingsSymbol, migrateCashLots } from "@/lib/cash-accounts";
@@ -316,7 +315,9 @@ function parseRawHolding(raw: unknown): { stock: StockHolding; lots: { open: Tra
     });
   }
 
-  stock.score = stock.isETF ? undefined : computeRiskReturnScore(stock);
+  // Snapshot holdings do not store the score or its inputs. Leave the score unset
+  // so a later merge can keep the local cache, or calculate only when that cache is missing.
+  stock.score = undefined;
 
   return { stock, lots: { open, sold } };
 }

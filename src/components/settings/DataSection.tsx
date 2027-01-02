@@ -8,6 +8,7 @@ import { Button, EmptyState } from "@/components/ui/kit";
 import { Notice, SettingRow } from "@/components/settings/parts";
 import { writeChartHistoryBaselineResetAt } from "@/lib/chart-history-baseline";
 import { parseCloudSnapshotForStore } from "@/lib/cloud-snapshot-hydration";
+import { mergeLocalScoreCache } from "@/lib/local-score-cache";
 import { deleteAllExternalCashFlows } from "@/lib/external-cash-flows";
 import { forgetCsvCashRows } from "@/lib/pending-capital-flows";
 import { formatCurrency } from "@/lib/numberFormat";
@@ -111,6 +112,7 @@ export function DataSection({ userId }: { userId: string | undefined }) {
       const { globalSettings, ...holdingsState } = parsed;
       replaceFromCloudSync({
         ...holdingsState,
+        stocks: mergeLocalScoreCache(holdingsState.stocks, usePortfolioStore.getState().stocks),
         onboardingComplete:
           parsed.cashBalance > 0 ||
           Object.values(parsed.fixedIncomeByAccount).some((value) => Number(value) > 0.005) ||

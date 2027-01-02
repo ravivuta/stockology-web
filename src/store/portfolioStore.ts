@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { setLocalStorageItem } from "@/lib/local-storage-quota";
-import { calculateTradingLimits, computeRiskReturnScore, etfConcentrationFactorFromGuidance, etfShareBandsForAllRisks, etfSharePercentWasSet, etfShareRangeForRisk, localCalendarDay, rankedStockSlotsForTopN, rankedTopWatchlistCandidates, recommendedWatchlistSize, selectedAnalystTarget, stockPassesRiskFilter, applyLossRotationTowardShortlist, offloadHoldingOutsideShortlistIfNeeded, preferredSymbolsForShortlistIndicator, applyOutlookCashRaise } from "@/lib/ios-recommendation";
+import { calculateTradingLimits, etfConcentrationFactorFromGuidance, etfShareBandsForAllRisks, etfSharePercentWasSet, etfShareRangeForRisk, localCalendarDay, rankedStockSlotsForTopN, rankedTopWatchlistCandidates, recommendedWatchlistSize, selectedAnalystTarget, stockPassesRiskFilter, applyLossRotationTowardShortlist, offloadHoldingOutsideShortlistIfNeeded, preferredSymbolsForShortlistIndicator, applyOutlookCashRaise } from "@/lib/ios-recommendation";
+import { patchTouchesScoreInputs, resolveHoldingScore } from "@/lib/local-score-cache";
 import { getRecommendationHistoryCloses } from "@/lib/recommendation-history-cache";
 import { buildRecommendation } from "@/lib/recommendation";
 import type { CsvCashAdjustment, CsvImportRow, CsvImportTrade } from "@/lib/csvPortfolio";
@@ -1004,7 +1005,7 @@ function recalcHolding(
   s: StockHolding,
   ctx: RecalcContext
 ): StockHolding {
-  const score = s.isETF ? undefined : computeRiskReturnScore(s);
+  const score = resolveHoldingScore(s);
   const selectedTarget = s.isETF ? undefined : selectedAnalystTarget(s).value;
   const price = s.lastPrice ?? 0;
   const upsidePercent =
@@ -1163,12 +1164,12 @@ function derivePortfolioState(
     .filter((stock) => stock.symbol.trim().toUpperCase() !== "$CASH")
     .map((stock) => {
     const bundle = recalcCtx.lotsBySymbol[stock.symbol];
-    if (!bundle) return { ...stock, score: stock.isETF ? undefined : computeRiskReturnScore(stock) };
+    if (!bundle) return { ...stock, score: resolveHoldingScore(stock) };
     const summary = summarizeOpenLots(bundle.open);
     const quantity = summary.quantity;
     const averageCost = quantity > 0 ? summary.averageCost : 0;
     const synced = { ...stock, quantity, averageCost };
-    return { ...synced, score: synced.isETF ? undefined : computeRiskReturnScore(synced) };
+    return { ...synced, score: resolveHoldingScore(synced) };
   });
   const portfolioSize =
     scoredStocks.reduce((sum, stock) => sum + stock.quantity * (stock.lastPrice ?? 0), 0) +
@@ -1801,7 +1802,9 @@ export const usePortfolioStore = create<State>()(
           };
           const stocks = st.stocks.map((s) => {
             if (s.symbol !== sym) return s;
-            return { ...s, ...patch, symbol: sym };
+            const next = { ...s, ...patch, symbol: sym };
+            if (patchTouchesScoreInputs(patch)) next.score = undefined;
+            return next;
           });
           const derived = derivePortfolioState(stocks, st.cashBalance, ctx, st);
           return { stocks: derived.stocks, portfolioSize: derived.portfolioSize, lastLocalMutationAt: mutationAt };
@@ -1836,7 +1839,9 @@ export const usePortfolioStore = create<State>()(
             const patch = patchMap.get(stock.symbol);
             if (!patch) return stock;
             if (patch.isETF !== undefined && patch.isETF !== stock.isETF) etfClassChanged = true;
-            return { ...stock, ...patch, symbol: stock.symbol };
+            const next = { ...stock, ...patch, symbol: stock.symbol };
+            if (patchTouchesScoreInputs(patch)) next.score = undefined;
+            return next;
           });
           const derived = derivePortfolioState(stocks, st.cashBalance, ctx, st, {
             shouldRecalculateLimits: options?.shouldRecalculateLimits !== false || etfClassChanged,

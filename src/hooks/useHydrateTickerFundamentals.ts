@@ -7,6 +7,7 @@ import { hasFreshRecommendationHistory } from "@/lib/recommendation-history-cach
 import { runLivePriceRefresh, runRefreshPipeline } from "@/lib/refresh";
 import { flushCurrentPortfolioSnapshotNow } from "@/lib/portfolio-snapshot-client";
 import { fetchHistoricalPricePoints } from "@/lib/supabase-stock-history";
+import { scoreNeedsFundamentals } from "@/lib/local-score-cache";
 import { nextSupplementalRetryAt, supplementalDue } from "@/lib/ticker-day-pull";
 import { subscribeHistoricalPriceUpdates } from "@/lib/historical-price-cache";
 import { isTabHidden, whenTabVisible } from "@/lib/tab-visibility";
@@ -66,7 +67,7 @@ function lacksPrice(stock: StockHolding): boolean {
 
 function hasMissingData(mode: RefreshMode): boolean {
   return usePortfolioStore.getState().stocks.some((stock) =>
-    isRefreshableSymbol(stock.symbol) && (lacksPrice(stock) || (mode === "full" && supplementalDue(stock.symbol, stock.supplementalDataFetchedOn)))
+    isRefreshableSymbol(stock.symbol) && (lacksPrice(stock) || (mode === "full" && (supplementalDue(stock.symbol, stock.supplementalDataFetchedOn) || scoreNeedsFundamentals(stock))))
   );
 }
 
@@ -184,7 +185,7 @@ export function useHydrateTickerFundamentals(options?: { enabled?: boolean }) {
             // Include snapshot so cross-device optimization changes (e.g. SMA 200 set on iOS) are picked up.
             includeSnapshot: true,
             supplementalSymbols: store.stocks
-              .filter((stock) => isRefreshableSymbol(stock.symbol) && supplementalDue(stock.symbol, stock.supplementalDataFetchedOn))
+              .filter((stock) => isRefreshableSymbol(stock.symbol) && (supplementalDue(stock.symbol, stock.supplementalDataFetchedOn) || scoreNeedsFundamentals(stock)))
               .map((stock) => normalizeSymbol(stock.symbol)),
           });
           ok = result.ok;

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { parseCloudSnapshotForStore } from "@/lib/cloud-snapshot-hydration";
+import { mergeLocalScoreCache } from "@/lib/local-score-cache";
 import {
   portfolioHoldingsIdentityFingerprint,
   portfolioOptimizationFingerprint,
@@ -148,8 +149,11 @@ export function PortfolioCloudBridge({
           return !lots || lots.open.length === 0; // Only if no open lots
         });
 
-        // Merge watchlist back in with cloud payload
-        const mergedStocks = [...parsedCloud.stocks, ...preservedWatchlistStocks];
+        // Merge watchlist back in with cloud payload, and keep local score inputs and score.
+        const mergedStocks = mergeLocalScoreCache(
+          [...parsedCloud.stocks, ...preservedWatchlistStocks],
+          localState.stocks
+        );
         const mergedLots = {
           ...parsedCloud.lotsBySymbol,
           ...Object.fromEntries(
