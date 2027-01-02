@@ -118,8 +118,8 @@ export default function Sidebar({ userDisplayName, userEmail, planLabel }: Sideb
         ))}
       </nav>
       {holdings.length ? (
-        <section className="mt-8 min-h-0 overflow-y-auto px-3" aria-label="Holdings">
-          <h2 className="mb-2 text-xs text-subtle">Holdings</h2>
+        <section className="mt-8 min-h-0 overflow-y-auto px-3" aria-label="Top 5 Holdings">
+          <h2 className="mb-2 text-xs text-subtle">Top 5 Holdings</h2>
           <ul>
             {holdings.map((holding) => {
               const pct =
